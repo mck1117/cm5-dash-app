@@ -3,7 +3,7 @@
 #define DISPLAY_WIDTH 1280
 #define DISPLAY_HEIGHT 720
 
-#define ROTATE_DISPLAY
+//#define ROTATE_DISPLAY
 
 int main(int argc, char** argv)
 {
