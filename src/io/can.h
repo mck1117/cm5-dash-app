@@ -5,5 +5,9 @@
 struct CanFrame {
     uint32_t id;
     uint8_t dlc;
-    uint8_t data[8];
+
+    union {
+        uint8_t data[8];
+        uint64_t data64;
+    };
 };

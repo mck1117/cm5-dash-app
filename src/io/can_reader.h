@@ -7,6 +7,8 @@
 #include <optional>
 #include <thread>
 
+namespace io {
+
 class CanReader {
 public:
     using FrameCallback = std::function<void(const CanFrame&)>;
@@ -39,3 +41,5 @@ inline std::unique_ptr<CanReader> makeCanReader(const std::string& device, CanRe
 
     return reader;
 }
+
+} // namespace io

@@ -7,13 +7,17 @@
 namespace data
 {
 
-class Channel {
+class Channel final {
 public:
-    Channel(const std::string& name, int timeoutMs) : name_(name), timeoutDuration_(std::chrono::milliseconds(timeoutMs)) { }
+    Channel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits) : name_(name), unit_(unit), timeoutDuration_(std::chrono::milliseconds(timeoutMs)), digits_(digits) { }
+
+    Channel(const Channel&) = delete;
+    Channel& operator=(const Channel&) = delete;
+
+    Channel(Channel&&) = default;
+    Channel& operator=(Channel&&) = default;
 
     std::optional<double> get() const {
-        return 3.826;
-
         std::scoped_lock lock(mutex_);
 
         if (std::chrono::steady_clock::now() > expirationTime_) {
@@ -47,8 +51,8 @@ private:
     float value_;
 
     const std::string name_;
-    std::string units_;
-    const size_t digits_ = 2;
+    std::string unit_;
+    const size_t digits_;
 };
 
 } // namespace data

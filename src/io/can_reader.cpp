@@ -8,6 +8,8 @@
 #include <net/if.h>
 #include <linux/can/raw.h>
 
+namespace io {
+
 CanReader::CanReader() : sock_(-1), running_(false) {}
 
 CanReader::~CanReader() {
@@ -110,3 +112,5 @@ void CanReader::processLoop() {
 
     std::cout << "Processing thread stopped" << std::endl;
 }
+
+} // namespace io
