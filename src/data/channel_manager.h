@@ -11,7 +11,7 @@ class ChannelProviderBase {
 public:
     virtual ~ChannelProviderBase() = default;
 
-    const Channel* getChannel(const std::string& name) {
+    const Channel* getChannel(const std::string& name) const {
         auto it = std::find_if(channels_.begin(), channels_.end(),
             [&name](const std::unique_ptr<Channel>& ch) { return ch->name() == name; });
 

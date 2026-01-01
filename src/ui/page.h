@@ -10,10 +10,10 @@ class Drawable;
 class Page
 {
 public:
-    void add(const Drawable& d);
+    void add(std::unique_ptr<Drawable> d);
     void draw() const;
 
 private:
-    std::vector<const Drawable*> mElements;
+    std::vector<std::unique_ptr<Drawable>> mElements;
 };
 }

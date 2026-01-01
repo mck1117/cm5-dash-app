@@ -1,64 +1,66 @@
 #include "data/channel.h"
 
+#include "io/can_channel_provider.h"
+
 #include "ui/page.h"
 #include "ui/gauges/digital_gauge.h"
 
+#include <fstream>
+#include <iostream>
+#include <nlohmann/json.hpp>
 #include <raylib.h>
 
 #define DISPLAY_WIDTH 1280
 #define DISPLAY_HEIGHT 720
 
-//#define ROTATE_DISPLAY
+#define ROTATE_DISPLAY
 
-// Left column
-static data::Channel c_clt("Engine T", 1000);
-static data::Channel c_oilp("Oil P", 1000);
-static data::Channel c_transt("Trans T", 1000);
-static data::Channel c_fuelUsed("Fuel Used", 1000);
-static data::Channel c_vbatt("Batt V", 1000);
-static data::Channel c_speed("Speed", 1000);
-//static data::Channel c_vbatt("Batt V", 1000);
+std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProviderBase& channels)
+{
+    std::string channelName = j.at("config").at("Channel").at("channel").get<std::string>();
+    auto channel = channels.getChannel(channelName);
+    if (!channel) {
+        std::cout << "channel not found: " << channelName << std::endl;
 
+        static data::Channel c_missing("NOT FOUND", "", 0, 1);
+        channel = &c_missing; // TEMPORARY
+    }
 
-static data::Channel c_predLap("Pred Time", 1000);
-static data::Channel c_lapNumber("Lap #", 1000);
-static data::Channel c_predDelta("Delta", 1000);
+    float centerX = j.at("center_x").get<float>() * 1280;
+    float centerY = 720 - j.at("center_y").get<float>() * 720;
 
+    float width = j.at("size_hint_x").get<float>() * 1280;
+    float height = j.at("size_hint_y").get<float>() * 720;
 
+    Vector2 size = { width, height };
 
-static ui::DigitalGauge clt(c_clt, { 20, 240 }, { 250, 100 });
-static ui::DigitalGauge oilp(c_oilp, { 20, 360 }, { 250, 100 });
-static ui::DigitalGauge transt(c_transt, { 20, 480 }, { 250, 100 });
-static ui::DigitalGauge vbatt(c_vbatt, { 20, 600 }, { 250, 100 });
+    Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
 
+    return std::make_unique<ui::DigitalGauge>(*channel, topLeft, size);
+}
 
-static ui::DigitalGauge fuelUsed(c_fuelUsed, { 290, 600 }, { 250, 100 });
+std::unique_ptr<ui::Page> parsePage(const nlohmann::json& j, const data::ChannelProviderBase& channels)
+{
+    auto page = std::make_unique<ui::Page>();
 
-// Bottom row
+    for (const auto& gaugeJson : j.at("gauges")) {
+        auto gauge = parseGauge(gaugeJson, channels);
+        if (gauge) {
+            page->add(std::move(gauge));
+        }
+    }
 
-
-
-// Center lap data
-static ui::DigitalGauge predLap(c_predLap, { 290, 240 }, { 520, 220 });
-static ui::DigitalGauge lapNumber(c_lapNumber, { 290, 480 }, { 250, 100 });
-static ui::DigitalGauge predDelta(c_predDelta, { 890, 305 }, { 310, 125 });
-
-
-
-
-static ui::Page page;
+    return page;
+}
 
 int main(int argc, char** argv)
 {
-    page.add(clt);
-    page.add(oilp);
-    page.add(transt);
-    page.add(fuelUsed);
-    page.add(vbatt);
+    // read config file
+    std::ifstream cfgFile("../config.json");
+    nlohmann::json config = nlohmann::json::parse(cfgFile);
 
-    page.add(predLap);
-    page.add(lapNumber);
-    page.add(predDelta);
+    io::CanChannelProvider can0(config.at("can0"));
+    auto page = parsePage(config, can0);
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
@@ -90,9 +92,6 @@ int main(int argc, char** argv)
 
     while (!WindowShouldClose())
     {
-        //c1.set(c1.get().value_or(0) + 0.1);
-        //c2.set(c2.get().value_or(0) + 0.2);
-
         BeginDrawing();
 
         #ifdef ROTATE_DISPLAY
@@ -101,10 +100,7 @@ int main(int argc, char** argv)
 
         ClearBackground(BLACK);
 
-         //DrawRectangle(20, 20, DISPLAY_WIDTH - 40, DISPLAY_HEIGHT - 40, GREEN);
-         //DrawText("hello!", 100, 100, 20, WHITE);
-
-        page.draw();
+        page->draw();
 
         #ifdef ROTATE_DISPLAY
             EndMode2D();

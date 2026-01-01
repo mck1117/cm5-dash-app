@@ -4,14 +4,14 @@
 namespace ui
 {
 
-void Page::add(const Drawable& d)
+void Page::add(std::unique_ptr<Drawable> d)
 {
-    mElements.emplace_back(&d);
+    mElements.push_back(std::move(d));
 }
 
 void Page::draw() const
 {
-    for (const auto d : mElements)
+    for (const auto& d : mElements)
     {
         d->draw();
     }

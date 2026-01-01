@@ -1,0 +1,299 @@
+{
+    "can0": {
+        "interface": "can0",
+        "channels": [
+            {
+                "name": "RPM",
+                "unit": "rpm",
+                "id": 201,
+                "bitpos": 16,
+                "length": 16,
+                "factor": 0.25
+            },
+            {
+                "name": "OilPress",
+                "unit": "bar",
+                "digits": 1,
+                "id": 1233,
+                "bitpos": 16,
+                "length": 8,
+                "factor": 0.04
+            },
+            {
+                "name": "Coolant",
+                "unit": "C",
+                "id": 1217,
+                "bitpos": 16,
+                "length": 8,
+                "offset": -40
+            },
+            {
+                "name": "TransTemp",
+                "unit": "C",
+                "id": 1233,
+                "bitpos": 16,
+                "length": 8,
+                "factor": 0.04
+            },
+            {
+                "name": "Battery",
+                "unit": "volt",
+                "id": 1233,
+                "bitpos": 16,
+                "length": 8,
+                "factor": 0.04,
+                "digits": 1
+            },
+            {
+                "name": "CurrentLap",
+                "unit": "C",
+                "id": 1233,
+                "bitpos": 16,
+                "length": 8
+            }
+        ]
+    },
+    "gauges": [
+    {
+        "center_x": 0.4990234375,
+        "center_y": 0.8340707964601769,
+        "config": {
+            "Channel": {
+                "channel": "RPM",
+                "overrides": {
+                    "RPM": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.21250000000000002,
+                            1.0,
+                            0.09999999999999998,
+                            1.0
+                        ],
+                        "max_value": 7000.0,
+                        "min_value": 3000.0,
+                        "precision": 0
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Bargraph"
+            }
+        },
+        "size_hint_x": 0.99609375,
+        "size_hint_y": 0.3238133547868061
+    },
+    {
+        "center_x": 0.11279296875,
+        "center_y": 0.3932019308125502,
+        "config": {
+            "Channel": {
+                "channel": "OilPress",
+                "overrides": {
+                    "OilPress": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 100,
+                        "min_value": 0,
+                        "precision": 0
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Tiny Digital"
+            }
+        },
+        "size_hint_x": 0.2177734375,
+        "size_hint_y": 0.1749798873692681
+    },
+    {
+        "center_x": 0.1123046875,
+        "center_y": 0.20675784392598553,
+        "config": {
+            "Channel": {
+                "channel": "TransTemp",
+                "overrides": {
+                    "TransTemp": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 130.0,
+                        "min_value": 50.0,
+                        "precision": 0
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Tiny Digital"
+            }
+        },
+        "size_hint_x": 0.216796875,
+        "size_hint_y": 0.1761866452131938
+    },
+    {
+        "center_x": 0.11328125,
+        "center_y": 0.5768302493966213,
+        "config": {
+            "Channel": {
+                "channel": "Coolant",
+                "overrides": {
+                    "Coolant": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 110.0,
+                        "min_value": 20,
+                        "precision": 0
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Tiny Digital"
+            },
+            "Settings": {
+                "channel": [
+                    "Therm1"
+                ],
+                "thermalimage": {
+                    "thermalimage_prefs": {
+                        "channel_overrides": "{\"min_value\": 0, \"max_value\": 255}",
+                        "cols": "1",
+                        "pixels_per_channel": "1",
+                        "rows": "1",
+                        "thermalimage_prefix": "Therm"
+                    }
+                }
+            }
+        },
+        "size_hint_x": 0.21875,
+        "size_hint_y": 0.17618664521319405
+    },
+    {
+        "center_x": 0.11181640625,
+        "center_y": 0.0575221238938054,
+        "config": {
+            "Channel": {
+                "channel": "Battery"
+            },
+            "Gauge Type": {
+                "gauge": "Tiny Digital"
+            }
+        },
+        "size_hint_x": 0.2177734375,
+        "size_hint_y": 0.10579243765084476
+    },
+    {
+        "center_x": 0.43896484375,
+        "center_y": 0.4265888978278357,
+        "config": {
+            "Channel": {
+                "channel": "PredTime",
+                "overrides": {
+                    "LapTime": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 0.0,
+                        "min_value": 0.0,
+                        "precision": 2
+                    },
+                    "PredTime": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.025,
+                            0.2,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 0.0,
+                        "min_value": 0.0,
+                        "precision": 2
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Digital"
+            }
+        },
+        "size_hint_x": 0.3642578125,
+        "size_hint_y": 0.38535800482703125
+    },
+    {
+        "center_x": 0.4091796875,
+        "center_y": 0.0786403861625101,
+        "config": {
+            "Channel": {
+                "channel": "CurrentLap",
+                "overrides": {
+                    "CurrentLap": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 0,
+                        "min_value": 0,
+                        "precision": 0
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Tiny Digital"
+            },
+            "Heat": {},
+            "X Axis": {
+                "channel": "AccelZ"
+            },
+            "Y Axis": {}
+        },
+        "size_hint_x": 0.32421875,
+        "size_hint_y": 0.13998390989541418
+    },
+    {
+        "center_x": 0.80224609375,
+        "center_y": 0.13837489943684633,
+        "config": {
+            "Channel": {
+                "channel": "SessionTime",
+                "overrides": {
+                    "SessionTime": {
+                        "autoselect_color": false,
+                        "base_color": [
+                            0.0,
+                            0.0,
+                            0.0,
+                            1.0
+                        ],
+                        "max_value": 0.0,
+                        "min_value": 0.0,
+                        "precision": 2
+                    }
+                }
+            },
+            "Gauge Type": {
+                "gauge": "Digital"
+            }
+        },
+        "size_hint_x": 0.3251953125,
+        "size_hint_y": 0.23250201126307318
+    }
+    ]
+}
