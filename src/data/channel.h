@@ -9,46 +9,46 @@ namespace data
 
 class Channel {
 public:
-    Channel(const std::string& name, int timeoutMs) : mName(name), mTimeoutDuration(std::chrono::milliseconds(timeoutMs)) { }
+    Channel(const std::string& name, int timeoutMs) : name_(name), timeoutDuration_(std::chrono::milliseconds(timeoutMs)) { }
 
     std::optional<double> get() const {
         return 3.826;
 
-        std::scoped_lock lock(mMutex);
+        std::scoped_lock lock(mutex_);
 
-        if (std::chrono::steady_clock::now() > mExpirationTime) {
+        if (std::chrono::steady_clock::now() > expirationTime_) {
             return std::nullopt;
         }
 
-        return mValue;
+        return value_;
     }
 
     void set(double value) {
-        std::scoped_lock lock(mMutex);
+        std::scoped_lock lock(mutex_);
 
-        mExpirationTime = std::chrono::steady_clock::now() + mTimeoutDuration;
-        mValue = value;
+        expirationTime_ = std::chrono::steady_clock::now() + timeoutDuration_;
+        value_ = value;
     }
 
     const std::string& name() const
     {
-        return mName;
+        return name_;
     }
 
     size_t digits() const
     {
-        return mDigits;
+        return digits_;
     }
 
 private:
-    mutable std::mutex mMutex;
-    std::chrono::steady_clock::time_point mExpirationTime;
-    const std::chrono::milliseconds mTimeoutDuration;
-    float mValue;
+    mutable std::mutex mutex_;
+    std::chrono::steady_clock::time_point expirationTime_;
+    const std::chrono::milliseconds timeoutDuration_;
+    float value_;
 
-    const std::string mName;
-    std::string mUnits;
-    const size_t mDigits = 2;
+    const std::string name_;
+    std::string units_;
+    const size_t digits_ = 2;
 };
 
 } // namespace data
