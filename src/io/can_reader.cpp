@@ -1,4 +1,5 @@
-#include "CanReader.h"
+#include "can_reader.h"
+
 #include <iostream>
 #include <cstring>
 #include <unistd.h>
@@ -14,6 +15,8 @@ CanReader::~CanReader() {
 }
 
 bool CanReader::open(const char* device, FrameCallback callback) {
+    std::cout << "Opening CAN device: " << device << std::endl;
+
     sock_ = socket(PF_CAN, SOCK_RAW, CAN_RAW);
     if (sock_ < 0) {
         std::cerr << "Error creating socket: " << strerror(errno) << std::endl;
@@ -31,7 +34,7 @@ bool CanReader::open(const char* device, FrameCallback callback) {
     ifr.ifr_name[IFNAMSIZ - 1] = '\0';
 
     if (ioctl(sock_, SIOCGIFINDEX, &ifr) < 0) {
-        std::cerr << "Error getting interface index: " << strerror(errno) << std::endl;
+        std::cerr << "Error getting interface index (" << device << "): " << strerror(errno) << std::endl;
         ::close(sock_);
         sock_ = -1;
         return false;
@@ -43,7 +46,7 @@ bool CanReader::open(const char* device, FrameCallback callback) {
     addr.can_ifindex = ifr.ifr_ifindex;
 
     if (bind(sock_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
-        std::cerr << "Error binding socket: " << strerror(errno) << std::endl;
+        std::cerr << "Error binding CAN socket (" << device << "): " << strerror(errno) << std::endl;
         ::close(sock_);
         sock_ = -1;
         return false;
@@ -95,7 +98,13 @@ void CanReader::processLoop() {
 
         // Pass frame to callback
         if (callback_) {
-            callback_(frame);
+            CanFrame outFrame;
+
+            outFrame.id = frame.can_id & 0x1FFFFFFF; // Mask out flags
+            outFrame.dlc = frame.can_dlc;
+            std::memcpy(outFrame.data, frame.data, 8);
+
+            callback_(outFrame);
         }
     }
 

@@ -29,7 +29,7 @@ private:
     FrameCallback callback_;
 };
 
-std::unique_ptr<CanReader> makeCanReader(const std::string& device, CanReader::FrameCallback callback)
+inline std::unique_ptr<CanReader> makeCanReader(const std::string& device, CanReader::FrameCallback callback)
 {
     auto reader = std::make_unique<CanReader>();
 
