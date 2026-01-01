@@ -4,4 +4,6 @@ project(raydash)
 set (CMAKE_CXX_STANDARD 20)
 
 add_subdirectory(raylib)
+add_subdirectory(json)
+
 add_subdirectory(src)
