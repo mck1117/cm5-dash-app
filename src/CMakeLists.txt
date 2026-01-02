@@ -1,6 +1,15 @@
 add_executable(raydash)
 
-target_compile_options(raydash PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-rtti)
+target_compile_options(raydash PRIVATE 
+        -Wall
+        -Wextra
+        -Wshadow
+        -Wnon-virtual-dtor
+        -Wpedantic
+        -Werror
+        -Wno-sign-compare
+        -fno-rtti
+    )
 
 set_property(TARGET raydash PROPERTY COMPILE_WARNING_AS_ERROR ON)
 
