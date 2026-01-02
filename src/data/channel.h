@@ -9,7 +9,11 @@ namespace data
 
 class Channel final {
 public:
-    Channel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits) : name_(name), unit_(unit), timeoutDuration_(std::chrono::milliseconds(timeoutMs)), digits_(digits) { }
+    Channel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+        : name_(name)
+        , unit_(unit)
+        , timeoutDuration_(std::chrono::milliseconds(timeoutMs))
+        , digits_(digits) { }
 
     Channel(const Channel&) = delete;
     Channel& operator=(const Channel&) = delete;
@@ -45,14 +49,14 @@ public:
     }
 
 private:
+    const std::string name_;
+    const std::string unit_;
+    const std::chrono::milliseconds timeoutDuration_;
+    const size_t digits_;
+
     mutable std::mutex mutex_;
     std::chrono::steady_clock::time_point expirationTime_;
-    const std::chrono::milliseconds timeoutDuration_;
     float value_;
-
-    const std::string name_;
-    std::string unit_;
-    const size_t digits_;
 };
 
 } // namespace data

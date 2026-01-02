@@ -1,5 +1,7 @@
 add_executable(raydash)
 
+target_compile_options(raydash PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-exceptions -fno-rtti)
+
 set_property(TARGET raydash PROPERTY COMPILE_WARNING_AS_ERROR ON)
 
 target_sources(raydash
