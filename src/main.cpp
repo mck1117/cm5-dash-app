@@ -40,7 +40,15 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
 
     Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
 
-    return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size);
+    std::string type = j.value<std::string>("type", "digital_gauge");
+    if (type == "digital_gauge") {
+        return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size);
+    } else if (type == "bargraph") {
+        return nullptr;
+    } else {
+        std::cout << "unknown gauge type: " << type << std::endl;
+        return nullptr;
+    }
 }
 
 std::unique_ptr<ui::Page> parsePage(const nlohmann::json& j, const data::ChannelProviderBase& channels)
