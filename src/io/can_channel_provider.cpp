@@ -52,7 +52,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
         std::cout << "Add CAN channel " << name << " at ID " << std::hex << id << std::dec << "\n";
     }
 
-    auto reader = io::makeCanReader(interface, [this](const CanFrame& frame) {
+    reader_ = io::makeCanReader(interface, [this](const CanFrame& frame) {
         for (auto& decoder : decoders_) {
             decoder.decode(frame);
         }

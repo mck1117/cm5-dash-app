@@ -3,11 +3,12 @@
 #include <nlohmann/json.hpp>
 
 #include "can.h"
+#include "can_reader.h"
 #include "data/channel_manager.h"
 
 namespace io {
 
-class CanChannelProvider : public data::ChannelProviderBase {
+class CanChannelProvider final : public data::ChannelProviderBase {
 public:
     CanChannelProvider(const nlohmann::json& config);
     ~CanChannelProvider() override = default;
@@ -43,6 +44,8 @@ private:
     };
 
     std::vector<Decoder> decoders_;
+
+    std::unique_ptr<CanReader> reader_;
 };
 
 } // namespace io
