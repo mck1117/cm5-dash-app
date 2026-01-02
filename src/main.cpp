@@ -17,7 +17,7 @@
 
 std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProviderBase& channels)
 {
-    std::string channelName = j.at("config").at("Channel").at("channel").get<std::string>();
+    std::string channelName = j.at("channel").get<std::string>();
     auto channel = channels.getChannel(channelName);
     if (!channel) {
         std::cout << "channel not found: " << channelName << std::endl;
@@ -25,6 +25,10 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
         static data::Channel c_missing("NOT FOUND", "", 0, 1);
         channel = &c_missing; // TEMPORARY
     }
+
+    std::optional<std::string> label = j.contains("label") ?
+        std::make_optional(j.at("label").get<std::string>()) :
+        std::nullopt;
 
     float centerX = j.at("center_x").get<float>() * 1280;
     float centerY = 720 - j.at("center_y").get<float>() * 720;
@@ -36,7 +40,7 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
 
     Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
 
-    return std::make_unique<ui::DigitalGauge>(*channel, topLeft, size);
+    return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size);
 }
 
 std::unique_ptr<ui::Page> parsePage(const nlohmann::json& j, const data::ChannelProviderBase& channels)
@@ -53,7 +57,7 @@ std::unique_ptr<ui::Page> parsePage(const nlohmann::json& j, const data::Channel
     return page;
 }
 
-int main(int argc, char** argv)
+int main(int /*argc*/, char** /*argv*/)
 {
     // read config file
     std::ifstream cfgFile("../config.json");
@@ -75,7 +79,7 @@ int main(int argc, char** argv)
         int logicalW = DISPLAY_WIDTH;
         int logicalH = DISPLAY_HEIGHT;
 
-        Camera2D cam = {0};
+        Camera2D cam{};
 
         // Rotate 90 degrees clockwise around the screen center
         cam.target = Vector2{ logicalW/2.0f, logicalH/2.0f };
