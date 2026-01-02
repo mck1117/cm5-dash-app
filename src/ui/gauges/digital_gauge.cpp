@@ -27,7 +27,7 @@ void DigitalGauge::draw() const
     };
 
     // Render label at the bottom
-    const auto& name = mChannel.name();
+    const auto& name = label_.value_or(mChannel.name());
     int nameWidth = MeasureText(name.c_str(), labelSize);
     DrawText(name.c_str(), center.x - nameWidth / 2, mPosition.y + mSize.y - labelSize, labelSize, WHITE);
 
