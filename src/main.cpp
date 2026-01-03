@@ -3,8 +3,6 @@
 #include "io/can_channel_provider.h"
 
 #include "ui/page.h"
-#include "ui/gauges/digital_gauge.h"
-
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
@@ -15,59 +13,6 @@
 
 #define ROTATE_DISPLAY
 
-std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProviderBase& channels)
-{
-    std::string channelName = j.at("channel").get<std::string>();
-    auto channel = channels.getChannel(channelName);
-    if (!channel) {
-        std::cout << "channel not found: " << channelName << std::endl;
-
-        static data::Channel c_missing("NOT FOUND", "", 0, 1);
-        channel = &c_missing; // TEMPORARY
-    }
-
-    std::optional<std::string> label = j.contains("label") ?
-        std::make_optional(j.at("label").get<std::string>()) :
-        std::nullopt;
-
-    float centerX = j.at("center_x").get<float>() * 1280;
-    float centerY = 720 - j.at("center_y").get<float>() * 720;
-
-    float width = j.at("size_hint_x").get<float>() * 1280;
-    float height = j.at("size_hint_y").get<float>() * 720;
-
-    Vector2 size = { width, height };
-
-    Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
-
-    std::string type = j.value<std::string>("type", "digital_gauge");
-    if (type == "digital_gauge") {
-        return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size);
-    } else if (type == "bargraph") {
-        float min = j.value<float>("min", 0.0f);
-        float max = j.value<float>("max", 100.0f);
-
-        return std::make_unique<ui::Bargraph>(*channel, label, topLeft, size, min, max);
-    } else {
-        std::cout << "unknown gauge type: " << type << std::endl;
-        return nullptr;
-    }
-}
-
-std::unique_ptr<ui::Page> parsePage(const nlohmann::json& j, const data::ChannelProviderBase& channels)
-{
-    auto page = std::make_unique<ui::Page>();
-
-    for (const auto& gaugeJson : j.at("gauges")) {
-        auto gauge = parseGauge(gaugeJson, channels);
-        if (gauge) {
-            page->add(std::move(gauge));
-        }
-    }
-
-    return page;
-}
-
 int main(int /*argc*/, char** /*argv*/)
 {
     // read config file
@@ -75,7 +20,10 @@ int main(int /*argc*/, char** /*argv*/)
     nlohmann::json config = nlohmann::json::parse(cfgFile);
 
     io::CanChannelProvider can0(config.at("can0"));
-    auto page = parsePage(config, can0);
+
+    auto page = std::make_unique<ui::Page>(config.at("gauges"), can0);
+
+    auto r = can0.getChannel("RPM");
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
