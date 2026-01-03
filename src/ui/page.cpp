@@ -56,8 +56,9 @@ namespace ui
 {
 
 Page::Page(const nlohmann::json& j, const data::ChannelProviderBase& channels)
+    : name_(j.value<std::string>("name", ""))
 {
-    for (const auto& gaugeJson : j) {
+    for (const auto& gaugeJson : j.value<std::vector<nlohmann::json>>("gauges", {})) {
         auto gauge = parseGauge(gaugeJson, channels);
         if (gauge) {
             add(std::move(gauge));

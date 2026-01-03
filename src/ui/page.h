@@ -20,6 +20,7 @@ public:
     void draw() const;
 
 private:
+    const std::string name_;
     std::vector<std::unique_ptr<Drawable>> mElements;
 };
 }

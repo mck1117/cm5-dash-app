@@ -21,7 +21,7 @@ int main(int /*argc*/, char** /*argv*/)
 
     io::CanChannelProvider can0(config.at("can0"));
 
-    auto page = std::make_unique<ui::Page>(config.at("gauges"), can0);
+    auto page = std::make_unique<ui::Page>(config.at("pages")[0], can0);
 
     auto r = can0.getChannel("RPM");
 
