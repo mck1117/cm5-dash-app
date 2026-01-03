@@ -21,6 +21,7 @@ target_sources(raydash
         io/can_reader.cpp
 
         ui/page.cpp
+        ui/pager.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
     )
