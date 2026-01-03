@@ -44,7 +44,10 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     if (type == "digital_gauge") {
         return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size);
     } else if (type == "bargraph") {
-        return nullptr;
+        float min = j.value<float>("min", 0.0f);
+        float max = j.value<float>("max", 100.0f);
+
+        return std::make_unique<ui::Bargraph>(*channel, label, topLeft, size, min, max);
     } else {
         std::cout << "unknown gauge type: " << type << std::endl;
         return nullptr;

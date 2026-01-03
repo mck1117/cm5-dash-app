@@ -6,7 +6,7 @@
 namespace ui
 {
 
-    const int labelSize = 30;
+const int labelSize = 30;
 
 void DigitalGauge::draw() const
 {
