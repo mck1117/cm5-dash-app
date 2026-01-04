@@ -14,28 +14,44 @@
 
 #define ROTATE_DISPLAY
 
-int main(int /*argc*/, char** /*argv*/)
-{
-    // read config file
-    std::ifstream cfgFile("../config.json");
-    nlohmann::json config = nlohmann::json::parse(cfgFile);
+static std::unique_ptr<data::ChannelManager> channelManager;
+static std::unique_ptr<ui::Pager> pager;
 
-    data::ChannelManager cm;
+namespace {
+auto reload(const std::string& filename) {
+    pager.reset();
+    channelManager.reset();
+
+    channelManager = std::make_unique<data::ChannelManager>();
+
+    // read config file
+    std::ifstream cfgFile(filename);
+    nlohmann::json config = nlohmann::json::parse(cfgFile);
 
     const auto& providers = config.at("providers");
     for (const auto& providerConfig : providers.items()) {
         if (providerConfig.key() == "can") {
             for (const auto& canConfig : providerConfig.value()) {
-                cm.add(std::make_unique<io::CanChannelProvider>(canConfig));
+                channelManager->add(std::make_unique<io::CanChannelProvider>(canConfig));
             }
         } else if (providerConfig.key() == "lm-sensors") {
-            cm.add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
+            channelManager->add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
         } else {
             std::cerr << "Unknown provider type: " << providerConfig.key() << "\n";
         }
     }
 
-    ui::Pager pager(config.at("pages"), cm);
+    pager = std::make_unique<ui::Pager>(config.at("pages"), *channelManager);
+
+    return std::filesystem::last_write_time(filename);
+}
+} // anonymous namespace
+
+int main(int /*argc*/, char** /*argv*/)
+{
+    std::string filename = "../config.json";
+
+    auto lastConfigTime = reload(filename);
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
@@ -67,6 +83,13 @@ int main(int /*argc*/, char** /*argv*/)
 
     while (!WindowShouldClose())
     {
+        // Check if config file changed
+        auto currentConfigTime = std::filesystem::last_write_time(filename);
+        if (currentConfigTime != lastConfigTime) {
+            std::cout << "Detected config file change, reloading..." << std::endl;
+            lastConfigTime = reload(filename);
+        }
+
         BeginDrawing();
 
         #ifdef ROTATE_DISPLAY
@@ -75,7 +98,7 @@ int main(int /*argc*/, char** /*argv*/)
 
         ClearBackground(BLACK);
 
-        pager.draw();
+        pager->draw();
 
         #ifdef ROTATE_DISPLAY
             EndMode2D();
