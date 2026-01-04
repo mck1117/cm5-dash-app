@@ -45,20 +45,36 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
         bool bigEndian = chCfg.value("big_endian", true);
         bool isSigned = chCfg.value("signed", false);
 
-        decoders_.emplace_back(id, bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
+        // See if other messages already exist for this ID
+        findMessage(id).add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
 
         channels_.push_back(std::move(channel));
 
         std::cout << "Add CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
     }
 
-    if (!decoders_.empty()) {
+    if (!messages_.empty()) {
         reader_ = io::makeCanReader(interface, [this](const CanFrame& frame) {
-            for (auto& decoder : decoders_) {
-                decoder.decode(frame);
+            for (auto& message : messages_) {
+                if (message.decode(frame)) {
+                    return;
+                }
             }
         });
     }
+}
+
+CanChannelProvider::Message& CanChannelProvider::findMessage(uint32_t id)
+{
+    // If the message already exists, return it
+    auto it = std::find_if(messages_.begin(), messages_.end(), [id](
+        const Message& msg) { return msg.id() == id; });
+    if (it != messages_.end()) {
+        return *it;
+    }
+
+    // Otherwise create it
+    return messages_.emplace_back(id);
 }
 
 static uint64_t swap_uint64_t(uint64_t x) {
@@ -68,12 +84,21 @@ static uint64_t swap_uint64_t(uint64_t x) {
     return x;
 }
 
-void CanChannelProvider::Decoder::decode(const CanFrame& frame)
+bool CanChannelProvider::Message::decode(const CanFrame& frame)
 {
     if (frame.id != id_) {
-        return;
+        return false;
     }
 
+    std::for_each(decoders_.begin(), decoders_.end(), [&](auto& decoder) {
+        decoder.decode(frame);
+    });
+
+    return true;
+}
+
+void CanChannelProvider::Decoder::decode(const CanFrame& frame)
+{
     uint32_t bits = extractBits(frame.data64);
 
     float unscaledValue;
