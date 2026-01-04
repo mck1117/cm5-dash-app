@@ -1,5 +1,6 @@
 #include "data/channel.h"
 
+#include "io/lm_sensors_provider.h"
 #include "io/can_channel_provider.h"
 
 #include "ui/pager.h"
@@ -19,11 +20,22 @@ int main(int /*argc*/, char** /*argv*/)
     std::ifstream cfgFile("../config.json");
     nlohmann::json config = nlohmann::json::parse(cfgFile);
 
-    io::CanChannelProvider can0(config.at("can0"));
+    data::ChannelManager cm;
 
-    ui::Pager pager(config.at("pages"), can0);
+    const auto& providers = config.at("providers");
+    for (const auto& providerConfig : providers.items()) {
+        if (providerConfig.key() == "can") {
+            for (const auto& canConfig : providerConfig.value()) {
+                cm.add(std::make_unique<io::CanChannelProvider>(canConfig));
+            }
+        } else if (providerConfig.key() == "lm-sensors") {
+            cm.add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
+        } else {
+            std::cerr << "Unknown provider type: " << providerConfig.key() << "\n";
+        }
+    }
 
-    auto r = can0.getChannel("RPM");
+    ui::Pager pager(config.at("pages"), cm);
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
