@@ -45,12 +45,10 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
         bool bigEndian = chCfg.value("big_endian", true);
         bool isSigned = chCfg.value("signed", false);
 
-        // See if other messages already exist for this ID
         findMessage(id).add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
-
         channels_.push_back(std::move(channel));
 
-        std::cout << "Add CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
+        std::cout << "Added CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
     }
 
     if (!messages_.empty()) {
