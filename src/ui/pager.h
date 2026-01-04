@@ -12,7 +12,7 @@ namespace ui {
 
 class Pager {
 public:
-    Pager(const nlohmann::json& j, const data::ChannelProviderBase& channels);
+    Pager(const nlohmann::json& j, const data::ChannelProvider& channels);
 
     void draw();
     void move(int direction);

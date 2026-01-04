@@ -3,7 +3,7 @@
 namespace ui
 {
 
-Pager::Pager(const nlohmann::json& j, const data::ChannelProviderBase& channels)
+Pager::Pager(const nlohmann::json& j, const data::ChannelProvider& channels)
 {
     for (const auto& pageJson : j)
     {

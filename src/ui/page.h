@@ -14,7 +14,7 @@ namespace ui
 class Page
 {
 public:
-    Page(const nlohmann::json& j, const data::ChannelProviderBase& channels);
+    Page(const nlohmann::json& j, const data::ChannelProvider& channels);
 
     void add(std::unique_ptr<Drawable> d);
     void draw() const;

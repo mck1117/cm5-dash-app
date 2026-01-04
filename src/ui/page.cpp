@@ -11,7 +11,7 @@
 namespace
 {
 
-std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProviderBase& channels)
+std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels)
 {
     std::string channelName = j.at("channel").get<std::string>();
     auto channel = channels.getChannel(channelName);
@@ -55,7 +55,7 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
 namespace ui
 {
 
-Page::Page(const nlohmann::json& j, const data::ChannelProviderBase& channels)
+Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels)
     : name_(j.value<std::string>("name", ""))
 {
     for (const auto& gaugeJson : j.value<std::vector<nlohmann::json>>("gauges", {})) {
