@@ -15,11 +15,11 @@ public:
         , timeoutDuration_(std::chrono::milliseconds(timeoutMs))
         , digits_(digits) { }
 
+    // Delete copy/move as these objects are referenced by raw pointer
     Channel(const Channel&) = delete;
     Channel& operator=(const Channel&) = delete;
-
-    Channel(Channel&&) = default;
-    Channel& operator=(Channel&&) = default;
+    Channel(Channel&&) = delete;
+    Channel& operator=(Channel&&) = delete;
 
     std::optional<double> get() const {
         std::scoped_lock lock(mutex_);
