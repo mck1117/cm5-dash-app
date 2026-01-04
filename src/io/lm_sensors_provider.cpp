@@ -6,13 +6,37 @@
 #include <thread>
 #include <format>
 
+namespace {
+std::string featureTypeToUnit(sensors::feature_type f) {
+    switch (f) {
+    case sensors::feature_type::temp:
+        return "C";
+    case sensors::feature_type::fan:
+        return "RPM";
+    case sensors::feature_type::current:
+        return "A";
+    default: return "unknown";
+    }
+}
+} // anonymous namespace
+
 namespace io {
 
 LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
     auto chips = sensors::get_detected_chips();
 
-    (void)chips;
+    std::cout << "Detected lm-sensors chips:" << std::endl;
+    for (const auto& chip : chips) {
+        std::cout << std::format("  Chip: {} at path {}", chip.name(), chip.path()) << std::endl;
 
+        for (const auto& feature : chip.features()) {
+            std::cout << std::format("    Feature: {} type {}", feature.name(), static_cast<int>(feature.type())) << std::endl;
+
+            for (const auto& subfeature : feature.subfeatures()) {
+                std::cout << std::format("      Subfeature: {} type {}", subfeature.name(), static_cast<int>(subfeature.type())) << std::endl;
+            }
+        }
+    }
 
     for (const auto& sensor : config) {
 
@@ -21,33 +45,55 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
 
         {
             "name": "DashCpuTemp",
-            "path": "/sys/class/hwmon/hwmon0/temp1_input",
+            "chip": "cpu_thermal-virtual-",
+            "feature": "temp1",
             "digits": 1
         }
         */
 
         auto name = sensor.at("name").get<std::string>();
-        auto path = sensor.at("path").get<std::string>();
+        auto requestedChip = sensor.at("chip").get<std::string>();
+        auto requestedFeature = sensor.at("feature").get<std::string>();
         auto digits = sensor.value<float>("digits", 0);
 
-        sensors::feature f {path};
+        // Find the chip
+        auto chipIt = std::find_if(chips.begin(), chips.end(),
+            [&](const sensors::chip_name& c) {
+                auto x = c.name();
+                x.resize(std::strlen(x.c_str()));
 
-        std::string unit {"unknown"};
+                auto y = requestedChip;
 
-        switch (f.type()) {
-        case sensors::feature_type::temp:
-            unit = "C";
-            break;
-        case sensors::feature_type::fan:
-            unit = "RPM";
-            break;
-        case sensors::feature_type::current:
-            unit = "A";
-            break;
-        default: break;
+                auto a = x.length();
+                auto b = y.length();
+
+                auto z = x == y;
+                return z && a == b;
+                // return c.name() == requestedChip;
+            });
+
+        if (chipIt == chips.end()) {
+            std::cerr << "Chip not found for lm-sensors channel: " << name << " chip: " << requestedChip << std::endl;
+            continue;
         }
 
-        auto s = f.subfeatures();
+        sensors::chip_name chip = *chipIt;
+        auto features = chip.features();
+
+        // Find the feature
+        auto featureIt = std::find_if(features.begin(), features.end(),
+            [&](const sensors::feature& f) {
+                return f.name() == requestedFeature;
+            });
+
+        if (featureIt == chip.features().end()) {
+            std::cerr << "Feature not found for lm-sensors channel: " << name << " feature: " << requestedFeature << std::endl;
+            continue;
+        }
+
+        sensors::feature feature = *featureIt;
+
+        auto s = feature.subfeatures();
 
         // Find the subfeature of type input (the actual value)
         auto it = std::find_if(s.begin(), s.end(),
@@ -56,15 +102,17 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
             });
 
         if (it == s.end()) {
-            std::cerr << "No input subfeature found for sensor: " << name << " at " << path << std::endl;
+            std::cerr << std::format("No input subfeature found for sensor: {} at chip {} feature {}", name, requestedChip, requestedFeature) << std::endl;
             continue;
         }
+
+        std::string unit = featureTypeToUnit(feature.type());
 
         auto channel = std::make_unique<data::Channel>(name, unit, 2000, digits);
         entries_.push_back(Entry{*it, channel.get()});
         channels_.push_back(std::move(channel));
 
-        std::cout << std::format("Added lm-sensors channel {} at {} path {}.{}.{}\n", name, path, f.chip().name(), f.name(), it->name());
+        std::cout << std::format("Added lm-sensors channel {} at {}.{}.{}, decoded unit {}", name, requestedChip, requestedFeature, it->name(), unit) << std::endl;
     }
 
     if (!entries_.empty()) {
