@@ -62,14 +62,7 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
                 auto x = c.name();
                 x.resize(std::strlen(x.c_str()));
 
-                auto y = requestedChip;
-
-                auto a = x.length();
-                auto b = y.length();
-
-                auto z = x == y;
-                return z && a == b;
-                // return c.name() == requestedChip;
+                return x == requestedChip;
             });
 
         if (chipIt == chips.end()) {
