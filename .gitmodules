@@ -4,3 +4,6 @@
 [submodule "json"]
 	path = json
 	url = https://github.com/nlohmann/json.git
+[submodule "libsensors-cpp"]
+	path = libsensors-cpp
+	url = https://github.com/sfranzen/libsensors-cpp
