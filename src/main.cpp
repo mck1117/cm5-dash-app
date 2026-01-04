@@ -14,15 +14,15 @@
 
 #define ROTATE_DISPLAY
 
-static std::unique_ptr<data::ChannelManager> channelManager;
-static std::unique_ptr<ui::Pager> pager;
+static std::optional<data::ChannelManager> channelManager;
+static std::optional<ui::Pager> pager;
 
 namespace {
 auto reload(const std::string& filename) {
     pager.reset();
     channelManager.reset();
 
-    channelManager = std::make_unique<data::ChannelManager>();
+    channelManager.emplace();
 
     // read config file
     std::ifstream cfgFile(filename);
@@ -41,7 +41,7 @@ auto reload(const std::string& filename) {
         }
     }
 
-    pager = std::make_unique<ui::Pager>(config.at("pages"), *channelManager);
+    pager.emplace(config.at("pages"), *channelManager);
 
     return std::filesystem::last_write_time(filename);
 }
