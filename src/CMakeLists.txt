@@ -29,4 +29,4 @@ target_sources(raydash
 
 target_include_directories(raydash PRIVATE .)
 
-target_link_libraries(raydash PRIVATE raylib nlohmann_json::nlohmann_json)
+target_link_libraries(raydash PRIVATE raylib nlohmann_json::nlohmann_json sensors-c++)
