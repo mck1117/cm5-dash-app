@@ -31,7 +31,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
         }*/
 
         std::string name = chCfg.at("name").get<std::string>();
-        std::string unit = chCfg.at("unit").get<std::string>();
+        std::string unit = chCfg.value("unit", "");
         int timeoutMs = chCfg.value("timeout_ms", 1000);
         int digits = chCfg.value("digits", 0);
 
