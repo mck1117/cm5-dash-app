@@ -49,7 +49,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
         channels_.push_back(std::move(channel));
 
-        std::cout << "Add CAN channel " << name << " at ID " << std::hex << id << std::dec << "\n";
+        std::cout << "Add CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
     }
 
     if (!decoders_.empty()) {
