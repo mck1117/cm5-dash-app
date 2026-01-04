@@ -2,7 +2,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include <memory>
 #include <vector>
 
 #include "data/channel_manager.h"
@@ -18,7 +17,7 @@ public:
     void move(int direction);
 
 private:
-    std::vector<std::unique_ptr<Page>> pages_;
+    std::vector<Page> pages_;
     size_t currentPage_{0};
 };
 

@@ -5,9 +5,11 @@ namespace ui
 
 Pager::Pager(const nlohmann::json& j, const data::ChannelProvider& channels)
 {
+    pages_.reserve(j.size());
+
     for (const auto& pageJson : j)
     {
-        pages_.push_back(std::make_unique<Page>(pageJson, channels));
+        pages_.emplace_back(pageJson, channels);
     }
 }
 
@@ -15,7 +17,7 @@ void Pager::draw()
 {
     if (!pages_.empty())
     {
-        pages_[currentPage_]->draw();
+        pages_[currentPage_].draw();
     }
 }
 

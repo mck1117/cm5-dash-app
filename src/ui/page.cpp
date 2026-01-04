@@ -18,7 +18,7 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     if (!channel) {
         std::cout << "channel not found: " << channelName << std::endl;
 
-        static data::Channel c_missing("NOT FOUND", "", 0, 1);
+        static data::Channel c_missing("CHANNEL NOT FOUND", "", 0, 1);
         channel = &c_missing; // TEMPORARY
     }
 
@@ -58,6 +58,10 @@ namespace ui
 Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels)
     : name_(j.value<std::string>("name", ""))
 {
+    const auto& gaugeJsons = j.value<std::vector<nlohmann::json>>("gauges", {});
+
+    elements_.reserve(gaugeJsons.size());
+
     for (const auto& gaugeJson : j.value<std::vector<nlohmann::json>>("gauges", {})) {
         auto gauge = parseGauge(gaugeJson, channels);
         if (gauge) {
@@ -68,15 +72,12 @@ Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels)
 
 void Page::add(std::unique_ptr<Drawable> d)
 {
-    mElements.push_back(std::move(d));
+    elements_.push_back(std::move(d));
 }
 
 void Page::draw() const
 {
-    for (const auto& d : mElements)
-    {
-        d->draw();
-    }
+    std::for_each(elements_.begin(), elements_.end(), [](const auto& d) { d->draw(); });
 }
 
 } // namespace ui

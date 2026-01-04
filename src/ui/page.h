@@ -16,11 +16,15 @@ class Page
 public:
     Page(const nlohmann::json& j, const data::ChannelProvider& channels);
 
+    // noexcept move so this can go inside a vector
+    Page(Page&&) noexcept = default;
+    Page& operator=(Page&&) noexcept = default;
+
     void add(std::unique_ptr<Drawable> d);
     void draw() const;
 
 private:
     const std::string name_;
-    std::vector<std::unique_ptr<Drawable>> mElements;
+    std::vector<std::unique_ptr<Drawable>> elements_;
 };
 }
