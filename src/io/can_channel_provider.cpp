@@ -14,6 +14,8 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
     auto channels = config.at("channels");
 
+    channels_.reserve(channels.size());
+
     for (const auto& chCfg : channels) {
         /* example json for a channel
 
