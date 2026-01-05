@@ -5,7 +5,7 @@
         "type": "cppdbg",
         "request": "launch",
         "program": "${workspaceFolder}/build/src/raydash",
-        "args": [],
+        "args": ["/home/pi/source/cm5-dash-app/config.json"],
         "stopAtEntry": false,
         "cwd": "${workspaceFolder}/build/",
         "environment": [],

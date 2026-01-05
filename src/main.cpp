@@ -47,9 +47,9 @@ auto reload(const std::string& filename) {
 }
 } // anonymous namespace
 
-int main(int /*argc*/, char** /*argv*/)
+int main(int argc, char** argv)
 {
-    std::string filename = "../config.json";
+    std::string filename = argc >= 2 ? argv[1] : "../config.json";
 
     auto lastConfigTime = reload(filename);
 
