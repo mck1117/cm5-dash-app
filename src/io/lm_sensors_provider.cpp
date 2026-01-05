@@ -38,6 +38,8 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
         }
     }
 
+    channels_.reserve(config.size());
+
     for (const auto& sensor : config) {
 
         /*
