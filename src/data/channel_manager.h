@@ -9,6 +9,7 @@ namespace data {
 
 struct ChannelProvider {
     virtual Channel* getChannel(const std::string& name) const = 0;
+    virtual std::vector<Channel*> getChannels() const = 0;
 
     virtual ~ChannelProvider() = default;
 };
@@ -26,6 +27,18 @@ public:
         }
 
         return nullptr;
+    }
+
+    std::vector<Channel*> getChannels() const override {
+        std::vector<Channel*> result;
+
+        std::transform(
+            channels_.begin(),
+            channels_.end(),
+            std::back_inserter(result),
+            [](const std::unique_ptr<Channel>& ch) { return ch.get();});
+
+        return result;
     }
 
 protected:
@@ -47,6 +60,27 @@ public:
         }
 
         return nullptr;
+    }
+
+    std::vector<Channel*> getChannels() const override {
+        std::vector<Channel*> result;
+
+        {
+            size_t totalSize = 0;
+
+            for (const auto& provider : providers_) {
+                totalSize += provider->getChannels().size();
+            }
+
+            result.reserve(totalSize);
+        }
+
+        for (const auto& provider : providers_) {
+            const auto providerChannels = provider->getChannels();
+            result.insert(result.end(), providerChannels.begin(), providerChannels.end());
+        }
+
+        return result;
     }
 
 private:
