@@ -17,6 +17,8 @@ target_sources(raydash
     PRIVATE
         main.cpp
 
+        data/builtin_channels.cpp
+
         io/can_channel_provider.cpp
         io/can_reader.cpp
         io/lm_sensors_provider.cpp
