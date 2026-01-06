@@ -19,8 +19,44 @@ std::optional<std::string> defaultFormatter(const data::Channel& channel)
         ss << std::fixed << std::setprecision(channel.digits()) << channel.get().value();
         return ss.str();
     }
+    else
+    {
+        return std::nullopt;
+    }
+}
 
-    return std::nullopt;
+std::optional<std::string> timeFormatter(const data::Channel& channel, size_t digits)
+{
+    if (auto val = channel.get())
+    {
+        using namespace std::chrono;
+
+        double seconds = val.value();
+
+        duration<double> d{seconds};
+
+        auto mins = duration_cast<minutes>(d);
+        auto secs = d - mins;
+
+        if (digits > 0)
+        {
+            int width = 3 + digits; // SS.f.....
+
+            return std::format("{}:{:0{}.{}f}",
+                           mins.count(),
+                           secs.count(),
+                           width,
+                           digits);
+        }
+        else
+        {
+            return std::format("{}:{:02.0f}", mins.count(), secs.count());
+        }
+    }
+    else
+    {
+        return std::nullopt;
+    }
 }
 
 std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels)
@@ -49,10 +85,31 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
 
     Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
 
+    ui::Formatter formatter = defaultFormatter;
+    if (j.contains("format"))
+    {
+        const auto& format = j.at("format");
+
+        auto type = format.value<std::string>("type", {});
+        if (type == "time")
+        {
+            auto timeDigits = format.value<size_t>("digits", 1);
+            formatter =
+                [=](const data::Channel& ch)
+                {
+                    return timeFormatter(ch, timeDigits);
+                };
+        }
+        else
+        {
+            std::cout << std::format("Unknown formatter type {} for channel {}", type, channelName) << std::endl;
+        }
+    }
+
     std::string type = j.value<std::string>("type", "digital_gauge");
     if (type == "digital_gauge")
     {
-        return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size, defaultFormatter);
+        return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size, formatter);
     }
     else if (type == "bargraph")
     {
