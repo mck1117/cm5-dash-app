@@ -326,60 +326,64 @@
                     "type": "bargraph",
                     "min": 1000,
                     "max": 7000,
-                    "size_hint_x": 0.98,
-                    "size_hint_y": 0.3
+                    "width": 0.98,
+                    "height": 0.3
                 },
                 {
                     "center_x": 0.11279296875,
                     "center_y": 0.3932019308125502,
                     "channel": "OilPress",
-                    "size_hint_x": 0.218,
-                    "size_hint_y": 0.175
+                    "width": 0.218,
+                    "height": 0.175
                 },
                 {
                     "center_x": 0.1123046875,
                     "center_y": 0.20675784392598553,
                     "channel": "TransTemp",
-                    "size_hint_x": 0.218,
-                    "size_hint_y": 0.175
+                    "width": 0.218,
+                    "height": 0.175
                 },
                 {
                     "center_x": 0.11328125,
                     "center_y": 0.5768302493966213,
                     "channel": "CoolantTemp",
                     "label": "Coolant",
-                    "size_hint_x": 0.218,
-                    "size_hint_y": 0.175
+                    "width": 0.218,
+                    "height": 0.175
                 },
                 {
                     "center_x": 0.11181640625,
                     "center_y": 0.0575221238938054,
                     "channel": "Battery",
-                    "size_hint_x": 0.218,
-                    "size_hint_y": 0.10579243765084476
+                    "width": 0.218,
+                    "height": 0.10579243765084476
                 },
                 {
                     "center_x": 0.43896484375,
                     "center_y": 0.4265888978278357,
                     "channel": "PredTime",
-                    "size_hint_x": 0.3642578125,
-                    "size_hint_y": 0.38535800482703125
+                    "width": 0.3642578125,
+                    "height": 0.38535800482703125
                 },
                 {
                     "center_x": 0.4091796875,
                     "center_y": 0.0786403861625101,
                     "channel": "NvmeTemp",
                     "label": "NVME",
-                    "size_hint_x": 0.32421875,
-                    "size_hint_y": 0.13998390989541418
+                    "width": 0.32421875,
+                    "height": 0.13998390989541418
                 },
                 {
                     "center_x": 0.80224609375,
                     "center_y": 0.13837489943684633,
-                    "channel": "DashCpuTemp",
-                    "label": "CPU",
-                    "size_hint_x": 0.3251953125,
-                    "size_hint_y": 0.23250201126307318
+                    "channel": "Uptime",
+                    "label": "Stint Length",
+                    "format": {
+                        "type": "time",
+                        "digits": 1
+                    },
+                    "width": 0.3251953125,
+                    "height": 0.23250201126307318
                 }
             ]
         }

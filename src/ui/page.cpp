@@ -29,8 +29,8 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     float centerX = j.at("center_x").get<float>() * 1280;
     float centerY = 720 - j.at("center_y").get<float>() * 720;
 
-    float width = j.at("size_hint_x").get<float>() * 1280;
-    float height = j.at("size_hint_y").get<float>() * 720;
+    float width = j.at("width").get<float>() * 1280;
+    float height = j.at("height").get<float>() * 720;
 
     Vector2 size = { width, height };
 
