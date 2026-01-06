@@ -1,3 +1,4 @@
+#include "data/builtin_channels.h"
 #include "data/channel.h"
 
 #include "io/lm_sensors_provider.h"
@@ -16,6 +17,7 @@
 
 static std::optional<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
+static data::BuiltinChannels* builtinChannels;
 
 namespace {
 auto reload(const std::string& filename) {
@@ -23,6 +25,11 @@ auto reload(const std::string& filename) {
     channelManager.reset();
 
     channelManager.emplace();
+    {
+        auto builtins = std::make_unique<data::BuiltinChannels>();
+        builtinChannels = builtins.get();
+        channelManager->add(std::move(builtins));
+    }
 
     // read config file
     std::ifstream cfgFile(filename);
@@ -89,6 +96,8 @@ int main(int argc, char** argv)
             std::cout << "Detected config file change, reloading..." << std::endl;
             lastConfigTime = reload(filename);
         }
+
+        builtinChannels->update();
 
         BeginDrawing();
 
