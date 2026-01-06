@@ -11,11 +11,24 @@
 namespace
 {
 
+std::optional<std::string> defaultFormatter(const data::Channel& channel)
+{
+    if (auto val = channel.get())
+    {
+        std::stringstream ss;
+        ss << std::fixed << std::setprecision(channel.digits()) << channel.get().value();
+        return ss.str();
+    }
+
+    return std::nullopt;
+}
+
 std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels)
 {
     std::string channelName = j.at("channel").get<std::string>();
     auto channel = channels.getChannel(channelName);
-    if (!channel) {
+    if (!channel)
+    {
         std::cout << "channel not found: " << channelName << std::endl;
 
         static data::Channel c_missing("CHANNEL NOT FOUND", "", 0, 1);
@@ -37,14 +50,19 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
 
     std::string type = j.value<std::string>("type", "digital_gauge");
-    if (type == "digital_gauge") {
-        return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size);
-    } else if (type == "bargraph") {
+    if (type == "digital_gauge")
+    {
+        return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size, defaultFormatter);
+    }
+    else if (type == "bargraph")
+    {
         float min = j.value<float>("min", 0.0f);
         float max = j.value<float>("max", 100.0f);
 
         return std::make_unique<ui::Bargraph>(*channel, label, topLeft, size, min, max);
-    } else {
+    }
+    else
+    {
         std::cout << "unknown gauge type: " << type << std::endl;
         return nullptr;
     }

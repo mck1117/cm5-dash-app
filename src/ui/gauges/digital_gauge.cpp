@@ -31,17 +31,12 @@ void DigitalGauge::draw() const
     int nameWidth = MeasureText(name.c_str(), labelSize);
     DrawText(name.c_str(), center.x - nameWidth / 2, mPosition.y + mSize.y - labelSize, labelSize, WHITE);
 
-    auto val = mChannel.get();
-
-    if (val)
+    if (auto str = formatter_(mChannel))
     {
-        std::stringstream ss;
-        ss << std::fixed << std::setprecision(mChannel.digits()) << val.value();
-        std::string str = ss.str();
-        
-        int textWidth = MeasureText(str.c_str(), fontSize);
+        auto cstr = str.value().c_str();
+        int textWidth = MeasureText(cstr, fontSize);
        //  DrawText(str.c_str(), center.x - textWidth / 2, center.y - fontSize / 2, fontSize, WHITE);
-        DrawText(str.c_str(), center.x - textWidth / 2, mPosition.y + ySpace / 20, fontSize, WHITE);
+        DrawText(cstr, center.x - textWidth / 2, mPosition.y + ySpace / 20, fontSize, WHITE);
     }
     else
     {

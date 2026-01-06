@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/drawable.h"
+#include "ui/gauges/formatter.h"
 
 #include <raylib.h>
 
@@ -18,11 +19,12 @@ namespace ui
 class DigitalGauge : public Drawable
 {
 public:
-    DigitalGauge(const data::Channel& channel, std::optional<std::string> label, Vector2 position, Vector2 size)
+    DigitalGauge(const data::Channel& channel, std::optional<std::string> label, Vector2 position, Vector2 size, Formatter formatter)
         : mChannel(channel)
         , label_(label)
         , mPosition(position)
         , mSize(size)
+        , formatter_(formatter)
         {
         }
 
@@ -35,6 +37,8 @@ private:
 
     const Vector2 mPosition;
     const Vector2 mSize;
+
+    const Formatter formatter_;
 };
 
 }
