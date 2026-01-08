@@ -8,6 +8,11 @@
 
 namespace io {
 
+class CanChannel final : public data::TimeoutChannel {
+public:
+    CanChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits) : TimeoutChannel(name, unit, timeoutMs, digits) { }
+};
+
 CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 {
     std::string interface = config.value("interface", "can0");
@@ -43,6 +48,8 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
         auto& message = findMessage(id);
         int timeoutMs = msgConfig.value("timeoutMs", 1000);
 
+        std::cout << "Add CAN message id " << std::hex << id << std::dec << std::endl;
+
         const auto& channels = msgConfig.at("channels");
 
         for (const auto& chCfg : channels)
@@ -60,11 +67,11 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
             bool bigEndian = chCfg.value("big_endian", true);
             bool isSigned = chCfg.value("signed", false);
 
-            auto channel = std::make_unique<data::TimeoutChannel>(name, unit, timeoutMs, digits);
+            auto channel = std::make_unique<CanChannel>(name, unit, timeoutMs, digits);
             message.add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
             channels_.push_back(std::move(channel));
 
-            std::cout << "Added CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
+            std::cout << "  Channel " << name << std::endl;
         }
     }
 

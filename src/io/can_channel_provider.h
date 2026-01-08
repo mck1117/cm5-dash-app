@@ -8,6 +8,8 @@
 
 namespace io {
 
+class CanChannel;
+
 class CanChannelProvider final : public data::ChannelProviderBase {
 public:
     CanChannelProvider(const nlohmann::json& config);
@@ -22,7 +24,7 @@ private:
         Decoder(Decoder&&) = default;
         Decoder& operator=(Decoder&&) = default;
 
-        Decoder(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, data::TimeoutChannel* channel)
+        Decoder(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, CanChannel* channel)
             : bitpos_(bitpos)
             , length_(length)
             , bigEndian_(bigEndian)
@@ -44,7 +46,7 @@ private:
 
         uint32_t extractBits(uint64_t data) const;
 
-        data::TimeoutChannel* channel_;
+        CanChannel* channel_;
     };
 
     class Message {
@@ -56,7 +58,7 @@ private:
         Message(Message&&) = default;
         Message& operator=(Message&&) = default;
 
-        void add(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, data::TimeoutChannel* channel) {
+        void add(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, CanChannel* channel) {
             decoders_.emplace_back(bitpos, length, bigEndian, isSigned, factor, offset, channel);
         }
 
