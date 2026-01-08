@@ -157,14 +157,15 @@ CanChannelProvider::~CanChannelProvider()
 
 void CanChannelProvider::readLoop()
 {
-    struct can_frame frame;
-
     while (running_)
     {
+        struct can_frame frame;
         ssize_t nbytes = read(sock_, &frame, sizeof(frame));
 
-        if (nbytes < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if (nbytes < 0)
+        {
+            if (errno == EAGAIN || errno == EWOULDBLOCK)
+            {
                 // Timeout, check running_ flag and continue
                 continue;
             }
@@ -172,7 +173,8 @@ void CanChannelProvider::readLoop()
             break;
         }
         
-        if (nbytes < sizeof(frame)) {
+        if (nbytes < sizeof(frame))
+        {
             std::cerr << "Incomplete frame read" << std::endl;
             continue;
         }
