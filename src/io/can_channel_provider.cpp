@@ -82,10 +82,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
     if (!messages_.empty())
     {
-        if (openDevice(interface))
-        {
-            thread_ = std::thread([](){});
-        }
+        openDevice(interface);
     }
 }
 
@@ -164,7 +161,7 @@ void CanChannelProvider::readLoop()
 
         if (nbytes < 0)
         {
-            if (errno == EAGAIN || errno == EWOULDBLOCK)
+            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
             {
                 // Timeout, check running_ flag and continue
                 continue;
