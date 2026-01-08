@@ -3,8 +3,10 @@
 #include <nlohmann/json.hpp>
 
 #include "can.h"
-#include "can_reader.h"
 #include "data/channel_manager.h"
+
+#include <atomic>
+#include <thread>
 
 namespace io {
 
@@ -13,9 +15,12 @@ class CanChannel;
 class CanChannelProvider final : public data::ChannelProviderBase {
 public:
     CanChannelProvider(const nlohmann::json& config);
-    ~CanChannelProvider() override = default;
+    ~CanChannelProvider() override;
 
 private:
+    bool openDevice(const std::string& device);
+    void readLoop();
+
     class Decoder {
     public:
         Decoder() = delete;
@@ -71,7 +76,9 @@ private:
     Message& findMessage(uint32_t id);
     std::unordered_map<uint32_t, Message> messages_;
 
-    std::unique_ptr<CanReader> reader_;
+    int sock_{-1};
+    std::atomic<bool> running_{false};
+    std::thread thread_;
 };
 
 } // namespace io

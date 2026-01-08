@@ -1,9 +1,14 @@
 #include "can_channel_provider.h"
 
-#include "can_reader.h"
-
-#include <iostream>
 #include <algorithm>
+#include <iostream>
+#include <cstring>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <net/if.h>
+#include <linux/can/raw.h>
+
 #include <nlohmann/json.hpp>
 
 namespace io {
@@ -75,14 +80,115 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
         }
     }
 
-    if (!messages_.empty()) {
-        reader_ = io::makeCanReader(interface, [this](const CanFrame& frame) {
-            if (messages_.contains(frame.id))
-            {
-                messages_.at(frame.id).decode(frame);
-            }
-        });
+    if (!messages_.empty())
+    {
+        if (openDevice(interface))
+        {
+            thread_ = std::thread([](){});
+        }
     }
+}
+
+bool CanChannelProvider::openDevice(const std::string& device)
+{
+    std::cout << "Opening CAN device: " << device << std::endl;
+
+    sock_ = socket(PF_CAN, SOCK_RAW, CAN_RAW);
+    if (sock_ < 0) {
+        std::cerr << "Error creating socket: " << strerror(errno) << std::endl;
+        return false;
+    }
+
+    // Set socket timeout for clean shutdown
+    struct timeval tv;
+    tv.tv_sec = 1;
+    tv.tv_usec = 0;
+    setsockopt(sock_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct ifreq ifr;
+    std::strncpy(ifr.ifr_name, device.c_str(), IFNAMSIZ - 1);
+    ifr.ifr_name[IFNAMSIZ - 1] = '\0';
+
+    if (ioctl(sock_, SIOCGIFINDEX, &ifr) < 0) {
+        std::cerr << "Error getting interface index (" << device << "): " << strerror(errno) << std::endl;
+        ::close(sock_);
+        sock_ = -1;
+        return false;
+    }
+
+    struct sockaddr_can addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = ifr.ifr_ifindex;
+
+    if (bind(sock_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+        std::cerr << "Error binding CAN socket (" << device << "): " << strerror(errno) << std::endl;
+        ::close(sock_);
+        sock_ = -1;
+        return false;
+    }
+
+    std::cout << "Opened CAN device: " << device << std::endl;
+    
+    // Start processing thread
+    running_ = true;
+    thread_ = std::thread(&CanChannelProvider::readLoop, this);
+
+    return true;
+}
+
+CanChannelProvider::~CanChannelProvider()
+{
+    if (running_)
+    {
+        running_ = false;
+        if (thread_.joinable())
+        {
+            thread_.join();
+        }
+    }
+
+    if (sock_ >= 0)
+    {
+        ::close(sock_);
+        sock_ = -1;
+    }
+}
+
+void CanChannelProvider::readLoop()
+{
+    struct can_frame frame;
+
+    while (running_)
+    {
+        ssize_t nbytes = read(sock_, &frame, sizeof(frame));
+
+        if (nbytes < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                // Timeout, check running_ flag and continue
+                continue;
+            }
+            std::cerr << "Error reading frame: " << strerror(errno) << std::endl;
+            break;
+        }
+        
+        if (nbytes < sizeof(frame)) {
+            std::cerr << "Incomplete frame read" << std::endl;
+            continue;
+        }
+
+        CanFrame outFrame;
+        outFrame.id = frame.can_id & 0x1FFFFFFF; // Mask out flags
+        outFrame.dlc = frame.can_dlc;
+        std::memcpy(outFrame.data, frame.data, 8);
+
+        if (messages_.contains(outFrame.id))
+        {
+            messages_.at(outFrame.id).decode(outFrame);
+        }
+    }
+
+    std::cout << "Processing thread stopped" << std::endl;
 }
 
 CanChannelProvider::Message& CanChannelProvider::findMessage(uint32_t id)
