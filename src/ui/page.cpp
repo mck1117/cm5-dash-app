@@ -67,8 +67,16 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     {
         std::cout << "channel not found: " << channelName << std::endl;
 
-        static data::Channel c_missing("CHANNEL NOT FOUND", "", 0, 1);
-        channel = &c_missing; // TEMPORARY
+        static struct MissingChannel final : data::Channel {
+            MissingChannel() : data::Channel("CHANNEL NOT FOUND", "", 0) { }
+
+            std::optional<double> get() const override
+            {
+                return std::nullopt;
+            }
+        } s_missing;
+
+        channel = &s_missing; // TEMPORARY
     }
 
     std::optional<std::string> label = j.contains("label") ?

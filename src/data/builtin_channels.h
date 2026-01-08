@@ -13,8 +13,8 @@ public:
 private:
     const std::chrono::steady_clock::time_point startTime_;
 
-    Channel& uptime_;
-    Channel& unixTime_;
+    TimeoutChannel& uptime_;
+    TimeoutChannel& unixTime_;
 };
 
 } // namespace data

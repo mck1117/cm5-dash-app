@@ -60,7 +60,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
             bool bigEndian = chCfg.value("big_endian", true);
             bool isSigned = chCfg.value("signed", false);
 
-            auto channel = std::make_unique<data::Channel>(name, unit, timeoutMs, digits);
+            auto channel = std::make_unique<data::TimeoutChannel>(name, unit, timeoutMs, digits);
             message.add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
             channels_.push_back(std::move(channel));
 
@@ -70,10 +70,9 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
     if (!messages_.empty()) {
         reader_ = io::makeCanReader(interface, [this](const CanFrame& frame) {
-            for (auto& message : messages_) {
-                if (message.decode(frame)) {
-                    return;
-                }
+            if (messages_.contains(frame.id))
+            {
+                messages_.at(frame.id).decode(frame);
             }
         });
     }
@@ -81,15 +80,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
 CanChannelProvider::Message& CanChannelProvider::findMessage(uint32_t id)
 {
-    // If the message already exists, return it
-    auto it = std::find_if(messages_.begin(), messages_.end(), [id](
-        const Message& msg) { return msg.id() == id; });
-    if (it != messages_.end()) {
-        return *it;
-    }
-
-    // Otherwise create it
-    return messages_.emplace_back(id);
+    return messages_[id];
 }
 
 static uint64_t swap_uint64_t(uint64_t x) {
@@ -99,17 +90,11 @@ static uint64_t swap_uint64_t(uint64_t x) {
     return x;
 }
 
-bool CanChannelProvider::Message::decode(const CanFrame& frame)
+void CanChannelProvider::Message::decode(const CanFrame& frame)
 {
-    if (frame.id != id_) {
-        return false;
-    }
-
     std::for_each(decoders_.begin(), decoders_.end(), [&](auto& decoder) {
         decoder.decode(frame);
     });
-
-    return true;
 }
 
 void CanChannelProvider::Decoder::decode(const CanFrame& frame)

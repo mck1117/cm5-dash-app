@@ -103,7 +103,7 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
 
         std::string unit = featureTypeToUnit(feature.type());
 
-        auto channel = std::make_unique<data::Channel>(name, unit, 2000, digits);
+        auto channel = std::make_unique<data::TimeoutChannel>(name, unit, 2000, digits);
         entries_.push_back(Entry{*it, channel.get()});
         channels_.push_back(std::move(channel));
 

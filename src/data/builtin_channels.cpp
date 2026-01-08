@@ -8,9 +8,9 @@ using std::chrono::steady_clock;
 
 namespace {
 
-data::Channel* makeChannel(std::vector<std::unique_ptr<data::Channel>>& channels, const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+data::TimeoutChannel* makeChannel(std::vector<std::unique_ptr<data::Channel>>& channels, const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
 {
-    auto channel = std::make_unique<data::Channel>(name, unit, timeoutMs, digits);
+    auto channel = std::make_unique<data::TimeoutChannel>(name, unit, timeoutMs, digits);
     auto channelPtr = channel.get();
 
     channels.push_back(std::move(channel));

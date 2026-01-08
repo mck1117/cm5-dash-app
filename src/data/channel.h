@@ -7,13 +7,14 @@
 namespace data
 {
 
-class Channel final {
+class Channel {
 public:
-    Channel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+    explicit Channel(const std::string& name, const std::string& unit, size_t digits)
         : name_(name)
         , unit_(unit)
-        , timeoutDuration_(std::chrono::milliseconds(timeoutMs))
-        , digits_(digits) { }
+        , digits_(digits)
+    {
+    }
 
     // Delete copy/move as these objects are referenced by raw pointer
     Channel(const Channel&) = delete;
@@ -21,7 +22,32 @@ public:
     Channel(Channel&&) = delete;
     Channel& operator=(Channel&&) = delete;
 
-    std::optional<double> get() const {
+    virtual std::optional<double> get() const = 0;
+    virtual ~Channel() = default;
+
+    const std::string& name() const
+    {
+        return name_;
+    }
+
+    size_t digits() const
+    {
+        return digits_;
+    }
+
+private:
+    const std::string name_;
+    const std::string unit_;
+    const size_t digits_;
+};
+
+class TimeoutChannel : public Channel {
+public:
+    TimeoutChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+        : Channel(name, unit, digits)
+        , timeoutDuration_(std::chrono::milliseconds(timeoutMs)) { }
+
+    std::optional<double> get() const override {
         std::scoped_lock lock(mutex_);
 
         if (std::chrono::steady_clock::now() > expirationTime_) {
@@ -38,21 +64,8 @@ public:
         value_ = value;
     }
 
-    const std::string& name() const
-    {
-        return name_;
-    }
-
-    size_t digits() const
-    {
-        return digits_;
-    }
-
 private:
-    const std::string name_;
-    const std::string unit_;
     const std::chrono::milliseconds timeoutDuration_;
-    const size_t digits_;
 
     mutable std::mutex mutex_;
     std::chrono::steady_clock::time_point expirationTime_;

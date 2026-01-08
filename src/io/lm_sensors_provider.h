@@ -20,7 +20,7 @@ private:
 
     struct Entry {
         sensors::subfeature subfeature;
-        data::Channel* channel;
+        data::TimeoutChannel* channel;
     };
 
     std::vector<Entry> entries_;

@@ -22,7 +22,7 @@ private:
         Decoder(Decoder&&) = default;
         Decoder& operator=(Decoder&&) = default;
 
-        Decoder(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, data::Channel* channel)
+        Decoder(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, data::TimeoutChannel* channel)
             : bitpos_(bitpos)
             , length_(length)
             , bigEndian_(bigEndian)
@@ -44,35 +44,30 @@ private:
 
         uint32_t extractBits(uint64_t data) const;
 
-        data::Channel* channel_;
+        data::TimeoutChannel* channel_;
     };
 
     class Message {
     public:
-        explicit Message(uint32_t id) : id_(id) { }
+        Message() = default;
 
         Message(const Message&) = delete;
         Message& operator=(const Message&) = delete;
         Message(Message&&) = default;
         Message& operator=(Message&&) = default;
 
-        uint32_t id() const {
-            return id_;
-        }
-
-        void add(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, data::Channel* channel) {
+        void add(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, data::TimeoutChannel* channel) {
             decoders_.emplace_back(bitpos, length, bigEndian, isSigned, factor, offset, channel);
         }
 
-        bool decode(const CanFrame& frame);
+        void decode(const CanFrame& frame);
 
     private:
-        const uint32_t id_;
         std::vector<Decoder> decoders_;
     };
 
     Message& findMessage(uint32_t id);
-    std::vector<Message> messages_;
+    std::unordered_map<uint32_t, Message> messages_;
 
     std::unique_ptr<CanReader> reader_;
 };
