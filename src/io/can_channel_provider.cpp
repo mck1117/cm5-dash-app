@@ -12,45 +12,60 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 {
     std::string interface = config.value("interface", "can0");
 
-    auto channels = config.at("channels");
+    auto messages = config.at("messages");
 
-    channels_.reserve(channels.size());
+    messages_.reserve(messages.size());
 
-    for (const auto& chCfg : channels) {
-        /* example json for a channel
+    for (const auto& msgConfig : messages) {
+        /* example json for a message
 
         {
-            "name": "CoolantTemp",
             "id": 1217,
-            "bitpos": 16,
-            "length": 8,
-            "factor": 1,
-            "offset": -40,
-            "unit": "C",
             "timeout_ms": 5000,
-            "digits": 0,
-            "big_endian": true
+            "channels": [
+                {
+                    "name": "CoolantTemp",
+                    "id": 1217,
+                    "bitpos": 16,
+                    "length": 8,
+                    "factor": 1,
+                    "offset": -40,
+                    "unit": "C",
+                    "digits": 0,
+                    "big_endian": true
+                }
+                ,
+                ......
+            ]
         }*/
 
-        std::string name = chCfg.at("name").get<std::string>();
-        std::string unit = chCfg.value("unit", "");
-        int timeoutMs = chCfg.value("timeout_ms", 1000);
-        int digits = chCfg.value("digits", 0);
+        uint32_t id = msgConfig.at("id").get<uint32_t>();
+        auto& message = findMessage(id);
+        int timeoutMs = msgConfig.value("timeoutMs", 1000);
 
-        auto channel = std::make_unique<data::Channel>(name, unit, timeoutMs, digits);
+        const auto& channels = msgConfig.at("channels");
 
-        uint32_t id = chCfg.at("id").get<uint32_t>();
-        size_t bitpos = chCfg.at("bitpos").get<size_t>();
-        size_t length = chCfg.at("length").get<size_t>();
-        float factor = chCfg.value("factor", 1.0f);
-        float offset = chCfg.value("offset", 0.0f);
-        bool bigEndian = chCfg.value("big_endian", true);
-        bool isSigned = chCfg.value("signed", false);
+        for (const auto& chCfg : channels)
+        {
+            // required
+            std::string name = chCfg.at("name").get<std::string>();
+            size_t bitpos = chCfg.at("bitpos").get<size_t>();
+            size_t length = chCfg.at("length").get<size_t>();
 
-        findMessage(id).add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
-        channels_.push_back(std::move(channel));
+            // optional
+            std::string unit = chCfg.value("unit", "");
+            int digits = chCfg.value("digits", 0);
+            float factor = chCfg.value("factor", 1.0f);
+            float offset = chCfg.value("offset", 0.0f);
+            bool bigEndian = chCfg.value("big_endian", true);
+            bool isSigned = chCfg.value("signed", false);
 
-        std::cout << "Added CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
+            auto channel = std::make_unique<data::Channel>(name, unit, timeoutMs, digits);
+            message.add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
+            channels_.push_back(std::move(channel));
+
+            std::cout << "Added CAN channel " << name << " at ID 0x" << std::hex << id << std::dec << "\n";
+        }
     }
 
     if (!messages_.empty()) {
