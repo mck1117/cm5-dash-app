@@ -13,6 +13,11 @@ class Pager {
 public:
     Pager(const nlohmann::json& j, const data::ChannelProvider& channels);
 
+    Pager(const Pager&) = delete;
+    Pager& operator=(const Pager&) = delete;
+    Pager(Pager&&) = delete;
+    Pager& operator=(Pager&&) = delete;
+
     void draw();
     void move(int direction);
 

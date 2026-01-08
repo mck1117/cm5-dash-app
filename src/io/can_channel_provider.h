@@ -27,7 +27,7 @@ private:
         Decoder(const Decoder&) = delete;
         Decoder& operator=(const Decoder&) = delete;
         Decoder(Decoder&&) = default;
-        Decoder& operator=(Decoder&&) = default;
+        Decoder& operator=(Decoder&&) = delete;
 
         Decoder(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, CanChannel* channel)
             : bitpos_(bitpos)
@@ -61,7 +61,7 @@ private:
         Message(const Message&) = delete;
         Message& operator=(const Message&) = delete;
         Message(Message&&) = default;
-        Message& operator=(Message&&) = default;
+        Message& operator=(Message&&) = delete;
 
         void add(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, CanChannel* channel) {
             decoders_.emplace_back(bitpos, length, bigEndian, isSigned, factor, offset, channel);

@@ -18,7 +18,7 @@ public:
 
     // noexcept move so this can go inside a vector
     Page(Page&&) noexcept = default;
-    Page& operator=(Page&&) noexcept = default;
+    Page& operator=(Page&&) noexcept = delete;
 
     void add(std::unique_ptr<Drawable> d);
     void draw() const;
