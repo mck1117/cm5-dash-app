@@ -2,6 +2,7 @@
 #include "data/channel.h"
 #include "io/lm_sensors_provider.h"
 #include "io/can_channel_provider.h"
+#include "log/logger.h"
 #include "ui/pager.h"
 
 #include <fstream>
@@ -18,8 +19,10 @@ static std::optional<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
 static data::BuiltinChannels* builtinChannels;
 
+static std::optional<logging::Logger> logger;
+
 namespace {
-auto reload(const std::string& filename) {
+auto reload(const std::string& configPath) {
     pager.reset();
     channelManager.reset();
 
@@ -31,7 +34,7 @@ auto reload(const std::string& filename) {
     }
 
     // read config file
-    std::ifstream cfgFile(filename);
+    std::ifstream cfgFile(configPath);
     nlohmann::json config = nlohmann::json::parse(cfgFile);
 
     const auto& providers = config.at("providers");
@@ -49,7 +52,9 @@ auto reload(const std::string& filename) {
 
     pager.emplace(config.at("pages"), *channelManager);
 
-    return std::filesystem::last_write_time(filename);
+    logger.emplace("test.csv", *channelManager);
+
+    return std::filesystem::last_write_time(configPath);
 }
 } // anonymous namespace
 

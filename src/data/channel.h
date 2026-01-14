@@ -30,6 +30,11 @@ public:
         return name_;
     }
 
+    const std::string& units() const
+    {
+        return unit_;
+    }
+
     size_t digits() const
     {
         return digits_;
