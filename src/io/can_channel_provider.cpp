@@ -113,8 +113,8 @@ bool CanChannelProvider::openDevice(const std::string& device)
 
     // Set socket timeout for clean shutdown
     struct timeval tv;
-    tv.tv_sec = 1;
-    tv.tv_usec = 0;
+    tv.tv_sec = 0;
+    tv.tv_usec = 100 * 1000; // 100ms
     setsockopt(sock_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
     struct ifreq ifr;
