@@ -25,6 +25,7 @@ namespace
 {
 auto reload(const std::string& configPath)
 {
+    logger.reset();
     pager.reset();
     channelManager.reset();
 
@@ -129,4 +130,10 @@ int main(int argc, char** argv)
 
         EndDrawing();
     }
+
+    CloseWindow();
+
+    logger.reset();
+    pager.reset();
+    channelManager.reset();
 }
