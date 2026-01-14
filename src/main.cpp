@@ -1,10 +1,9 @@
 #include "data/builtin_channels.h"
 #include "data/channel.h"
-
 #include "io/lm_sensors_provider.h"
 #include "io/can_channel_provider.h"
-
 #include "ui/pager.h"
+
 #include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
