@@ -21,6 +21,14 @@ private:
     bool openDevice(const std::string& device);
     void readLoop();
 
+    enum class DataType {
+        Unsigned,
+        Signed,
+        Float
+    };
+
+    static DataType makeDataType(const std::string& typeStr);
+
     class Decoder {
     public:
         Decoder() = delete;
@@ -29,11 +37,11 @@ private:
         Decoder(Decoder&&) = default;
         Decoder& operator=(Decoder&&) = delete;
 
-        Decoder(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, CanChannel* channel)
+        Decoder(size_t bitpos, size_t length, bool bigEndian, DataType type, float factor, float offset, CanChannel* channel)
             : bitpos_(bitpos)
             , length_(length)
             , bigEndian_(bigEndian)
-            , isSigned_(isSigned)
+            , type_(type)
             , factor_(factor)
             , offset_(offset)
             , channel_(channel)
@@ -45,7 +53,7 @@ private:
         const size_t bitpos_;
         const size_t length_;
         const bool bigEndian_;
-        const bool isSigned_;
+        const DataType type_;
         const float factor_;
         const float offset_;
 
@@ -63,8 +71,8 @@ private:
         Message(Message&&) = default;
         Message& operator=(Message&&) = delete;
 
-        void add(size_t bitpos, size_t length, bool bigEndian, bool isSigned, float factor, float offset, CanChannel* channel) {
-            decoders_.emplace_back(bitpos, length, bigEndian, isSigned, factor, offset, channel);
+        void add(size_t bitpos, size_t length, bool bigEndian, DataType type, float factor, float offset, CanChannel* channel) {
+            decoders_.emplace_back(bitpos, length, bigEndian, type, factor, offset, channel);
         }
 
         void decode(const CanFrame& frame);

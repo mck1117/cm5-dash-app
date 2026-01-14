@@ -45,7 +45,7 @@
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
-                                "signed": true
+                                "type": "signed"
                             },
                             {
                                 "name": "EngineTorqueDriverRequested",
@@ -54,7 +54,7 @@
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
-                                "signed": true
+                                "type": "signed"
                             }
                         ]
                     },
@@ -114,7 +114,7 @@
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
-                                "signed": true
+                                "type": "signed"
                             },
                             {
                                 "name": "EngineTorqueMaximum",
@@ -123,7 +123,7 @@
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
-                                "signed": true
+                                "type": "signed"
                             },
                             {
                                 "name": "ManifoldAbsolutePressure",
@@ -311,7 +311,7 @@
                                 "bitpos": 0,
                                 "length": 16,
                                 "factor": 0.0625,
-                                "signed": true
+                                "type": "signed"
                             },
                             {
                                 "name": "Wheel Speed (RF)",
@@ -319,7 +319,7 @@
                                 "bitpos": 16,
                                 "length": 16,
                                 "factor": 0.0625,
-                                "signed": true
+                                "type": "signed"
                             },
                             {
                                 "name": "Wheel Speed (LR)",
@@ -327,7 +327,7 @@
                                 "bitpos": 32,
                                 "length": 16,
                                 "factor": 0.0625,
-                                "signed": true
+                                "type": "signed"
                             },
                             {
                                 "name": "Wheel Speed (RR)",
@@ -335,7 +335,7 @@
                                 "bitpos": 48,
                                 "length": 16,
                                 "factor": 0.0625,
-                                "signed": true
+                                "type": "signed"
                             }
                         ]
                     }

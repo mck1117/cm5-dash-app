@@ -42,6 +42,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
                     "offset": -40,
                     "unit": "C",
                     "digits": 0,
+                    "type": "signed",           <-- could be "unsigned", "signed", "float"
                     "big_endian": true
                 }
                 ,
@@ -70,10 +71,10 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
             float factor = chCfg.value("factor", 1.0f);
             float offset = chCfg.value("offset", 0.0f);
             bool bigEndian = chCfg.value("big_endian", true);
-            bool isSigned = chCfg.value("signed", false);
+            DataType type = makeDataType(chCfg.value("type", "unsigned"));
 
             auto channel = std::make_unique<CanChannel>(name, unit, timeoutMs, digits);
-            message.add(bitpos, length, bigEndian, isSigned, factor, offset, channel.get());
+            message.add(bitpos, length, bigEndian, type, factor, offset, channel.get());
             channels_.push_back(std::move(channel));
 
             std::cout << "  Channel " << name << std::endl;
@@ -83,6 +84,20 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
     if (!messages_.empty())
     {
         openDevice(interface);
+    }
+}
+
+/*static*/ CanChannelProvider::DataType CanChannelProvider::makeDataType(const std::string& typeStr)
+{
+    if (typeStr == "unsigned") {
+        return DataType::Unsigned;
+    } else if (typeStr == "signed") {
+        return DataType::Signed;
+    } else if (typeStr == "float") {
+        return DataType::Float;
+    } else {
+        std::cerr << "didn't understand CAN channel data type: " << typeStr << std::endl;
+        return DataType::Unsigned;
     }
 }
 
@@ -215,7 +230,18 @@ void CanChannelProvider::Decoder::decode(const CanFrame& frame)
 
     float unscaledValue;
 
-    if (isSigned_)
+    if (type_ == DataType::Float)
+    {
+        union
+        {
+            uint32_t u;
+            float f;
+        } floatify;
+
+        floatify.u = bits;
+        unscaledValue = floatify.f;
+    }
+    else if (type_ == DataType::Signed)
     {
         auto signBit = bits & (1UL << (length_ - 1));
         uint32_t mask = signBit ? ~((signBit) - 1) : 0;
