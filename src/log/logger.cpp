@@ -11,12 +11,9 @@ namespace
 {
 std::string makeLogFilePath()
 {
-    auto now = std::chrono::system_clock::now();
-    auto in_time_t = std::chrono::system_clock::to_time_t(now);
-    std::stringstream filename;
-    filename << std::put_time(std::localtime(&in_time_t), "%FT%TZ") << ".log";
+    auto now = std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::system_clock::now());
 
-    return filename.str();
+    return std::format("{:%Y-%m-%dT%H-%M-%SZ}.log", now);
 }
 }
 
