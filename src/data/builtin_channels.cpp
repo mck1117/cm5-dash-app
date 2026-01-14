@@ -24,7 +24,7 @@ namespace data {
 
 BuiltinChannels::BuiltinChannels()
     : startTime_(steady_clock::now())
-    , uptime_(*makeChannel(channels_, "Uptime", "sec", 1000, 1))
+    , uptime_(*makeChannel(channels_, "Time", "sec", 1000, 1))
     , unixTime_(*makeChannel(channels_, "UnixTime", "", 1000, 0))
 {
 }

@@ -418,7 +418,7 @@
                 {
                     "center_x": 0.80224609375,
                     "center_y": 0.13837489943684633,
-                    "channel": "Uptime",
+                    "channel": "Time",
                     "label": "Stint Length",
                     "format": {
                         "type": "time",
