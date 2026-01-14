@@ -25,7 +25,7 @@ private:
 
     std::vector<Entry> entries_;
 
-    std::atomic<bool> running_ = false;
+    std::atomic<bool> running_{false};
     std::thread thread_;
 };
 
