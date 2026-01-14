@@ -14,7 +14,9 @@ private:
     const std::chrono::steady_clock::time_point startTime_;
 
     TimeoutChannel& uptime_;
-    TimeoutChannel& unixTime_;
+    TimeoutChannel& hours_;
+    TimeoutChannel& minutes_;
+    TimeoutChannel& seconds_;
 };
 
 } // namespace data
