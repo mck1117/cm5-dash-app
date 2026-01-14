@@ -79,18 +79,21 @@ void Logger::writeHeader()
 
 void Logger::writeLogLine()
 {
+    logFile_ << std::fixed;
+
     if (!channels_.empty())
     {
-        logFile_ << channels_[0]->get().value_or(0);
+        logFile_ << std::setprecision(channels_[0]->digits()) << channels_[0]->get().value_or(0);
     }
 
     for (Channel* ch : channels_ | std::ranges::views::drop(1))
     {
-        logFile_ << '\t' << ch->get().value_or(0);
+        logFile_ << '\t' << std::setprecision(ch->digits()) << ch->get().value_or(0);
     }
 
     logFile_ << '\n';
 
+    // Flush on every line as we could get killed/lose power
     logFile_.flush();
 }
 
