@@ -6,20 +6,24 @@
 #include <string>
 #include <vector>
 
-namespace data {
+namespace data
+{
 
-struct ChannelProvider {
+struct ChannelProvider
+{
     virtual Channel* getChannel(const std::string& name) const = 0;
     virtual std::vector<Channel*> getChannels() const = 0;
 
     virtual ~ChannelProvider() = default;
 };
 
-class ChannelProviderBase : public ChannelProvider {
+class ChannelProviderBase : public ChannelProvider
+{
 public:
     virtual ~ChannelProviderBase() = default;
 
-    Channel* getChannel(const std::string& name) const override {
+    Channel* getChannel(const std::string& name) const override
+    {
         auto it = std::find_if(channels_.begin(), channels_.end(),
             [&name](const std::unique_ptr<Channel>& ch) { return ch->name() == name; });
 
@@ -30,7 +34,8 @@ public:
         return nullptr;
     }
 
-    std::vector<Channel*> getChannels() const override {
+    std::vector<Channel*> getChannels() const override
+    {
         std::vector<Channel*> result;
 
         std::transform(
@@ -46,16 +51,21 @@ protected:
     std::vector<std::unique_ptr<Channel>> channels_;
 };
 
-class ChannelManager : public ChannelProvider {
+class ChannelManager : public ChannelProvider
+{
 public:
-    void add(std::unique_ptr<ChannelProvider> provider) {
+    void add(std::unique_ptr<ChannelProvider> provider)
+    {
         providers_.push_back(std::move(provider));
     }
 
-    Channel* getChannel(const std::string& name) const override {
-        for (const auto& provider : providers_) {
+    Channel* getChannel(const std::string& name) const override
+    {
+        for (const auto& provider : providers_)
+        {
             Channel* channel = provider->getChannel(name);
-            if (channel != nullptr) {
+            if (channel != nullptr)
+            {
                 return channel;
             }
         }
@@ -63,20 +73,23 @@ public:
         return nullptr;
     }
 
-    std::vector<Channel*> getChannels() const override {
+    std::vector<Channel*> getChannels() const override
+    {
         std::vector<Channel*> result;
 
         {
             size_t totalSize = 0;
 
-            for (const auto& provider : providers_) {
+            for (const auto& provider : providers_)
+            {
                 totalSize += provider->getChannels().size();
             }
 
             result.reserve(totalSize);
         }
 
-        for (const auto& provider : providers_) {
+        for (const auto& provider : providers_)
+        {
             const auto providerChannels = provider->getChannels();
             result.insert(result.end(), providerChannels.begin(), providerChannels.end());
         }

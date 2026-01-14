@@ -116,21 +116,31 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
     }
 }
 
-LmSensorsProvider::~LmSensorsProvider() {
-    if (running_) {
+LmSensorsProvider::~LmSensorsProvider()
+{
+    if (running_)
+    {
         running_ = false;
-        if (thread_.joinable()) {
+        if (thread_.joinable())
+        {
             thread_.join();
         }
     }
 }
 
-void LmSensorsProvider::processLoop() {
-    while (running_) {
-        for (auto& entry : entries_) {
+void LmSensorsProvider::processLoop()
+{
+    auto nextTime = std::chrono::steady_clock::now();
+
+    while (running_)
+    {
+        std::this_thread::sleep_until(nextTime);
+        nextTime += std::chrono::milliseconds(100);
+
+        for (auto& entry : entries_)
+        {
             entry.channel->set(entry.subfeature.read());
         }
-        std::this_thread::sleep_for(std::chrono::seconds(1));
     }
 }
 
