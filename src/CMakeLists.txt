@@ -22,6 +22,8 @@ target_sources(raydash
         io/can_channel_provider.cpp
         io/lm_sensors_provider.cpp
 
+        log/logger.cpp
+
         ui/page.cpp
         ui/pager.cpp
         ui/gauges/bargraph.cpp
