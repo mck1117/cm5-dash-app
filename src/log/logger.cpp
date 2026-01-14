@@ -7,11 +7,24 @@
 
 using data::Channel;
 
+namespace
+{
+std::string makeLogFilePath()
+{
+    auto now = std::chrono::system_clock::now();
+    auto in_time_t = std::chrono::system_clock::to_time_t(now);
+    std::stringstream filename;
+    filename << std::put_time(std::localtime(&in_time_t), "%FT%TZ") << ".log";
+
+    return filename.str();
+}
+}
+
 namespace logging
 {
 
-Logger::Logger(const std::string& path, const data::ChannelProvider& channelProvider)
-    : path_(path)
+Logger::Logger(const data::ChannelProvider& channelProvider)
+    : path_(makeLogFilePath())
     , channels_(channelProvider.getChannels())
     , thread_(&Logger::loop, this)
 {

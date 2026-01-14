@@ -62,7 +62,7 @@ auto reload(const std::string& configPath)
 
     pager.emplace(config.at("pages"), *channelManager);
 
-    logger.emplace("test.csv", *channelManager);
+    logger.emplace(*channelManager);
 
     return std::filesystem::last_write_time(configPath);
 }

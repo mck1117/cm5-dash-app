@@ -18,7 +18,7 @@ namespace logging
 class Logger
 {
 public:
-    explicit Logger(const std::string& path, const data::ChannelProvider& channelProvider);
+    explicit Logger(const data::ChannelProvider& channelProvider);
     ~Logger();
 
 private:
