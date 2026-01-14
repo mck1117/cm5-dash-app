@@ -21,8 +21,10 @@ static data::BuiltinChannels* builtinChannels;
 
 static std::optional<logging::Logger> logger;
 
-namespace {
-auto reload(const std::string& configPath) {
+namespace
+{
+auto reload(const std::string& configPath)
+{
     pager.reset();
     channelManager.reset();
 
@@ -38,14 +40,21 @@ auto reload(const std::string& configPath) {
     nlohmann::json config = nlohmann::json::parse(cfgFile);
 
     const auto& providers = config.at("providers");
-    for (const auto& providerConfig : providers.items()) {
-        if (providerConfig.key() == "can") {
-            for (const auto& canConfig : providerConfig.value()) {
+    for (const auto& providerConfig : providers.items())
+    {
+        if (providerConfig.key() == "can")
+        {
+            for (const auto& canConfig : providerConfig.value())
+            {
                 channelManager->add(std::make_unique<io::CanChannelProvider>(canConfig));
             }
-        } else if (providerConfig.key() == "lm-sensors") {
+        }
+        else if (providerConfig.key() == "lm-sensors")
+        {
             channelManager->add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
-        } else {
+        }
+        else
+        {
             std::cerr << "Unknown provider type: " << providerConfig.key() << "\n";
         }
     }
@@ -96,7 +105,8 @@ int main(int argc, char** argv)
     {
         // Check if config file changed
         auto currentConfigTime = std::filesystem::last_write_time(filename);
-        if (currentConfigTime != lastConfigTime) {
+        if (currentConfigTime != lastConfigTime)
+        {
             std::cout << "Detected config file change, reloading..." << std::endl;
             lastConfigTime = reload(filename);
         }
