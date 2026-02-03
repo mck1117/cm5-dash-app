@@ -3,6 +3,7 @@
 #include "io/can_channel_provider.h"
 #include "io/csv_channel_provider.h"
 #include "io/lm_sensors_provider.h"
+#include "laps/lap_timer.h"
 #include "log/logger.h"
 #include "ui/pager.h"
 
@@ -20,8 +21,8 @@ static std::optional<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
 static data::BuiltinChannels* builtinChannels;
 static io::CsvChannelProvider* csvProvider;
-
 static std::optional<logging::Logger> logger;
+static std::unique_ptr<lap_timer::LapTimer> lapTimer;
 
 namespace
 {
@@ -75,6 +76,11 @@ auto reload(const std::string& configPath)
     }
 
     pager.emplace(config.at("pages"), *channelManager);
+
+    if (config.contains("lap_timer"))
+    {
+        lapTimer = lap_timer::makeLapTimer(config.at("lap_timer"), *channelManager);
+    }
 
     if (config.contains("log"))
     {
@@ -137,6 +143,11 @@ int main(int argc, char** argv)
         if (csvProvider)
         {
             csvProvider->update();
+        }
+
+        if (lapTimer)
+        {
+            lapTimer->update();
         }
 
         BeginDrawing();

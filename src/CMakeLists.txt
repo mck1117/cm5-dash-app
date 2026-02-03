@@ -29,6 +29,9 @@ target_sources(raydash
         ui/pager.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
+
+        laps/lap_timer.cpp
+        laps/track.cpp
     )
 
 target_include_directories(raydash PRIVATE .)
