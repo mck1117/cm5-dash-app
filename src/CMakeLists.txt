@@ -9,10 +9,7 @@ target_compile_options(raydash PRIVATE
         -Werror
         -Wno-sign-compare
         -fno-rtti
-        # -fsanitize=address,undefined
     )
-
-# target_link_options(raydash PRIVATE -fsanitize=address,undefined)
 
 set_property(TARGET raydash PROPERTY COMPILE_WARNING_AS_ERROR ON)
 
@@ -32,9 +29,6 @@ target_sources(raydash
         ui/pager.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
-        ui/gauges/round_gauge.cpp
-
-        laps/track.cpp
     )
 
 target_include_directories(raydash PRIVATE .)
