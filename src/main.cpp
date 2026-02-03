@@ -76,7 +76,14 @@ auto reload(const std::string& configPath)
 
     pager.emplace(config.at("pages"), *channelManager);
 
-    logger.emplace(*channelManager);
+    if (config.contains("log"))
+    {
+        const auto& logConfig = config.at("log");
+        auto logDir = logConfig.value("dir", ".");   // default to working dir
+        auto logRate = logConfig.value<double>("rate", 10);
+
+        logger.emplace(*channelManager, logDir, logRate);
+    }
 
     return std::filesystem::last_write_time(configPath);
 }

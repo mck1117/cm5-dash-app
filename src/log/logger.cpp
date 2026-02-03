@@ -2,29 +2,36 @@
 
 #include "data/channel_manager.h"
 
+#include <filesystem>
 #include <iostream>
 #include <ranges>
 
 using data::Channel;
 
+using std::chrono::duration;
+using std::chrono::duration_cast;
+using std::chrono::steady_clock;
+
 namespace
 {
-std::string makeLogFilePath()
+std::string makeLogFilePath(const std::filesystem::path& logDir)
 {
     auto now = std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::system_clock::now());
 
-    return std::format("{:%Y-%m-%dT%H-%M-%SZ}.log", now);
+    return logDir / std::format("{:%Y-%m-%dT%H-%M-%SZ}.log", now);
 }
 }
 
 namespace logging
 {
 
-Logger::Logger(const data::ChannelProvider& channelProvider)
-    : path_(makeLogFilePath())
+Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& logDir, double logRateHz)
+    : path_(makeLogFilePath(logDir))
     , channels_(channelProvider.getChannels())
     , thread_(&Logger::loop, this)
+    , logPeriod_(duration_cast<steady_clock::duration>(duration<double>(1.0 / logRateHz)))
 {
+    std::cout << std::format("Writing log to {} at {} hz", path_, logRateHz) << std::endl;
 }
 
 Logger::~Logger()
@@ -45,7 +52,7 @@ void Logger::loop()
 
     writeHeader();
 
-    auto nextTime = std::chrono::steady_clock::now();
+    auto nextTime = steady_clock::now();
 
     while (running_)
     {
@@ -53,7 +60,7 @@ void Logger::loop()
 
         writeLogLine();
 
-        nextTime += std::chrono::milliseconds(50);
+        nextTime += logPeriod_;
     }
 }
 

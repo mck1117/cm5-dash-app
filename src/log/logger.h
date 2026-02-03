@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <string>
 #include <thread>
@@ -18,13 +19,15 @@ namespace logging
 class Logger
 {
 public:
-    explicit Logger(const data::ChannelProvider& channelProvider);
+    explicit Logger(const data::ChannelProvider& channelProvider, const std::string& logDir, double logRateHz);
     ~Logger();
 
 private:
     const std::string path_;
     const std::vector<data::Channel*> channels_;
     std::thread thread_;
+
+    std::chrono::steady_clock::duration logPeriod_;
 
     std::ofstream logFile_;
     std::atomic<bool> running_{true};
