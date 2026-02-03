@@ -20,6 +20,7 @@ target_sources(raydash
         data/builtin_channels.cpp
 
         io/can_channel_provider.cpp
+        io/csv_channel_provider.cpp
         io/lm_sensors_provider.cpp
 
         log/logger.cpp
