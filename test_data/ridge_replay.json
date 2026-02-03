@@ -1,0 +1,94 @@
+{
+    "providers": {
+        "csv": [
+            {
+                "file": "/home/pi/source/cm5-dash-app/test_data/ridge_log.csv",
+                "skip": 300
+            }
+        ],
+        "lm-sensors": [
+            {
+                "name": "DashCpuTemp",
+                "chip": "cpu_thermal-virtual-",
+                "feature": "temp1",
+                "digits": 1
+            },
+            {
+                "name": "NvmeTemp",
+                "chip": "nvme-pci-1010",
+                "feature": "temp1"
+            }
+        ]
+    },
+    "pages": [
+        {
+            "name": "main",
+            "gauges": [
+                {
+                    "center_x": 0.5,
+                    "center_y": 0.84,
+                    "label": "test label!",
+                    "channel": "RPM",
+                    "type": "bargraph",
+                    "min": 1000,
+                    "max": 7000,
+                    "width": 0.98,
+                    "height": 0.3
+                },
+                {
+                    "center_x": 0.11279296875,
+                    "center_y": 0.3932019308125502,
+                    "channel": "OilPress",
+                    "label": "Oil P",
+                    "width": 0.218,
+                    "height": 0.175
+                },
+                {
+                    "center_x": 0.1123046875,
+                    "center_y": 0.20675784392598553,
+                    "channel": "TransmissionTemp",
+                    "label": "Trans T",
+                    "width": 0.218,
+                    "height": 0.175
+                },
+                {
+                    "center_x": 0.11328125,
+                    "center_y": 0.5768302493966213,
+                    "channel": "CoolantTemp",
+                    "label": "Coolant T",
+                    "width": 0.218,
+                    "height": 0.175
+                },
+                {
+                    "center_x": 0.11181640625,
+                    "center_y": 0.0575221238938054,
+                    "channel": "BattVolt",
+                    "label": "Battery",
+                    "width": 0.218,
+                    "height": 0.10579243765084476
+                },
+                {
+                    "center_x": 0.4091796875,
+                    "center_y": 0.3,
+                    "channel": "NvmeTemp",
+                    "label": "NVME",
+                    "type": "round_gauge",
+                    "min": 0,
+                    "max": 100,
+                    "start_angle": 160,
+                    "end_angle": 90,
+                    "width": 0.4,
+                    "height": 0.4
+                },
+                {
+                    "center_x": 0.80224609375,
+                    "center_y": 0.13837489943684633,
+                    "channel": "VehicleSpeed",
+                    "label": "Speed",
+                    "width": 0.3251953125,
+                    "height": 0.23250201126307318
+                }
+            ]
+        }
+    ]
+}

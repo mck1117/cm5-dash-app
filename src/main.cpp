@@ -1,7 +1,8 @@
 #include "data/builtin_channels.h"
 #include "data/channel.h"
-#include "io/lm_sensors_provider.h"
 #include "io/can_channel_provider.h"
+#include "io/csv_channel_provider.h"
+#include "io/lm_sensors_provider.h"
 #include "log/logger.h"
 #include "ui/pager.h"
 
@@ -18,6 +19,7 @@
 static std::optional<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
 static data::BuiltinChannels* builtinChannels;
+static io::CsvChannelProvider* csvProvider;
 
 static std::optional<logging::Logger> logger;
 
@@ -28,6 +30,8 @@ auto reload(const std::string& configPath)
     logger.reset();
     pager.reset();
     channelManager.reset();
+    builtinChannels = nullptr;
+    csvProvider = nullptr;
 
     channelManager.emplace();
     {
@@ -53,6 +57,16 @@ auto reload(const std::string& configPath)
         else if (providerConfig.key() == "lm-sensors")
         {
             channelManager->add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
+        }
+        else if (providerConfig.key() == "csv")
+        {
+            const auto& csvConfig = providerConfig.value();
+            std::string csvFile = csvConfig.at("file").get<std::string>();
+            double skip = csvConfig.value("skip", 0.0);
+            double rate = csvConfig.value("rate", 1.0);
+            auto provider = std::make_unique<io::CsvChannelProvider>(csvFile, skip, rate);
+            csvProvider = provider.get();
+            channelManager->add(std::move(provider));
         }
         else
         {
@@ -113,6 +127,10 @@ int main(int argc, char** argv)
         }
 
         builtinChannels->update();
+        if (csvProvider)
+        {
+            csvProvider->update();
+        }
 
         BeginDrawing();
 
