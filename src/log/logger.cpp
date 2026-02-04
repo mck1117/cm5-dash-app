@@ -95,7 +95,12 @@ void Logger::writeLogLine()
 
     for (Channel* ch : channels_ | std::ranges::views::drop(1))
     {
-        logFile_ << '\t' << std::setprecision(ch->digits()) << ch->get().value_or(0);
+        logFile_ << '\t';
+
+        if (auto val = ch->get())
+        {
+            logFile_ << std::setprecision(ch->digits()) << *val;
+        }
     }
 
     logFile_ << '\n';
