@@ -83,6 +83,14 @@ struct SplineSegment
     // Centripetal knot values (t0, t1, t2, t3)
     double t0, t1, t2, t3;
 
+    // Precomputed reciprocals of knot differences (avoid repeated divisions)
+    double inv_t10, inv_t21, inv_t32;  // 1/(t1-t0), 1/(t2-t1), 1/(t3-t2)
+    double inv_t20, inv_t31;           // 1/(t2-t0), 1/(t3-t1)
+
+    // Cached tangent vectors at segment endpoints (for blending at boundaries)
+    Vector2 tangentStart;  // derivative(0), normalized
+    Vector2 tangentEnd;    // derivative(1), normalized
+
     // Cumulative arc length to start of this segment
     double startDistance = 0;
 
@@ -104,6 +112,11 @@ struct SplineSegment
 
     // Compute arc length numerically
     double computeArcLength() const;
+
+private:
+    // Combined computation of position, first derivative, and second derivative
+    // at parameter u. More efficient than calling each separately.
+    void evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const;
 };
 
 struct FindPositionResult

@@ -30,6 +30,16 @@ SplineSegment::SplineSegment(size_t id, Vector2 P0, Vector2 P1, Vector2 P2, Vect
     , t2(computeKnot(t1, P1, P2))
     , t3(computeKnot(t2, P2, P3))
 {
+    // Precompute reciprocals of knot differences (avoids repeated divisions)
+    inv_t10 = 1.0 / (t1 - t0);
+    inv_t21 = 1.0 / (t2 - t1);
+    inv_t32 = 1.0 / (t3 - t2);
+    inv_t20 = 1.0 / (t2 - t0);
+    inv_t31 = 1.0 / (t3 - t1);
+
+    // Cache normalized tangents at endpoints for boundary blending
+    tangentStart = derivative(0.0).normalize();
+    tangentEnd = derivative(1.0).normalize();
 }
 
 // Centripetal Catmull-Rom spline evaluation using Barry-Goldman algorithm
@@ -39,73 +49,154 @@ Vector2 SplineSegment::evaluate(double u) const
     // Map u from [0,1] to knot interval [t1, t2]
     double t = t1 + u * (t2 - t1);
 
-    // Barry-Goldman pyramid algorithm
-    // First level
-    Vector2 A1 = ((t1 - t) / (t1 - t0)) * P0 + ((t - t0) / (t1 - t0)) * P1;
-    Vector2 A2 = ((t2 - t) / (t2 - t1)) * P1 + ((t - t1) / (t2 - t1)) * P2;
-    Vector2 A3 = ((t3 - t) / (t3 - t2)) * P2 + ((t - t2) / (t3 - t2)) * P3;
+    // Precompute weight factors (using cached reciprocals)
+    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
+    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
+    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+
+    // Barry-Goldman pyramid algorithm - First level
+    Vector2 A1 = w1a * P0 + w1b * P1;
+    Vector2 A2 = w2a * P1 + w2b * P2;
+    Vector2 A3 = w3a * P2 + w3b * P3;
 
     // Second level
-    Vector2 B1 = ((t2 - t) / (t2 - t0)) * A1 + ((t - t0) / (t2 - t0)) * A2;
-    Vector2 B2 = ((t3 - t) / (t3 - t1)) * A2 + ((t - t1) / (t3 - t1)) * A3;
+    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
+    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
 
-    // Final level
-    Vector2 C = ((t2 - t) / (t2 - t1)) * B1 + ((t - t1) / (t2 - t1)) * B2;
+    Vector2 B1 = wB1a * A1 + wB1b * A2;
+    Vector2 B2 = wB2a * A2 + wB2b * A3;
 
-    return C;
+    // Final level (reuse w2a, w2b for t2-t1 weights)
+    return w2a * B1 + w2b * B2;
 }
 
-// First derivative of centripetal Catmull-Rom spline (numerical, for robustness)
+// Analytical first derivative of centripetal Catmull-Rom spline
 Vector2 SplineSegment::derivative(double u) const
 {
-    constexpr double h = 1e-5;
+    // Map u from [0,1] to knot interval [t1, t2]
+    double t = t1 + u * (t2 - t1);
 
-    if (u < h)
-    {
-        // Forward difference at start
-        Vector2 p0 = evaluate(u);
-        Vector2 p1 = evaluate(u + h);
-        return (1.0 / h) * (p1 - p0);
-    }
-    else if (u > 1.0 - h)
-    {
-        // Backward difference at end
-        Vector2 p0 = evaluate(u - h);
-        Vector2 p1 = evaluate(u);
-        return (1.0 / h) * (p1 - p0);
-    }
-    else
-    {
-        // Central difference
-        Vector2 p0 = evaluate(u - h);
-        Vector2 p1 = evaluate(u + h);
-        return (0.5 / h) * (p1 - p0);
-    }
+    // Precompute weight factors
+    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
+    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
+    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+
+    // First level values
+    Vector2 A1 = w1a * P0 + w1b * P1;
+    Vector2 A2 = w2a * P1 + w2b * P2;
+    Vector2 A3 = w3a * P2 + w3b * P3;
+
+    // First level derivatives (constant, using cached reciprocals)
+    Vector2 dA1 = inv_t10 * (P1 - P0);
+    Vector2 dA2 = inv_t21 * (P2 - P1);
+    Vector2 dA3 = inv_t32 * (P3 - P2);
+
+    // Second level weights
+    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
+    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+
+    // Second level values
+    Vector2 B1 = wB1a * A1 + wB1b * A2;
+    Vector2 B2 = wB2a * A2 + wB2b * A3;
+
+    // Second level derivatives (product rule)
+    Vector2 dB1 = inv_t20 * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
+    Vector2 dB2 = inv_t31 * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
+
+    // Final derivative (product rule)
+    Vector2 dC = inv_t21 * (B2 - B1) + w2a * dB1 + w2b * dB2;
+
+    // Chain rule: dC/du = dC/dt * dt/du = dC/dt * (t2 - t1)
+    return (t2 - t1) * dC;
 }
 
-// Second derivative of centripetal Catmull-Rom spline (numerical)
+// Analytical second derivative of centripetal Catmull-Rom spline
 Vector2 SplineSegment::secondDerivative(double u) const
 {
-    constexpr double h = 1e-5;
+    // Map u from [0,1] to knot interval [t1, t2]
+    double t = t1 + u * (t2 - t1);
 
-    if (u < h)
-    {
-        Vector2 d0 = derivative(u);
-        Vector2 d1 = derivative(u + h);
-        return (1.0 / h) * (d1 - d0);
-    }
-    else if (u > 1.0 - h)
-    {
-        Vector2 d0 = derivative(u - h);
-        Vector2 d1 = derivative(u);
-        return (1.0 / h) * (d1 - d0);
-    }
-    else
-    {
-        Vector2 d0 = derivative(u - h);
-        Vector2 d1 = derivative(u + h);
-        return (0.5 / h) * (d1 - d0);
-    }
+    // First level derivatives (constant, using cached reciprocals)
+    Vector2 dA1 = inv_t10 * (P1 - P0);
+    Vector2 dA2 = inv_t21 * (P2 - P1);
+    Vector2 dA3 = inv_t32 * (P3 - P2);
+
+    // Second level second derivatives: d²B/dt² = 2 * (dA_next - dA_curr) * inv
+    Vector2 d2B1 = (2.0 * inv_t20) * (dA2 - dA1);
+    Vector2 d2B2 = (2.0 * inv_t31) * (dA3 - dA2);
+
+    // Precompute weight factors
+    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
+    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
+    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+
+    // First level values
+    Vector2 A1 = w1a * P0 + w1b * P1;
+    Vector2 A2 = w2a * P1 + w2b * P2;
+    Vector2 A3 = w3a * P2 + w3b * P3;
+
+    // Second level weights
+    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
+    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+
+    // Second level first derivatives
+    Vector2 dB1 = inv_t20 * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
+    Vector2 dB2 = inv_t31 * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
+
+    // Final second derivative: d²C/dt² = 2*(dB2-dB1)*inv + w_a*d²B1 + w_b*d²B2
+    Vector2 d2C = (2.0 * inv_t21) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
+
+    // Chain rule: d²C/du² = d²C/dt² * (dt/du)² = d²C/dt² * (t2-t1)²
+    return (t2 - t1) * (t2 - t1) * d2C;
+}
+
+// Combined computation of C, dC, d2C - shares intermediate values
+void SplineSegment::evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const
+{
+    // Map u from [0,1] to knot interval [t1, t2]
+    double t = t1 + u * (t2 - t1);
+
+    // Precompute weight factors
+    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
+    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
+    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+
+    // First level values
+    Vector2 A1 = w1a * P0 + w1b * P1;
+    Vector2 A2 = w2a * P1 + w2b * P2;
+    Vector2 A3 = w3a * P2 + w3b * P3;
+
+    // First level derivatives (constant)
+    Vector2 dA1 = inv_t10 * (P1 - P0);
+    Vector2 dA2 = inv_t21 * (P2 - P1);
+    Vector2 dA3 = inv_t32 * (P3 - P2);
+
+    // Second level weights
+    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
+    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+
+    // Second level values
+    Vector2 B1 = wB1a * A1 + wB1b * A2;
+    Vector2 B2 = wB2a * A2 + wB2b * A3;
+
+    // Second level first derivatives
+    Vector2 dB1 = inv_t20 * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
+    Vector2 dB2 = inv_t31 * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
+
+    // Second level second derivatives
+    Vector2 d2B1 = (2.0 * inv_t20) * (dA2 - dA1);
+    Vector2 d2B2 = (2.0 * inv_t31) * (dA3 - dA2);
+
+    // Final values
+    C = w2a * B1 + w2b * B2;
+
+    // Final first derivative with chain rule
+    Vector2 dC_dt = inv_t21 * (B2 - B1) + w2a * dB1 + w2b * dB2;
+    dC = (t2 - t1) * dC_dt;
+
+    // Final second derivative with chain rule
+    Vector2 d2C_dt2 = (2.0 * inv_t21) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
+    d2C = (t2 - t1) * (t2 - t1) * d2C_dt2;
 }
 
 // Compute arc length using Simpson's rule with adaptive subdivision
@@ -140,14 +231,14 @@ ClosestPointResult SplineSegment::closestPoint(Vector2 point) const
     // f'(t) = 2 * dot(C(t) - point, C'(t))
     // f''(t) = 2 * (dot(C'(t), C'(t)) + dot(C(t) - point, C''(t)))
     // Newton step: t_new = t - f'(t) / f''(t)
+    Vector2 C, Cd, Cdd;
     for (int iter = 0; iter < 5; iter++)
     {
-        Vector2 C = evaluate(t) - point;
-        Vector2 Cd = derivative(t);
-        Vector2 Cdd = secondDerivative(t);
+        evaluateAll(t, C, Cd, Cdd);
+        Vector2 diff = C - point;
 
-        double num = Vector2::dot(C, Cd);
-        double den = Vector2::dot(Cd, Cd) + Vector2::dot(C, Cdd);
+        double num = Vector2::dot(diff, Cd);
+        double den = Vector2::dot(Cd, Cd) + Vector2::dot(diff, Cdd);
 
         if (std::abs(den) < 1e-10)
         {
@@ -164,8 +255,8 @@ ClosestPointResult SplineSegment::closestPoint(Vector2 point) const
         t = tNew;
     }
 
-    Vector2 closest = evaluate(t);
-    double distance = (point - closest).magnitude();
+    // Final evaluation (C already has last iteration's value, but t may have changed)
+    double distance = (point - C).magnitude();
     return { t, distance };
 }
 
@@ -329,19 +420,17 @@ std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 poin
 
     if (bestT < blendZone)
     {
-        // Blend with previous segment's tangent at t=1
+        // Blend with previous segment's cached tangent at t=1
         double blend = bestT / blendZone;
-        Vector2 currTangent = bestSegment->derivative(bestT);
-        Vector2 prevTangent = prev(bestSegment)->derivative(1.0);
-        tangent = (blend * currTangent + (1.0 - blend) * prevTangent).normalize();
+        Vector2 currTangent = bestSegment->derivative(bestT).normalize();
+        tangent = (blend * currTangent + (1.0 - blend) * prev(bestSegment)->tangentEnd).normalize();
     }
     else if (bestT > 1.0 - blendZone)
     {
-        // Blend with next segment's tangent at t=0
+        // Blend with next segment's cached tangent at t=0
         double blend = (1.0 - bestT) / blendZone;
-        Vector2 currTangent = bestSegment->derivative(bestT);
-        Vector2 nextTangent = next(bestSegment)->derivative(0.0);
-        tangent = (blend * currTangent + (1.0 - blend) * nextTangent).normalize();
+        Vector2 currTangent = bestSegment->derivative(bestT).normalize();
+        tangent = (blend * currTangent + (1.0 - blend) * next(bestSegment)->tangentStart).normalize();
     }
     else
     {
