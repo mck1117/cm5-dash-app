@@ -43,6 +43,8 @@ private:
     data::TimeoutChannel& trackFractionChannel_;
     data::TimeoutChannel& distanceFromStartChannel_;
     data::TimeoutChannel& crossTrackChannel_;
+    data::TimeoutChannel& positionXChannel_;
+    data::TimeoutChannel& positionYChannel_;
 
     // Lap timing channels
     data::TimeoutChannel& lapNumberChannel_;

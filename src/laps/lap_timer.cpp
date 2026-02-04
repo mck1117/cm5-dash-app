@@ -33,6 +33,9 @@ data::TimeoutChannel* makeChannel(std::vector<std::unique_ptr<data::Channel>>& c
 namespace lap_timer
 {
 
+// 24 hours in milliseconds - effectively "never expires"
+static constexpr int kNoExpire = 24 * 60 * 60 * 1000;
+
 LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf)
     : getPosition_(std::move(getPosition))
     , tpf_(std::move(tpf))
@@ -40,11 +43,13 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPos
     , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
     , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 1))
     , crossTrackChannel_(*makeChannel(channels_, "lap.crossTrack", "m", 1000, 2))
+    , positionXChannel_(*makeChannel(channels_, "lap.positionX", "m", 1000, 1))
+    , positionYChannel_(*makeChannel(channels_, "lap.positionY", "m", 1000, 1))
     // Lap timing channels
-    , lapNumberChannel_(*makeChannel(channels_, "lap.number", "", 1000, 0))
+    , lapNumberChannel_(*makeChannel(channels_, "lap.number", "", kNoExpire, 0))
     , currentTimeChannel_(*makeChannel(channels_, "lap.currentTime", "sec", 1000, 3))
-    , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", 1000, 10))
-    , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", 1000, 3))
+    , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", kNoExpire, 3))
+    , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", kNoExpire, 3))
 {
 }
 
@@ -120,7 +125,6 @@ void LapTimer::update()
 std::optional<FindPositionResult> LapTimer::updatePosition()
 {
     auto position = getPosition_();
-
     if (!position)
     {
         // car position invalid, don't update
@@ -128,8 +132,11 @@ std::optional<FindPositionResult> LapTimer::updatePosition()
         return std::nullopt;
     }
 
-    auto trackPosition = tpf_.findPosition(position.value());
+    // Update X/Y position channels (valid even if not on track)
+    positionXChannel_.set(position->x);
+    positionYChannel_.set(position->y);
 
+    auto trackPosition = tpf_.findPosition(position.value());
     if (!trackPosition)
     {
         // Vehicle position is valid, but position on track is not (maybe you're in the pits?)
