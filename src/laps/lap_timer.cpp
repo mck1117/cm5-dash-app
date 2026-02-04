@@ -18,6 +18,16 @@ auto lerp(std::chrono::time_point<Clock, Duration> A,
         auto interpolated_duration = std::chrono::duration_cast<Duration>(duration * x);
     return A + interpolated_duration;
 }
+
+data::TimeoutChannel* makeChannel(std::vector<std::unique_ptr<data::Channel>>& channels,
+                                   const std::string& name, const std::string& unit,
+                                   int timeoutMs, size_t digits)
+{
+    auto channel = std::make_unique<data::TimeoutChannel>(name, unit, timeoutMs, digits);
+    auto channelPtr = channel.get();
+    channels.push_back(std::move(channel));
+    return channelPtr;
+}
 }
 
 namespace lap_timer
@@ -26,6 +36,15 @@ namespace lap_timer
 LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf)
     : getPosition_(std::move(getPosition))
     , tpf_(std::move(tpf))
+    // Track position channels
+    , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
+    , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 1))
+    , crossTrackChannel_(*makeChannel(channels_, "lap.crossTrack", "m", 1000, 2))
+    // Lap timing channels
+    , lapNumberChannel_(*makeChannel(channels_, "lap.number", "", 1000, 0))
+    , currentTimeChannel_(*makeChannel(channels_, "lap.currentTime", "sec", 1000, 3))
+    , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", 1000, 10))
+    , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", 1000, 3))
 {
 }
 
@@ -36,6 +55,16 @@ void LapTimer::update()
     auto trackPosition = updatePosition();
     if (!trackPosition) {
         return;
+    }
+
+    // Update lap number channel
+    lapNumberChannel_.set(static_cast<double>(lapCount_));
+
+    // Update current lap time if we have a start time
+    if (lapStartTime_)
+    {
+        auto elapsed = std::chrono::duration<double>(currentTime - *lapStartTime_).count();
+        currentTimeChannel_.set(elapsed);
     }
 
     // We just crossed the start/finish line
@@ -60,15 +89,25 @@ void LapTimer::update()
             // Only compute lap time after we've started a lap
             auto lapTime = std::chrono::duration<double>(crossTime - *lapStartTime_).count();
 
-            std::cout << std::format("Lap {} time {}", lapNumber_, lapTime) << std::endl;
-            
-            lapNumber_++;
+            std::cout << std::format("Lap {} time {}", lapCount_, lapTime) << std::endl;
+
+            // Update lap time channels
+            lastLapTime_ = lapTime;
+            lastTimeChannel_.set(lastLapTime_);
+
+            if (bestLapTime_ == 0 || lapTime < bestLapTime_)
+            {
+                bestLapTime_ = lapTime;
+                bestTimeChannel_.set(bestLapTime_);
+            }
+
+            lapCount_++;
         }
         else
         {
             std::cout << "crossed start finish on first lap" << std::endl;
 
-            lapNumber_ = 0;
+            lapCount_ = 0;
         }
 
         lapStartTime_ = crossTime;
@@ -98,9 +137,10 @@ std::optional<FindPositionResult> LapTimer::updatePosition()
         return std::nullopt;
     }
 
-    // std::cout << std::format("dist: {} frac: {} xtrack: {}", trackPosition.value().distanceFromStart, trackPosition.value().trackFraction, trackPosition.value().crossTrackPosition) << std::endl;
-
-    // TODO: update track position channels
+    // Update track position channels
+    trackFractionChannel_.set(trackPosition->trackFraction);
+    distanceFromStartChannel_.set(trackPosition->distanceFromStart);
+    crossTrackChannel_.set(trackPosition->crossTrackPosition);
 
     return trackPosition;
 }

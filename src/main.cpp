@@ -22,7 +22,7 @@ static std::optional<ui::Pager> pager;
 static data::BuiltinChannels* builtinChannels;
 static io::CsvChannelProvider* csvProvider;
 static std::optional<logging::Logger> logger;
-static std::unique_ptr<lap_timer::LapTimer> lapTimer;
+static lap_timer::LapTimer* lapTimer;
 
 namespace
 {
@@ -33,6 +33,7 @@ auto reload(const std::string& configPath)
     channelManager.reset();
     builtinChannels = nullptr;
     csvProvider = nullptr;
+    lapTimer = nullptr;
 
     channelManager.emplace();
     {
@@ -75,12 +76,17 @@ auto reload(const std::string& configPath)
         }
     }
 
-    pager.emplace(config.at("pages"), *channelManager);
-
     if (config.contains("lap_timer"))
     {
-        lapTimer = lap_timer::makeLapTimer(config.at("lap_timer"), *channelManager);
+        auto timer = lap_timer::makeLapTimer(config.at("lap_timer"), *channelManager);
+        if (timer)
+        {
+            lapTimer = timer.get();
+            channelManager->add(std::move(timer));
+        }
     }
+
+    pager.emplace(config.at("pages"), *channelManager);
 
     if (config.contains("log"))
     {
