@@ -1,8 +1,11 @@
 {
+    "log": {
+        "rate": 50
+    },
     "providers": {
         "csv": {
             "file": "/home/pi/source/cm5-dash-app/test_data/ridge_log.csv",
-            "skip": 400
+            "skip": 250
         },
         "lm-sensors": [
             {
@@ -19,7 +22,7 @@
         ]
     },
     "lap_timer": {
-        "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge/points.csv",
+        "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
         "latitudeChannel": "GPS Latitude",
         "longitudeChannel": "GPS Longitude"
     },

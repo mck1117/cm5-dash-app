@@ -52,53 +52,58 @@ static constexpr Vector2 operator-(const Vector2& u)
     return { -u.x, -u.y };
 }
 
-struct CrossTrackResult
+static constexpr Vector2 operator*(double s, const Vector2& v)
 {
-    double distanceAlong;
-    double fractionAlong;
+    return { s * v.x, s * v.y };
+}
 
-    // Positive cross track means vehicle is left of centerline
-    double crossTrack;
+static constexpr Vector2 operator*(const Vector2& v, double s)
+{
+    return { s * v.x, s * v.y };
+}
+
+struct ClosestPointResult
+{
+    double t;           // Parameter value [0, 1] on the spline
+    double distance;    // Distance from point to closest point on spline
 };
 
-struct TrackSegment
+// Catmull-Rom spline segment with centripetal parameterization
+// Passes through P1 and P2, using P0 and P3 to determine tangents
+// Centripetal parameterization provides better behavior with uneven point spacing
+struct SplineSegment
 {
-    TrackSegment(size_t id, Vector2 first, Vector2 second, double startDistance);
-    void precompute(const std::vector<TrackSegment>& segments);
+    SplineSegment(size_t id, Vector2 P0, Vector2 P1, Vector2 P2, Vector2 P3);
 
     const size_t id;
 
-    // Start and end points of this segment
-    const Vector2 first;
-    const Vector2 second;
+    // Control points: spline passes through P1 to P2
+    const Vector2 P0, P1, P2, P3;
 
-    // second - first
-    const Vector2 relative;
-    // Normalized version of relative
-    const Vector2 direction;
+    // Centripetal knot values (t0, t1, t2, t3)
+    double t0, t1, t2, t3;
 
-    const double length;
+    // Cumulative arc length to start of this segment
+    double startDistance = 0;
 
-    const double startDistance;
+    // Arc length of this spline segment
+    double arcLength = 0;
 
+    // Evaluate spline position at t ∈ [0, 1]
+    Vector2 evaluate(double t) const;
 
-    // Helper data for position calculation
-    Vector2 B1;
-    Vector2 B2;
-    Vector2 InstantCenter;
-    Vector2 CA;
-    Vector2 CB;
-    bool looksLikeStraight;
-    bool isLeftTurnSegment;
+    // First derivative (tangent) at t
+    Vector2 derivative(double t) const;
 
-    // Arc geometry for corners (only valid when !looksLikeStraight)
-    double cornerRadius;      // Distance from InstantCenter to segment endpoints
-    double angleA;            // Angle of CA vector (atan2)
-    double angleB;            // Angle of CB vector (atan2)
-    double cornerArcLength;   // Arc length for this corner segment
+    // Second derivative at t
+    Vector2 secondDerivative(double t) const;
 
-    CrossTrackResult crossTrack(Vector2 point) const;
-    CrossTrackResult crossTrackArc(Vector2 point) const;
+    // Find closest point on spline to given point
+    // Returns t value and distance
+    ClosestPointResult closestPoint(Vector2 point) const;
+
+    // Compute arc length numerically
+    double computeArcLength() const;
 };
 
 struct FindPositionResult
@@ -111,28 +116,25 @@ struct FindPositionResult
 class TrackPositionFinder
 {
 public:
-    explicit TrackPositionFinder(const std::vector<TrackSegment>& segments, double totalLength);
+    explicit TrackPositionFinder(std::vector<SplineSegment> segments, double totalLength);
 
     std::optional<FindPositionResult> findPosition(Vector2 point);
 
 private:
-    std::vector<TrackSegment> segments_;
+    std::vector<SplineSegment> segments_;
     const double totalLength_;
 
-    TrackSegment* lastPosition_ = nullptr;
-
-    struct FindPositionResultInternal
-    {
-        TrackSegment& segment;
-        CrossTrackResult positionWithinSegment;
-    };
-
-    std::optional<FindPositionResultInternal> findPositionImpl(Vector2 point);
+    SplineSegment* lastSegment_ = nullptr;
 
     // Given a track segment, find the next one after it.
-    TrackSegment* next(TrackSegment* current);
+    SplineSegment* next(SplineSegment* current);
+    SplineSegment* prev(SplineSegment* current);
 };
 
 TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoints);
+
+// Debug: output spline path as JSON array of [x, y] points
+// pointsPerSegment controls resolution (e.g., 20 points per segment)
+void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment = 20);
 
 } // namespace lap_timer

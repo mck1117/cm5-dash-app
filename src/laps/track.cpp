@@ -1,309 +1,413 @@
 #include "track.h"
 
+#include <algorithm>
 #include <iostream>
+#include <limits>
 
 namespace lap_timer
 {
 
-TrackSegment::TrackSegment(size_t id, Vector2 first, Vector2 second, double startDistance)
+// Compute knot value for centripetal parameterization
+// Uses alpha=0.5 (centripetal), which provides best behavior for varying point spacing
+static double computeKnot(double tPrev, Vector2 pPrev, Vector2 pCurr)
+{
+    double dx = pCurr.x - pPrev.x;
+    double dy = pCurr.y - pPrev.y;
+    double dist = std::sqrt(dx * dx + dy * dy);
+    // Centripetal: use sqrt of distance (alpha = 0.5)
+    // Use minimum value to avoid zero-length segments
+    return tPrev + std::max(std::sqrt(dist), 0.001);
+}
+
+SplineSegment::SplineSegment(size_t id, Vector2 P0, Vector2 P1, Vector2 P2, Vector2 P3)
     : id(id)
-    , first(first)
-    , second(second)
-    , relative(second - first)
-    , direction(relative.normalize())
-    , length(relative.magnitude())
-    , startDistance(startDistance)
+    , P0(P0)
+    , P1(P1)
+    , P2(P2)
+    , P3(P3)
+    , t0(0)
+    , t1(computeKnot(0, P0, P1))
+    , t2(computeKnot(t1, P1, P2))
+    , t3(computeKnot(t2, P2, P3))
 {
 }
 
-static std::pair<std::vector<TrackSegment>, double> makeTrackSegments(const std::vector<Vector2>& trackPoints)
+// Centripetal Catmull-Rom spline evaluation using Barry-Goldman algorithm
+// Parameter u is in [0, 1], mapped to knot interval [t1, t2]
+Vector2 SplineSegment::evaluate(double u) const
 {
-    std::vector<TrackSegment> segments;
+    // Map u from [0,1] to knot interval [t1, t2]
+    double t = t1 + u * (t2 - t1);
 
-    segments.reserve(trackPoints.size() - 1);
+    // Barry-Goldman pyramid algorithm
+    // First level
+    Vector2 A1 = ((t1 - t) / (t1 - t0)) * P0 + ((t - t0) / (t1 - t0)) * P1;
+    Vector2 A2 = ((t2 - t) / (t2 - t1)) * P1 + ((t - t1) / (t2 - t1)) * P2;
+    Vector2 A3 = ((t3 - t) / (t3 - t2)) * P2 + ((t - t2) / (t3 - t2)) * P3;
 
-    // First pass: create segments with temporary startDistance (will be recalculated)
-    for (size_t i = 0; i < trackPoints.size() - 1; i++)
+    // Second level
+    Vector2 B1 = ((t2 - t) / (t2 - t0)) * A1 + ((t - t0) / (t2 - t0)) * A2;
+    Vector2 B2 = ((t3 - t) / (t3 - t1)) * A2 + ((t - t1) / (t3 - t1)) * A3;
+
+    // Final level
+    Vector2 C = ((t2 - t) / (t2 - t1)) * B1 + ((t - t1) / (t2 - t1)) * B2;
+
+    return C;
+}
+
+// First derivative of centripetal Catmull-Rom spline (numerical, for robustness)
+Vector2 SplineSegment::derivative(double u) const
+{
+    constexpr double h = 1e-5;
+
+    if (u < h)
     {
-        TrackSegment segment(i, trackPoints[i], trackPoints[i + 1], 0);
-        segments.push_back(segment);
+        // Forward difference at start
+        Vector2 p0 = evaluate(u);
+        Vector2 p1 = evaluate(u + h);
+        return (1.0 / h) * (p1 - p0);
+    }
+    else if (u > 1.0 - h)
+    {
+        // Backward difference at end
+        Vector2 p0 = evaluate(u - h);
+        Vector2 p1 = evaluate(u);
+        return (1.0 / h) * (p1 - p0);
+    }
+    else
+    {
+        // Central difference
+        Vector2 p0 = evaluate(u - h);
+        Vector2 p1 = evaluate(u + h);
+        return (0.5 / h) * (p1 - p0);
+    }
+}
+
+// Second derivative of centripetal Catmull-Rom spline (numerical)
+Vector2 SplineSegment::secondDerivative(double u) const
+{
+    constexpr double h = 1e-5;
+
+    if (u < h)
+    {
+        Vector2 d0 = derivative(u);
+        Vector2 d1 = derivative(u + h);
+        return (1.0 / h) * (d1 - d0);
+    }
+    else if (u > 1.0 - h)
+    {
+        Vector2 d0 = derivative(u - h);
+        Vector2 d1 = derivative(u);
+        return (1.0 / h) * (d1 - d0);
+    }
+    else
+    {
+        Vector2 d0 = derivative(u - h);
+        Vector2 d1 = derivative(u + h);
+        return (0.5 / h) * (d1 - d0);
+    }
+}
+
+// Compute arc length using Simpson's rule with adaptive subdivision
+double SplineSegment::computeArcLength() const
+{
+    // Use 16 intervals for Simpson's rule integration
+    constexpr int n = 16;
+    double h = 1.0 / n;
+    double sum = derivative(0).magnitude() + derivative(1).magnitude();
+
+    for (int i = 1; i < n; i++)
+    {
+        double t = i * h;
+        double weight = (i % 2 == 0) ? 2.0 : 4.0;
+        sum += weight * derivative(t).magnitude();
     }
 
-    // Precompute arc geometry for all segments
+    return (h / 3.0) * sum;
+}
+
+// Newton-Raphson iteration to find closest point on spline
+ClosestPointResult SplineSegment::closestPoint(Vector2 point) const
+{
+    // Initial guess: linear projection onto segment P1-P2
+    Vector2 P1toP2 = P2 - P1;
+    Vector2 P1toPoint = point - P1;
+    double linearT = Vector2::dot(P1toPoint, P1toP2) / Vector2::dot(P1toP2, P1toP2);
+    double t = std::clamp(linearT, 0.0, 1.0);
+
+    // Newton-Raphson refinement
+    // We minimize f(t) = |C(t) - point|^2
+    // f'(t) = 2 * dot(C(t) - point, C'(t))
+    // f''(t) = 2 * (dot(C'(t), C'(t)) + dot(C(t) - point, C''(t)))
+    // Newton step: t_new = t - f'(t) / f''(t)
+    for (int iter = 0; iter < 5; iter++)
+    {
+        Vector2 C = evaluate(t) - point;
+        Vector2 Cd = derivative(t);
+        Vector2 Cdd = secondDerivative(t);
+
+        double num = Vector2::dot(C, Cd);
+        double den = Vector2::dot(Cd, Cd) + Vector2::dot(C, Cdd);
+
+        if (std::abs(den) < 1e-10)
+        {
+            break;
+        }
+
+        double tNew = t - num / den;
+        tNew = std::clamp(tNew, 0.0, 1.0);
+
+        if (std::abs(tNew - t) < 1e-6)
+        {
+            break;
+        }
+        t = tNew;
+    }
+
+    Vector2 closest = evaluate(t);
+    double distance = (point - closest).magnitude();
+    return { t, distance };
+}
+
+static size_t wrapIndex(size_t i, size_t len)
+{
+    return i % len;
+}
+
+static bool pointsEqual(Vector2 a, Vector2 b)
+{
+    return std::abs(a.x - b.x) < 1e-6 && std::abs(a.y - b.y) < 1e-6;
+}
+
+static std::pair<std::vector<SplineSegment>, double> makeSplineSegments(const std::vector<Vector2>& trackPoints)
+{
+    // Check if track is already closed (first == last point)
+    // If so, remove the duplicate last point
+    std::vector<Vector2> points = trackPoints;
+    if (points.size() > 1 && pointsEqual(points.front(), points.back()))
+    {
+        points.pop_back();
+    }
+
+    // For a closed track with N points, we create N segments
+    // Each segment i uses control points: P[i-1], P[i], P[i+1], P[i+2]
+    // with index wrapping for closed track
+
+    size_t n = points.size();
+    std::vector<SplineSegment> segments;
+    segments.reserve(n);
+
+    for (size_t i = 0; i < n; i++)
+    {
+        Vector2 P0 = points[wrapIndex(i + n - 1, n)];  // Previous point
+        Vector2 P1 = points[i];                         // Segment start
+        Vector2 P2 = points[wrapIndex(i + 1, n)];       // Segment end
+        Vector2 P3 = points[wrapIndex(i + 2, n)];       // Next point after end
+
+        segments.emplace_back(i, P0, P1, P2, P3);
+    }
+
+    // Compute arc lengths and cumulative distances
+    double totalLength = 0;
     for (auto& segment : segments)
     {
-        segment.precompute(segments);
+        segment.startDistance = totalLength;
+        segment.arcLength = segment.computeArcLength();
+        totalLength += segment.arcLength;
     }
 
-    // Second pass: recalculate startDistance using arc length for corners
-    // We need to rebuild segments with correct startDistance values
-    std::vector<TrackSegment> finalSegments;
-    finalSegments.reserve(segments.size());
-    double totalLength = 0;
-
-    for (size_t i = 0; i < segments.size(); i++)
-    {
-        TrackSegment segment(i, segments[i].first, segments[i].second, totalLength);
-        finalSegments.push_back(segment);
-
-        // Precompute to get looksLikeStraight and cornerArcLength
-        finalSegments[i].precompute(finalSegments.size() == segments.size() ? finalSegments : segments);
-
-        // Use arc length for corners, linear length for straights
-        if (finalSegments[i].looksLikeStraight)
-        {
-            totalLength += finalSegments[i].length;
-        }
-        else
-        {
-            totalLength += finalSegments[i].cornerArcLength;
-        }
-    }
-
-    // Final precompute pass with complete segment list
-    for (auto& segment : finalSegments)
-    {
-        segment.precompute(finalSegments);
-    }
-
-    return {finalSegments, totalLength};
+    return { std::move(segments), totalLength };
 }
 
-size_t prevIndex(size_t i, size_t len)
-{
-    if (i == 0)
-    {
-        return len - 1;
-    }
-
-    return i - 1;
-}
-
-size_t nextIndex(size_t i, size_t len)
-{
-    if (i == len - 1)
-    {
-        return 0;
-    }
-
-    return i + 1;
-}
-
-void TrackSegment::precompute(const std::vector<TrackSegment>& segments)
-{
-    const auto& previous = segments[prevIndex(id, segments.size())];
-    const auto& next = segments[nextIndex(id, segments.size())];
-
-    auto prevSum = previous.direction + direction;
-    // b1 is a vector pointed to the right, mid way between the previous segment and the current segment
-    B1 = { prevSum.y, -prevSum.x };
-
-    auto nextSum = direction + next.direction;
-    // b2 is a vector pointed to the right, mid way between the current segment and the next segment
-    B2 = { nextSum.y, -nextSum.x };
-
-    // dot(A, B) = |A| |B| cos(theta)
-    double angleBetween = std::acos(Vector2::dot(B1, B2) / (B1.magnitude() * B2.magnitude()));
-
-    // 0.052 radians ~= 3 degrees
-    looksLikeStraight = angleBetween < 0.052;
-
-    // Find the intersection point between vectors b1 and b2 - this is the "instant center" of the corner
-    double cross3 = Vector2::cross(B2, -relative);
-    double cross4 = Vector2::cross(B2, B1 - relative);
-    float t = cross3 / (cross3 - cross4);
-    InstantCenter = first + Vector2{ B1.x * t, B1.y * t };
-
-    // Vectors from the instant center to the start/end of this segment
-    CA = first - InstantCenter;
-    CB = second - InstantCenter;
-
-    // Left turns need the sign flipped on the cross track offset
-    isLeftTurnSegment = Vector2::cross(CB, direction) > 0;
-
-    // Precompute arc geometry for corners
-    cornerRadius = CA.magnitude();
-    angleA = std::atan2(CA.y, CA.x);
-    angleB = std::atan2(CB.y, CB.x);
-
-    // Handle angle wrapping: ensure angleB - angleA has the correct sign for turn direction
-    // For right turns (isLeftTurnSegment == false), angle decreases (clockwise)
-    // For left turns (isLeftTurnSegment == true), angle increases (counter-clockwise)
-    double deltaAngle = angleB - angleA;
-
-    // Normalize to [-PI, PI]
-    while (deltaAngle > M_PI) deltaAngle -= 2 * M_PI;
-    while (deltaAngle < -M_PI) deltaAngle += 2 * M_PI;
-
-    // Compute arc length (always positive)
-    cornerArcLength = cornerRadius * std::abs(deltaAngle);
-}
-
-CrossTrackResult TrackSegment::crossTrack(Vector2 point) const
-{
-    auto startToPoint = point - first;
-
-    // theta = angle between track segment and (vehicle - start) vector
-    double crossProduct = Vector2::cross(relative, startToPoint);
-    double theta = std::atan2(crossProduct, Vector2::dot(relative, startToPoint));
-
-    float distanceFromStart = startToPoint.magnitude();
-    float scalarLength = distanceFromStart * std::cos(theta);
-    float crossTrack = distanceFromStart * std::sin(theta);
-
-    return {
-        .distanceAlong = distanceFromStart,
-        .fractionAlong = scalarLength / length,
-        .crossTrack = crossTrack
-    };
-}
-
-CrossTrackResult TrackSegment::crossTrackArc(Vector2 point) const
-{
-    // Arc-based interpolation for corners
-    // Uses angle from InstantCenter to determine position along the arc
-
-    Vector2 toVehicle = point - InstantCenter;
-    double angleV = std::atan2(toVehicle.y, toVehicle.x);
-
-    // Compute delta angles, handling wrapping
-    double deltaAB = angleB - angleA;
-    double deltaAV = angleV - angleA;
-
-    // Normalize both to [-PI, PI] first
-    while (deltaAB > M_PI) deltaAB -= 2 * M_PI;
-    while (deltaAB < -M_PI) deltaAB += 2 * M_PI;
-    while (deltaAV > M_PI) deltaAV -= 2 * M_PI;
-    while (deltaAV < -M_PI) deltaAV += 2 * M_PI;
-
-    // Fraction along arc based on angle interpolation
-    double fractionAlong = 0.0;
-    if (std::abs(deltaAB) > 1e-6)
-    {
-        fractionAlong = deltaAV / deltaAB;
-    }
-
-    // Cross-track is the difference between vehicle radius and corner radius
-    // Positive = outside of corner (further from InstantCenter)
-    // Need to flip sign for left turns to match linear crossTrack convention
-    double vehicleRadius = toVehicle.magnitude();
-    double crossTrackValue = vehicleRadius - cornerRadius;
-    if (isLeftTurnSegment)
-    {
-        crossTrackValue = -crossTrackValue;
-    }
-
-    // Distance along is fraction times arc length
-    double distanceAlong = fractionAlong * cornerArcLength;
-
-    return {
-        .distanceAlong = distanceAlong,
-        .fractionAlong = fractionAlong,
-        .crossTrack = crossTrackValue
-    };
-}
-
-TrackPositionFinder::TrackPositionFinder(const std::vector<TrackSegment>& segments, double totalLength)
-    : segments_(segments)
+TrackPositionFinder::TrackPositionFinder(std::vector<SplineSegment> segments, double totalLength)
+    : segments_(std::move(segments))
     , totalLength_(totalLength)
 {
 }
 
-std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 point)
+SplineSegment* TrackPositionFinder::next(SplineSegment* current)
 {
-    if (auto result = findPositionImpl(point))
-    {
-        auto& s = result.value().segment;
-
-        lastPosition_ = &s;
-
-        const auto& xtrack = result.value().positionWithinSegment;
-        double distanceAlongTrack;
-
-        if (s.looksLikeStraight)
-        {
-            // Use linear projection for straight segments
-            distanceAlongTrack = s.startDistance + xtrack.fractionAlong * s.length;
-        }
-        else
-        {
-            // Use arc-based interpolation for distance along corners
-            auto arcResult = s.crossTrackArc(point);
-            distanceAlongTrack = s.startDistance + arcResult.fractionAlong * s.cornerArcLength;
-        }
-
-        double trackFraction = distanceAlongTrack / totalLength_;
-
-        // Always use linear cross-track (perpendicular to segment) for consistency at boundaries
-        return FindPositionResult{ trackFraction, distanceAlongTrack, xtrack.crossTrack };
-    }
-    else
-    {
-        lastPosition_ = nullptr;
-        return std::nullopt;
-    }
+    return &segments_[wrapIndex(current->id + 1, segments_.size())];
 }
 
-std::optional<TrackPositionFinder::FindPositionResultInternal> TrackPositionFinder::findPositionImpl(Vector2 point)
+SplineSegment* TrackPositionFinder::prev(SplineSegment* current)
 {
-    // bootstrap if lost on track
-    if (!lastPosition_)
+    return &segments_[wrapIndex(current->id + segments_.size() - 1, segments_.size())];
+}
+
+std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 point)
+{
+    // Bootstrap if no last position
+    if (!lastSegment_)
     {
-        lastPosition_ = &segments_[0];
+        lastSegment_ = &segments_[0];
     }
 
-    TrackSegment* current = lastPosition_;
+    SplineSegment* bestSegment = nullptr;
+    double bestT = 0;
+    double bestDistance = std::numeric_limits<double>::max();
+
+    // Search starting from last known segment
+    SplineSegment* current = lastSegment_;
 
     for (size_t i = 0; i < segments_.size() + 5; i++)
     {
-        // 3 conditions to be in the right spot:
-        // 1. cross track error to this segment is reasonable
-        // 2. ahead of previous segment
-        // 3. behind next segment
+        auto result = current->closestPoint(point);
 
-        // If the cross track error or frac is huge, we're in the wrong part of the track.
-        auto xtrack = current->crossTrack(point);
-
-        if (std::abs(xtrack.crossTrack) > 20 || xtrack.fractionAlong > 2 || xtrack.fractionAlong < -1)
+        // Quick reject: if we're far from this segment, skip ahead
+        if (result.distance > 30)
         {
-            // this isn't it, check the next segment
             current = next(current);
             continue;
         }
 
-        // Did you exactly hit the start of a segment?
-        if (xtrack.fractionAlong == 0)
+        // Track the best match
+        if (result.distance < bestDistance)
         {
-            return FindPositionResultInternal{*current, xtrack};
+            bestDistance = result.distance;
+            bestSegment = current;
+            bestT = result.t;
         }
 
-        bool afterLastSector = Vector2::cross(point - current->first, current->B1) < 0;
-        bool beforeNextSector = Vector2::cross(point - current->second, current->B2) > 0;
-
-        if (afterLastSector && beforeNextSector)
+        // If t is in the interior [0.1, 0.9], this is likely our segment
+        if (result.t > 0.1 && result.t < 0.9 && result.distance < 20)
         {
-            return FindPositionResultInternal{*current, xtrack};
+            break;
         }
 
-        // Search forward from the current point. Hopefully you're driving on the track forward...
+        // If t is near 1.0, check the next segment too
+        if (result.t > 0.9)
+        {
+            auto nextResult = next(current)->closestPoint(point);
+            if (nextResult.distance < bestDistance)
+            {
+                bestDistance = nextResult.distance;
+                bestSegment = next(current);
+                bestT = nextResult.t;
+            }
+            break;
+        }
+
+        // If t is near 0.0, check the previous segment
+        if (result.t < 0.1)
+        {
+            auto prevResult = prev(current)->closestPoint(point);
+            if (prevResult.distance < bestDistance)
+            {
+                bestDistance = prevResult.distance;
+                bestSegment = prev(current);
+                bestT = prevResult.t;
+            }
+            break;
+        }
+
         current = next(current);
     }
 
-    return std::nullopt;
-}
+    // No valid segment found
+    if (!bestSegment || bestDistance > 20)
+    {
+        lastSegment_ = nullptr;
+        return std::nullopt;
+    }
 
-TrackSegment* TrackPositionFinder::next(TrackSegment* current)
-{
-    return &segments_[nextIndex(current->id, segments_.size())];
+    lastSegment_ = bestSegment;
+
+    // Compute distance along track
+    // For simplicity, use linear t -> arc length mapping (t ≈ arc fraction)
+    double distanceAlongTrack = bestSegment->startDistance + bestT * bestSegment->arcLength;
+    double trackFraction = distanceAlongTrack / totalLength_;
+
+    // Compute signed cross-track distance
+    // Positive = left of centerline (perpendicular to tangent direction)
+    Vector2 closestPoint = bestSegment->evaluate(bestT);
+    Vector2 toVehicle = point - closestPoint;
+
+    // Get tangent, blending at segment boundaries to avoid sign flips
+    Vector2 tangent;
+    constexpr double blendZone = 0.15;
+
+    if (bestT < blendZone)
+    {
+        // Blend with previous segment's tangent at t=1
+        double blend = bestT / blendZone;
+        Vector2 currTangent = bestSegment->derivative(bestT);
+        Vector2 prevTangent = prev(bestSegment)->derivative(1.0);
+        tangent = (blend * currTangent + (1.0 - blend) * prevTangent).normalize();
+    }
+    else if (bestT > 1.0 - blendZone)
+    {
+        // Blend with next segment's tangent at t=0
+        double blend = (1.0 - bestT) / blendZone;
+        Vector2 currTangent = bestSegment->derivative(bestT);
+        Vector2 nextTangent = next(bestSegment)->derivative(0.0);
+        tangent = (blend * currTangent + (1.0 - blend) * nextTangent).normalize();
+    }
+    else
+    {
+        tangent = bestSegment->derivative(bestT).normalize();
+    }
+
+    double crossTrack = Vector2::cross(tangent, toVehicle);
+
+    return FindPositionResult{ trackFraction, distanceAlongTrack, crossTrack };
 }
 
 TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoints)
 {
-    auto segs = makeTrackSegments(trackPoints);
+    auto [segments, totalLength] = makeSplineSegments(trackPoints);
+    return TrackPositionFinder(std::move(segments), totalLength);
+}
 
-    TrackPositionFinder tpf(segs.first, segs.second);
+void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment)
+{
+    auto [segments, totalLength] = makeSplineSegments(trackPoints);
 
-    return tpf;
+    std::cout << "{\n";
+    std::cout << "  \"controlPoints\": [\n";
+    for (size_t i = 0; i < trackPoints.size(); i++)
+    {
+        std::cout << "    [" << trackPoints[i].x << ", " << trackPoints[i].y << "]";
+        if (i < trackPoints.size() - 1) std::cout << ",";
+        std::cout << "\n";
+    }
+    std::cout << "  ],\n";
+
+    std::cout << "  \"splinePath\": [\n";
+    bool first = true;
+    for (const auto& segment : segments)
+    {
+        for (int i = 0; i < pointsPerSegment; i++)
+        {
+            double t = static_cast<double>(i) / pointsPerSegment;
+            Vector2 p = segment.evaluate(t);
+            if (!first) std::cout << ",\n";
+            first = false;
+            std::cout << "    [" << p.x << ", " << p.y << "]";
+        }
+    }
+    std::cout << "\n  ],\n";
+
+    std::cout << "  \"segments\": [\n";
+    for (size_t i = 0; i < segments.size(); i++)
+    {
+        const auto& seg = segments[i];
+        std::cout << "    {\n";
+        std::cout << "      \"id\": " << seg.id << ",\n";
+        std::cout << "      \"P0\": [" << seg.P0.x << ", " << seg.P0.y << "],\n";
+        std::cout << "      \"P1\": [" << seg.P1.x << ", " << seg.P1.y << "],\n";
+        std::cout << "      \"P2\": [" << seg.P2.x << ", " << seg.P2.y << "],\n";
+        std::cout << "      \"P3\": [" << seg.P3.x << ", " << seg.P3.y << "],\n";
+        std::cout << "      \"arcLength\": " << seg.arcLength << ",\n";
+        std::cout << "      \"startDistance\": " << seg.startDistance << "\n";
+        std::cout << "    }";
+        if (i < segments.size() - 1) std::cout << ",";
+        std::cout << "\n";
+    }
+    std::cout << "  ],\n";
+
+    std::cout << "  \"totalLength\": " << totalLength << "\n";
+    std::cout << "}\n";
 }
 
 } // namespace lap_timer
