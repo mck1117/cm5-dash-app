@@ -36,9 +36,11 @@ namespace lap_timer
 // 24 hours in milliseconds - effectively "never expires"
 static constexpr int kNoExpire = 24 * 60 * 60 * 1000;
 
-LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf)
+LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf,
+                   double distanceIntervalM)
     : getPosition_(std::move(getPosition))
     , tpf_(std::move(tpf))
+    , distanceIntervalM_(distanceIntervalM)
     // Track position channels
     , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
     , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 1))
@@ -50,7 +52,89 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPos
     , currentTimeChannel_(*makeChannel(channels_, "lap.currentTime", "sec", 1000, 3))
     , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", kNoExpire, 3))
     , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", kNoExpire, 3))
+    , predictedTimeChannel_(*makeChannel(channels_, "lap.predictedTime", "sec", kNoExpire, 3))
+    , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 3))
 {
+}
+
+std::optional<double> LapTimer::interpolateTimeAtDistance(
+    const DistanceTimeProfile& profile, double distance, double intervalM)
+{
+    if (profile.size() < 2)
+    {
+        return std::nullopt;
+    }
+
+    size_t index = static_cast<size_t>(distance / intervalM);
+
+    if (index + 1 >= profile.size())
+    {
+        // Past reference data - extrapolate using last segment's pace
+        double pace = (profile.back() - profile[profile.size() - 2]) / intervalM;
+        return profile.back() + pace * (distance - (profile.size() - 1) * intervalM);
+    }
+
+    double fraction = (distance - index * intervalM) / intervalM;
+    return profile[index] + fraction * (profile[index + 1] - profile[index]);
+}
+
+void LapTimer::sampleDistanceIntervals(double currentDistance,
+                                       steady_clock::time_point currentTime)
+{
+    // Skip near start/finish line to avoid glitches during crossing
+    if (currentDistance < 20.0)
+    {
+        return;
+    }
+
+    // Sample at each distance interval we've crossed since the last update
+    size_t nextIndex = currentLapProfile_.size();
+    double nextThreshold = nextIndex * distanceIntervalM_;
+
+    while (nextThreshold <= currentDistance)
+    {
+        // Interpolate the elapsed time at this distance threshold
+        double crossingFraction = (nextThreshold - lastDistanceFromStart_) /
+                                  (currentDistance - lastDistanceFromStart_);
+
+        // Interpolate the time when we crossed this threshold
+        steady_clock::time_point crossTime = lerp(lastSampleTime_, currentTime, crossingFraction);
+        double elapsedAtCrossing = std::chrono::duration<double>(crossTime - *lapStartTime_).count();
+
+        currentLapProfile_.push_back(elapsedAtCrossing);
+
+        nextIndex = currentLapProfile_.size();
+        nextThreshold = nextIndex * distanceIntervalM_;
+    }
+}
+
+void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed)
+{
+    // Skip near start/finish line to avoid glitches during crossing
+    if (currentDistance < 20.0)
+    {
+        return;
+    }
+
+    if (referenceLapProfile_.empty())
+    {
+        // No reference lap yet
+        return;
+    }
+
+    auto referenceTime = interpolateTimeAtDistance(referenceLapProfile_, currentDistance, distanceIntervalM_);
+    if (!referenceTime)
+    {
+        return;
+    }
+
+    // Delta = current - reference (positive = behind, negative = ahead)
+    double delta = currentElapsed - *referenceTime;
+    deltaFromBestChannel_.set(delta);
+
+    // Predicted = reference total - reference time at position + current elapsed
+    double predicted = referenceLapTotalTime_ - *referenceTime + currentElapsed;
+    predictedTimeChannel_.set(predicted);
 }
 
 void LapTimer::update()
@@ -66,10 +150,15 @@ void LapTimer::update()
     lapNumberChannel_.set(static_cast<double>(lapCount_));
 
     // Update current lap time if we have a start time
+    double currentElapsed = 0;
     if (lapStartTime_)
     {
-        auto elapsed = std::chrono::duration<double>(currentTime - *lapStartTime_).count();
-        currentTimeChannel_.set(elapsed);
+        currentElapsed = std::chrono::duration<double>(currentTime - *lapStartTime_).count();
+        currentTimeChannel_.set(currentElapsed);
+
+        // Sample distance intervals and update predicted time
+        sampleDistanceIntervals(trackPosition->distanceFromStart, currentTime);
+        updatePredictedTime(trackPosition->distanceFromStart, currentElapsed);
     }
 
     // We just crossed the start/finish line
@@ -104,6 +193,10 @@ void LapTimer::update()
             {
                 bestLapTime_ = lapTime;
                 bestTimeChannel_.set(bestLapTime_);
+
+                // Update reference lap profile with the new best lap
+                referenceLapProfile_ = std::move(currentLapProfile_);
+                referenceLapTotalTime_ = lapTime;
             }
 
             lapCount_++;
@@ -116,10 +209,15 @@ void LapTimer::update()
         }
 
         lapStartTime_ = crossTime;
+
+        // Reset current lap profile for new lap
+        currentLapProfile_.clear();
+        currentLapProfile_.push_back(0.0);  // elapsed time at distance 0
     }
 
     lastLapFraction_ = trackPosition->trackFraction;
     lastSampleTime_ = currentTime;
+    lastDistanceFromStart_ = trackPosition->distanceFromStart;
 }
 
 std::optional<FindPositionResult> LapTimer::updatePosition()
@@ -212,6 +310,8 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
 
     auto finder = makeTrackPositionFinder(trackPoints);
 
+    double distanceIntervalM = j.value("distanceIntervalM", 10.0);
+
     return std::make_unique<LapTimer>(
             [converter, lat, lon]() -> std::optional<Vector2>
             {
@@ -225,7 +325,8 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
 
                 return converter.convert(latVal.value(), lonVal.value());
             },
-            std::move(finder)
+            std::move(finder),
+            distanceIntervalM
         );
 }
 

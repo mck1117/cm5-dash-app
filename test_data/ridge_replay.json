@@ -24,7 +24,8 @@
     "lap_timer": {
         "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
         "latitudeChannel": "GPS Latitude",
-        "longitudeChannel": "GPS Longitude"
+        "longitudeChannel": "GPS Longitude",
+        "distanceIntervalM": 5
     },
     "pages": [
         {
@@ -93,6 +94,18 @@
                     "label": "Speed",
                     "width": 0.3251953125,
                     "height": 0.23250201126307318
+                },
+                {
+                    "center_x": 0.43896484375,
+                    "center_y": 0.4265888978278357,
+                    "channel": "lap.predictedTime",
+                    "label": "Predicted Lap",
+                    "format": {
+                        "type": "time",
+                        "digits": 1
+                    },
+                    "width": 0.3642578125,
+                    "height": 0.38535800482703125
                 }
             ]
         }
