@@ -43,6 +43,8 @@ Or from the build directory:
    - `CanChannelProvider`: Spawns background thread reading CAN bus, decodes messages, updates TimeoutChannel objects
    - `LmSensorsProvider`: Reads system sensors via libsensors
    - `BuiltinChannels`: Provides system uptime and time channels (updated each frame)
+   - `CsvChannelProvider`: Plays back recorded CSV data for testing/development (supports variable rate, skip, field filtering)
+   - `LapTimer`: Calculates lap timing from GPS position using spline-based track model
 
 2. **ChannelManager** - Composite pattern that aggregates multiple providers and looks up channels by name
 
@@ -54,26 +56,54 @@ Or from the build directory:
    - `Pager` manages multiple pages, each page contains multiple gauge drawables
    - `DigitalGauge`: Displays numeric value with label and units
    - `Bargraph`: Horizontal bar graph with min/max range
+   - `RoundGauge`: Arc/circular gauge with configurable start/end angles and direction
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
 
-5. **Logger** - Background thread that samples all channels at 10Hz and writes to CSV with date-based filename
+5. **Logger** - Background thread that samples all channels at configurable rate (default 10Hz) and writes to CSV with date-based filename
 
 ### Configuration (config.json)
 
 The application is entirely configured via JSON:
-- **providers**: Array of CAN interfaces and lm-sensors specifications
-  - CAN messages specify ID, bit positions, data types (unsigned/signed/float), scaling factors, offsets
-  - Channels can have custom `timeoutMs` (defaults to 500ms)
+- **providers**: Object containing data source configurations
+  - `can`: Array of CAN interfaces with message definitions (ID, bit positions, data types, scaling)
+  - `lm-sensors`: Array of system sensor mappings (chip, feature, name)
+  - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`)
+  - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
+- **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under providers)
 - **pages**: UI layout with gauge positions (normalized 0-1 coordinates), sizes, channel references
+  - Gauge types: `digital_gauge` (default), `bargraph`
+  - Formatters support `type` ("decimal" or "time") and `digits`
+- **log**: Logger configuration (`dir`, `rate` in Hz)
 
 The config file is hot-reloadable - changes are detected and applied without restarting.
+
+### Lap Timing System
+
+The lap timing system uses GPS position to calculate track position and lap times:
+
+1. **Track Model**: Uses Catmull-Rom splines with centripetal parameterization for smooth interpolation between track points. Track is defined as an array of [lat, lon] coordinates in config.
+2. **Position Finding**: Converts GPS to local coordinates, then finds closest point on spline to determine track fraction, distance from start, and cross-track error.
+3. **Predictive Timing**: Records elapsed time at fixed distance intervals during each lap. Compares current lap profile against best lap to predict finish time and show delta.
+
+Channels provided by LapTimer:
+- `lap.fraction`, `lap.distance`, `lap.crossTrack` - Track position
+- `lap.number`, `lap.current`, `lap.last`, `lap.best` - Lap counts and times
+- `lap.predicted`, `lap.delta` - Predictive timing vs best lap
+
+### CSV Playback
+
+`CsvChannelProvider` enables testing and development without live CAN data:
+- Plays back any CSV file with a time column (auto-detects delimiter and time format)
+- Supports playback rate control and skipping to a specific time
+- Can filter out specific fields via `skipFields` configuration
+- Each CSV column becomes a channel with the header name
 
 ### Critical Implementation Details
 
 - **Thread Safety**: CAN provider runs in background thread; TimeoutChannel uses mutex for thread-safe read/write
 - **No RTTI**: Project compiles with `-fno-rtti`, avoid dynamic_cast
 - **Address Sanitizer Enabled**: Built with `-fsanitize=address,undefined` for debug builds
-- **Display Rotation**: `ROTATE_DISPLAY` define in main.cpp rotates 720x1280 logical space to fit 720x1280 physical portrait screen
+- **Display Rotation**: `ROTATE_DISPLAY` define in main.cpp rotates 1280x720 logical landscape space to fit 720x1280 physical portrait screen
 - **Strict Compiler Flags**: `-Werror -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor`
 
 ### Key Ownership Patterns
@@ -101,7 +131,12 @@ src/
 ├── io/
 │   ├── can_channel_provider.* - CAN bus reading and message decoding
 │   ├── can.h                 - CAN frame structures
+│   ├── csv_channel_provider.* - CSV playback for testing
 │   └── lm_sensors_provider.* - System sensor reading
+├── laps/
+│   ├── lap_timer.*          - Lap timing with predictive delta calculation
+│   ├── track.*              - Spline-based track model (Catmull-Rom)
+│   └── coordinate_converter.h - GPS to local coordinate conversion
 ├── log/
 │   └── logger.*             - CSV data logging
 └── ui/
