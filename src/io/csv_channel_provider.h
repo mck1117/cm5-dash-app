@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -11,7 +12,8 @@ namespace io {
 
 class CsvChannelProvider final : public data::ChannelProviderBase {
 public:
-    explicit CsvChannelProvider(const std::string& filename, double skipSeconds = 0.0, double rate = 1.0);
+    explicit CsvChannelProvider(const std::string& filename, double skipSeconds = 0.0, double rate = 1.0,
+                                std::set<std::string> skipFields = {});
 
     // Call each frame to advance playback
     void update();
@@ -50,6 +52,7 @@ private:
 
     double skipSeconds_{0.0};
     double rate_{1.0};
+    std::set<std::string> skipFields_;
 };
 
 } // namespace io

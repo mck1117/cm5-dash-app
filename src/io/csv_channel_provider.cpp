@@ -8,9 +8,11 @@
 
 namespace io {
 
-CsvChannelProvider::CsvChannelProvider(const std::string& filename, double skipSeconds, double rate)
+CsvChannelProvider::CsvChannelProvider(const std::string& filename, double skipSeconds, double rate,
+                                       std::set<std::string> skipFields)
     : skipSeconds_(skipSeconds)
     , rate_(rate)
+    , skipFields_(std::move(skipFields))
 {
     parseFile(filename);
 }
@@ -174,6 +176,12 @@ void CsvChannelProvider::parseFile(const std::string& filename)
     // Create channels for each non-time column
     for (size_t i = 0; i < headers.size(); ++i) {
         if (static_cast<int>(i) == timeColumn_) {
+            channelPtrs_.push_back(nullptr);
+            continue;
+        }
+
+        // Skip fields specified in skipFields_
+        if (skipFields_.contains(headers[i])) {
             channelPtrs_.push_back(nullptr);
             continue;
         }

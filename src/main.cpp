@@ -66,7 +66,13 @@ auto reload(const std::string& configPath)
             std::string csvFile = csvConfig.at("file").get<std::string>();
             double skip = csvConfig.value("skip", 0.0);
             double rate = csvConfig.value("rate", 1.0);
-            auto provider = std::make_unique<io::CsvChannelProvider>(csvFile, skip, rate);
+            std::set<std::string> skipFields;
+            if (csvConfig.contains("skipFields")) {
+                for (const auto& field : csvConfig.at("skipFields")) {
+                    skipFields.insert(field.get<std::string>());
+                }
+            }
+            auto provider = std::make_unique<io::CsvChannelProvider>(csvFile, skip, rate, std::move(skipFields));
             csvProvider = provider.get();
             channelManager->add(std::move(provider));
         }
