@@ -19,29 +19,54 @@ TrackSegment::TrackSegment(size_t id, Vector2 first, Vector2 second, double star
 static std::pair<std::vector<TrackSegment>, double> makeTrackSegments(const std::vector<Vector2>& trackPoints)
 {
     std::vector<TrackSegment> segments;
-    double totalLength = 0;
 
     segments.reserve(trackPoints.size() - 1);
 
+    // First pass: create segments with temporary startDistance (will be recalculated)
     for (size_t i = 0; i < trackPoints.size() - 1; i++)
     {
-        TrackSegment segment(i, trackPoints[i], trackPoints[i + 1], totalLength);
-
-        totalLength += segment.length;
-
+        TrackSegment segment(i, trackPoints[i], trackPoints[i + 1], 0);
         segments.push_back(segment);
     }
 
-    // size_t lastIndex = trackPoints.size() - 1;
-    // const auto& lastSegment = segments.emplace_back(lastIndex, trackPoints[lastIndex], trackPoints[0], totalLength);
-    // totalLength += lastSegment.length;
-
+    // Precompute arc geometry for all segments
     for (auto& segment : segments)
     {
         segment.precompute(segments);
     }
 
-    return {segments, totalLength};
+    // Second pass: recalculate startDistance using arc length for corners
+    // We need to rebuild segments with correct startDistance values
+    std::vector<TrackSegment> finalSegments;
+    finalSegments.reserve(segments.size());
+    double totalLength = 0;
+
+    for (size_t i = 0; i < segments.size(); i++)
+    {
+        TrackSegment segment(i, segments[i].first, segments[i].second, totalLength);
+        finalSegments.push_back(segment);
+
+        // Precompute to get looksLikeStraight and cornerArcLength
+        finalSegments[i].precompute(finalSegments.size() == segments.size() ? finalSegments : segments);
+
+        // Use arc length for corners, linear length for straights
+        if (finalSegments[i].looksLikeStraight)
+        {
+            totalLength += finalSegments[i].length;
+        }
+        else
+        {
+            totalLength += finalSegments[i].cornerArcLength;
+        }
+    }
+
+    // Final precompute pass with complete segment list
+    for (auto& segment : finalSegments)
+    {
+        segment.precompute(finalSegments);
+    }
+
+    return {finalSegments, totalLength};
 }
 
 size_t prevIndex(size_t i, size_t len)
@@ -95,6 +120,23 @@ void TrackSegment::precompute(const std::vector<TrackSegment>& segments)
 
     // Left turns need the sign flipped on the cross track offset
     isLeftTurnSegment = Vector2::cross(CB, direction) > 0;
+
+    // Precompute arc geometry for corners
+    cornerRadius = CA.magnitude();
+    angleA = std::atan2(CA.y, CA.x);
+    angleB = std::atan2(CB.y, CB.x);
+
+    // Handle angle wrapping: ensure angleB - angleA has the correct sign for turn direction
+    // For right turns (isLeftTurnSegment == false), angle decreases (clockwise)
+    // For left turns (isLeftTurnSegment == true), angle increases (counter-clockwise)
+    double deltaAngle = angleB - angleA;
+
+    // Normalize to [-PI, PI]
+    while (deltaAngle > M_PI) deltaAngle -= 2 * M_PI;
+    while (deltaAngle < -M_PI) deltaAngle += 2 * M_PI;
+
+    // Compute arc length (always positive)
+    cornerArcLength = cornerRadius * std::abs(deltaAngle);
 }
 
 CrossTrackResult TrackSegment::crossTrack(Vector2 point) const
@@ -116,6 +158,51 @@ CrossTrackResult TrackSegment::crossTrack(Vector2 point) const
     };
 }
 
+CrossTrackResult TrackSegment::crossTrackArc(Vector2 point) const
+{
+    // Arc-based interpolation for corners
+    // Uses angle from InstantCenter to determine position along the arc
+
+    Vector2 toVehicle = point - InstantCenter;
+    double angleV = std::atan2(toVehicle.y, toVehicle.x);
+
+    // Compute delta angles, handling wrapping
+    double deltaAB = angleB - angleA;
+    double deltaAV = angleV - angleA;
+
+    // Normalize both to [-PI, PI] first
+    while (deltaAB > M_PI) deltaAB -= 2 * M_PI;
+    while (deltaAB < -M_PI) deltaAB += 2 * M_PI;
+    while (deltaAV > M_PI) deltaAV -= 2 * M_PI;
+    while (deltaAV < -M_PI) deltaAV += 2 * M_PI;
+
+    // Fraction along arc based on angle interpolation
+    double fractionAlong = 0.0;
+    if (std::abs(deltaAB) > 1e-6)
+    {
+        fractionAlong = deltaAV / deltaAB;
+    }
+
+    // Cross-track is the difference between vehicle radius and corner radius
+    // Positive = outside of corner (further from InstantCenter)
+    // Need to flip sign for left turns to match linear crossTrack convention
+    double vehicleRadius = toVehicle.magnitude();
+    double crossTrackValue = vehicleRadius - cornerRadius;
+    if (isLeftTurnSegment)
+    {
+        crossTrackValue = -crossTrackValue;
+    }
+
+    // Distance along is fraction times arc length
+    double distanceAlong = fractionAlong * cornerArcLength;
+
+    return {
+        .distanceAlong = distanceAlong,
+        .fractionAlong = fractionAlong,
+        .crossTrack = crossTrackValue
+    };
+}
+
 TrackPositionFinder::TrackPositionFinder(const std::vector<TrackSegment>& segments, double totalLength)
     : segments_(segments)
     , totalLength_(totalLength)
@@ -131,10 +218,23 @@ std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 poin
         lastPosition_ = &s;
 
         const auto& xtrack = result.value().positionWithinSegment;
-        double distanceAlongTrack = s.startDistance + xtrack.fractionAlong * s.length;
+        double distanceAlongTrack;
+
+        if (s.looksLikeStraight)
+        {
+            // Use linear projection for straight segments
+            distanceAlongTrack = s.startDistance + xtrack.fractionAlong * s.length;
+        }
+        else
+        {
+            // Use arc-based interpolation for distance along corners
+            auto arcResult = s.crossTrackArc(point);
+            distanceAlongTrack = s.startDistance + arcResult.fractionAlong * s.cornerArcLength;
+        }
 
         double trackFraction = distanceAlongTrack / totalLength_;
 
+        // Always use linear cross-track (perpendicular to segment) for consistency at boundaries
         return FindPositionResult{ trackFraction, distanceAlongTrack, xtrack.crossTrack };
     }
     else

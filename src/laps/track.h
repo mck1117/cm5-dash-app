@@ -91,7 +91,14 @@ struct TrackSegment
     bool looksLikeStraight;
     bool isLeftTurnSegment;
 
+    // Arc geometry for corners (only valid when !looksLikeStraight)
+    double cornerRadius;      // Distance from InstantCenter to segment endpoints
+    double angleA;            // Angle of CA vector (atan2)
+    double angleB;            // Angle of CB vector (atan2)
+    double cornerArcLength;   // Arc length for this corner segment
+
     CrossTrackResult crossTrack(Vector2 point) const;
+    CrossTrackResult crossTrackArc(Vector2 point) const;
 };
 
 struct FindPositionResult
