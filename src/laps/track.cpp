@@ -19,23 +19,23 @@ static double computeKnot(double tPrev, Vector2 pPrev, Vector2 pCurr)
     return tPrev + std::max(std::sqrt(dist), 0.001);
 }
 
-SplineSegment::SplineSegment(size_t id, Vector2 P0, Vector2 P1, Vector2 P2, Vector2 P3)
-    : id(id)
-    , P0(P0)
-    , P1(P1)
-    , P2(P2)
-    , P3(P3)
-    , t0(0)
-    , t1(computeKnot(0, P0, P1))
-    , t2(computeKnot(t1, P1, P2))
-    , t3(computeKnot(t2, P2, P3))
+SplineSegment::SplineSegment(size_t id, Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3)
+    : ID(id)
+    , P0(p0)
+    , P1(p1)
+    , P2(p2)
+    , P3(p3)
+    , t0_(0)
+    , t1_(computeKnot(0, p0, p1))
+    , t2_(computeKnot(t1_, p1, p2))
+    , t3_(computeKnot(t2_, p2, p3))
 {
     // Precompute reciprocals of knot differences (avoids repeated divisions)
-    inv_t10 = 1.0 / (t1 - t0);
-    inv_t21 = 1.0 / (t2 - t1);
-    inv_t32 = 1.0 / (t3 - t2);
-    inv_t20 = 1.0 / (t2 - t0);
-    inv_t31 = 1.0 / (t3 - t1);
+    inv_t10_ = 1.0 / (t1_ - t0_);
+    inv_t21_ = 1.0 / (t2_ - t1_);
+    inv_t32_ = 1.0 / (t3_ - t2_);
+    inv_t20_ = 1.0 / (t2_ - t0_);
+    inv_t31_ = 1.0 / (t3_ - t1_);
 
     // Cache normalized tangents at endpoints for boundary blending
     tangentStart = derivative(0.0).normalize();
@@ -47,12 +47,12 @@ SplineSegment::SplineSegment(size_t id, Vector2 P0, Vector2 P1, Vector2 P2, Vect
 Vector2 SplineSegment::evaluate(double u) const
 {
     // Map u from [0,1] to knot interval [t1, t2]
-    double t = t1 + u * (t2 - t1);
+    double t = t1_ + u * (t2_ - t1_);
 
     // Precompute weight factors (using cached reciprocals)
-    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
-    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
-    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+    double w1a = (t1_ - t) * inv_t10_, w1b = (t - t0_) * inv_t10_;
+    double w2a = (t2_ - t) * inv_t21_, w2b = (t - t1_) * inv_t21_;
+    double w3a = (t3_ - t) * inv_t32_, w3b = (t - t2_) * inv_t32_;
 
     // Barry-Goldman pyramid algorithm - First level
     Vector2 A1 = w1a * P0 + w1b * P1;
@@ -60,8 +60,8 @@ Vector2 SplineSegment::evaluate(double u) const
     Vector2 A3 = w3a * P2 + w3b * P3;
 
     // Second level
-    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
-    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+    double wB1a = (t2_ - t) * inv_t20_, wB1b = (t - t0_) * inv_t20_;
+    double wB2a = (t3_ - t) * inv_t31_, wB2b = (t - t1_) * inv_t31_;
 
     Vector2 B1 = wB1a * A1 + wB1b * A2;
     Vector2 B2 = wB2a * A2 + wB2b * A3;
@@ -74,12 +74,12 @@ Vector2 SplineSegment::evaluate(double u) const
 Vector2 SplineSegment::derivative(double u) const
 {
     // Map u from [0,1] to knot interval [t1, t2]
-    double t = t1 + u * (t2 - t1);
+    double t = t1_ + u * (t2_ - t1_);
 
     // Precompute weight factors
-    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
-    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
-    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+    double w1a = (t1_ - t) * inv_t10_, w1b = (t - t0_) * inv_t10_;
+    double w2a = (t2_ - t) * inv_t21_, w2b = (t - t1_) * inv_t21_;
+    double w3a = (t3_ - t) * inv_t32_, w3b = (t - t2_) * inv_t32_;
 
     // First level values
     Vector2 A1 = w1a * P0 + w1b * P1;
@@ -87,48 +87,48 @@ Vector2 SplineSegment::derivative(double u) const
     Vector2 A3 = w3a * P2 + w3b * P3;
 
     // First level derivatives (constant, using cached reciprocals)
-    Vector2 dA1 = inv_t10 * (P1 - P0);
-    Vector2 dA2 = inv_t21 * (P2 - P1);
-    Vector2 dA3 = inv_t32 * (P3 - P2);
+    Vector2 dA1 = inv_t10_ * (P1 - P0);
+    Vector2 dA2 = inv_t21_ * (P2 - P1);
+    Vector2 dA3 = inv_t32_ * (P3 - P2);
 
     // Second level weights
-    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
-    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+    double wB1a = (t2_ - t) * inv_t20_, wB1b = (t - t0_) * inv_t20_;
+    double wB2a = (t3_ - t) * inv_t31_, wB2b = (t - t1_) * inv_t31_;
 
     // Second level values
     Vector2 B1 = wB1a * A1 + wB1b * A2;
     Vector2 B2 = wB2a * A2 + wB2b * A3;
 
     // Second level derivatives (product rule)
-    Vector2 dB1 = inv_t20 * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
-    Vector2 dB2 = inv_t31 * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
+    Vector2 dB1 = inv_t20_ * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
+    Vector2 dB2 = inv_t31_ * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
 
     // Final derivative (product rule)
-    Vector2 dC = inv_t21 * (B2 - B1) + w2a * dB1 + w2b * dB2;
+    Vector2 dC = inv_t21_ * (B2 - B1) + w2a * dB1 + w2b * dB2;
 
-    // Chain rule: dC/du = dC/dt * dt/du = dC/dt * (t2 - t1)
-    return (t2 - t1) * dC;
+    // Chain rule: dC/du = dC/dt * dt/du = dC/dt * (t2_ - t1_)
+    return (t2_ - t1_) * dC;
 }
 
 // Analytical second derivative of centripetal Catmull-Rom spline
 Vector2 SplineSegment::secondDerivative(double u) const
 {
     // Map u from [0,1] to knot interval [t1, t2]
-    double t = t1 + u * (t2 - t1);
+    double t = t1_ + u * (t2_ - t1_);
 
     // First level derivatives (constant, using cached reciprocals)
-    Vector2 dA1 = inv_t10 * (P1 - P0);
-    Vector2 dA2 = inv_t21 * (P2 - P1);
-    Vector2 dA3 = inv_t32 * (P3 - P2);
+    Vector2 dA1 = inv_t10_ * (P1 - P0);
+    Vector2 dA2 = inv_t21_ * (P2 - P1);
+    Vector2 dA3 = inv_t32_ * (P3 - P2);
 
     // Second level second derivatives: d²B/dt² = 2 * (dA_next - dA_curr) * inv
-    Vector2 d2B1 = (2.0 * inv_t20) * (dA2 - dA1);
-    Vector2 d2B2 = (2.0 * inv_t31) * (dA3 - dA2);
+    Vector2 d2B1 = (2.0 * inv_t20_) * (dA2 - dA1);
+    Vector2 d2B2 = (2.0 * inv_t31_) * (dA3 - dA2);
 
     // Precompute weight factors
-    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
-    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
-    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+    double w1a = (t1_ - t) * inv_t10_, w1b = (t - t0_) * inv_t10_;
+    double w2a = (t2_ - t) * inv_t21_, w2b = (t - t1_) * inv_t21_;
+    double w3a = (t3_ - t) * inv_t32_, w3b = (t - t2_) * inv_t32_;
 
     // First level values
     Vector2 A1 = w1a * P0 + w1b * P1;
@@ -136,30 +136,30 @@ Vector2 SplineSegment::secondDerivative(double u) const
     Vector2 A3 = w3a * P2 + w3b * P3;
 
     // Second level weights
-    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
-    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+    double wB1a = (t2_ - t) * inv_t20_, wB1b = (t - t0_) * inv_t20_;
+    double wB2a = (t3_ - t) * inv_t31_, wB2b = (t - t1_) * inv_t31_;
 
     // Second level first derivatives
-    Vector2 dB1 = inv_t20 * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
-    Vector2 dB2 = inv_t31 * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
+    Vector2 dB1 = inv_t20_ * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
+    Vector2 dB2 = inv_t31_ * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
 
     // Final second derivative: d²C/dt² = 2*(dB2-dB1)*inv + w_a*d²B1 + w_b*d²B2
-    Vector2 d2C = (2.0 * inv_t21) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
+    Vector2 d2C = (2.0 * inv_t21_) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
 
     // Chain rule: d²C/du² = d²C/dt² * (dt/du)² = d²C/dt² * (t2-t1)²
-    return (t2 - t1) * (t2 - t1) * d2C;
+    return (t2_ - t1_) * (t2_ - t1_) * d2C;
 }
 
 // Combined computation of C, dC, d2C - shares intermediate values
 void SplineSegment::evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const
 {
     // Map u from [0,1] to knot interval [t1, t2]
-    double t = t1 + u * (t2 - t1);
+    double t = t1_ + u * (t2_ - t1_);
 
     // Precompute weight factors
-    double w1a = (t1 - t) * inv_t10, w1b = (t - t0) * inv_t10;
-    double w2a = (t2 - t) * inv_t21, w2b = (t - t1) * inv_t21;
-    double w3a = (t3 - t) * inv_t32, w3b = (t - t2) * inv_t32;
+    double w1a = (t1_ - t) * inv_t10_, w1b = (t - t0_) * inv_t10_;
+    double w2a = (t2_ - t) * inv_t21_, w2b = (t - t1_) * inv_t21_;
+    double w3a = (t3_ - t) * inv_t32_, w3b = (t - t2_) * inv_t32_;
 
     // First level values
     Vector2 A1 = w1a * P0 + w1b * P1;
@@ -167,36 +167,36 @@ void SplineSegment::evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C)
     Vector2 A3 = w3a * P2 + w3b * P3;
 
     // First level derivatives (constant)
-    Vector2 dA1 = inv_t10 * (P1 - P0);
-    Vector2 dA2 = inv_t21 * (P2 - P1);
-    Vector2 dA3 = inv_t32 * (P3 - P2);
+    Vector2 dA1 = inv_t10_ * (P1 - P0);
+    Vector2 dA2 = inv_t21_ * (P2 - P1);
+    Vector2 dA3 = inv_t32_ * (P3 - P2);
 
     // Second level weights
-    double wB1a = (t2 - t) * inv_t20, wB1b = (t - t0) * inv_t20;
-    double wB2a = (t3 - t) * inv_t31, wB2b = (t - t1) * inv_t31;
+    double wB1a = (t2_ - t) * inv_t20_, wB1b = (t - t0_) * inv_t20_;
+    double wB2a = (t3_ - t) * inv_t31_, wB2b = (t - t1_) * inv_t31_;
 
     // Second level values
     Vector2 B1 = wB1a * A1 + wB1b * A2;
     Vector2 B2 = wB2a * A2 + wB2b * A3;
 
     // Second level first derivatives
-    Vector2 dB1 = inv_t20 * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
-    Vector2 dB2 = inv_t31 * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
+    Vector2 dB1 = inv_t20_ * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
+    Vector2 dB2 = inv_t31_ * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
 
     // Second level second derivatives
-    Vector2 d2B1 = (2.0 * inv_t20) * (dA2 - dA1);
-    Vector2 d2B2 = (2.0 * inv_t31) * (dA3 - dA2);
+    Vector2 d2B1 = (2.0 * inv_t20_) * (dA2 - dA1);
+    Vector2 d2B2 = (2.0 * inv_t31_) * (dA3 - dA2);
 
     // Final values
     C = w2a * B1 + w2b * B2;
 
     // Final first derivative with chain rule
-    Vector2 dC_dt = inv_t21 * (B2 - B1) + w2a * dB1 + w2b * dB2;
-    dC = (t2 - t1) * dC_dt;
+    Vector2 dC_dt = inv_t21_ * (B2 - B1) + w2a * dB1 + w2b * dB2;
+    dC = (t2_ - t1_) * dC_dt;
 
     // Final second derivative with chain rule
-    Vector2 d2C_dt2 = (2.0 * inv_t21) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
-    d2C = (t2 - t1) * (t2 - t1) * d2C_dt2;
+    Vector2 d2C_dt2 = (2.0 * inv_t21_) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
+    d2C = (t2_ - t1_) * (t2_ - t1_) * d2C_dt2;
 }
 
 // Compute arc length using Simpson's rule with adaptive subdivision
@@ -318,12 +318,12 @@ TrackPositionFinder::TrackPositionFinder(std::vector<SplineSegment> segments, do
 
 SplineSegment* TrackPositionFinder::next(SplineSegment* current)
 {
-    return &segments_[wrapIndex(current->id + 1, segments_.size())];
+    return &segments_[wrapIndex(current->ID + 1, segments_.size())];
 }
 
 SplineSegment* TrackPositionFinder::prev(SplineSegment* current)
 {
-    return &segments_[wrapIndex(current->id + segments_.size() - 1, segments_.size())];
+    return &segments_[wrapIndex(current->ID + segments_.size() - 1, segments_.size())];
 }
 
 std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 point)
@@ -482,7 +482,7 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
     {
         const auto& seg = segments[i];
         std::cout << "    {\n";
-        std::cout << "      \"id\": " << seg.id << ",\n";
+        std::cout << "      \"id\": " << seg.ID << ",\n";
         std::cout << "      \"P0\": [" << seg.P0.x << ", " << seg.P0.y << "],\n";
         std::cout << "      \"P1\": [" << seg.P1.x << ", " << seg.P1.y << "],\n";
         std::cout << "      \"P2\": [" << seg.P2.x << ", " << seg.P2.y << "],\n";

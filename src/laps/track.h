@@ -73,19 +73,12 @@ struct ClosestPointResult
 // Centripetal parameterization provides better behavior with uneven point spacing
 struct SplineSegment
 {
-    SplineSegment(size_t id, Vector2 P0, Vector2 P1, Vector2 P2, Vector2 P3);
+    SplineSegment(size_t id, Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3);
 
-    const size_t id;
+    const size_t ID;
 
     // Control points: spline passes through P1 to P2
     const Vector2 P0, P1, P2, P3;
-
-    // Centripetal knot values (t0, t1, t2, t3)
-    double t0, t1, t2, t3;
-
-    // Precomputed reciprocals of knot differences (avoid repeated divisions)
-    double inv_t10, inv_t21, inv_t32;  // 1/(t1-t0), 1/(t2-t1), 1/(t3-t2)
-    double inv_t20, inv_t31;           // 1/(t2-t0), 1/(t3-t1)
 
     // Cached tangent vectors at segment endpoints (for blending at boundaries)
     Vector2 tangentStart;  // derivative(0), normalized
@@ -117,6 +110,13 @@ private:
     // Combined computation of position, first derivative, and second derivative
     // at parameter u. More efficient than calling each separately.
     void evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const;
+
+    // Centripetal knot values (t0, t1, t2, t3)
+    double t0_, t1_, t2_, t3_;
+
+    // Precomputed reciprocals of knot differences (avoid repeated divisions)
+    double inv_t10_, inv_t21_, inv_t32_;  // 1/(t1-t0), 1/(t2-t1), 1/(t3-t2)
+    double inv_t20_, inv_t31_;            // 1/(t2-t0), 1/(t3-t1)
 };
 
 struct FindPositionResult
