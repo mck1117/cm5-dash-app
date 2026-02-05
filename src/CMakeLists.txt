@@ -14,7 +14,6 @@ target_sources(libraydash
         ui/pager.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
-        ui/gauges/round_gauge.cpp
 
         laps/lap_timer.cpp
         laps/track.cpp
