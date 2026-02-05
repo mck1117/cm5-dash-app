@@ -28,8 +28,8 @@ namespace logging
 Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& logDir, double logRateHz)
     : path_(makeLogFilePath(logDir))
     , channels_(channelProvider.getChannels())
-    , thread_(&Logger::loop, this)
     , logPeriod_(duration_cast<steady_clock::duration>(duration<double>(1.0 / logRateHz)))
+    , thread_(&Logger::loop, this)
 {
     std::cout << std::format("Writing log to {} at {} hz", path_, logRateHz) << std::endl;
 }
