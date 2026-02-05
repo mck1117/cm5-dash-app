@@ -1,11 +1,7 @@
-add_executable(raydash)
+add_library(libraydash STATIC)
 
-set_property(TARGET raydash PROPERTY COMPILE_WARNING_AS_ERROR ON)
-
-target_sources(raydash
+target_sources(libraydash
     PRIVATE
-        main.cpp
-
         data/builtin_channels.cpp
 
         io/can_channel_provider.cpp
@@ -18,17 +14,23 @@ target_sources(raydash
         ui/pager.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
+        ui/gauges/round_gauge.cpp
 
         laps/lap_timer.cpp
         laps/track.cpp
     )
 
-target_include_directories(raydash PRIVATE .)
+target_include_directories(libraydash PUBLIC .)
 
-target_link_libraries(raydash
+target_link_libraries(libraydash
     PRIVATE
         common
+    PUBLIC
         raylib
         nlohmann_json::nlohmann_json
         sensors-c++
     )
+
+add_executable(raydash)
+target_sources(raydash PRIVATE main.cpp)
+target_link_libraries(raydash PRIVATE common libraydash)

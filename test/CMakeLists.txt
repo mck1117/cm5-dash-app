@@ -9,4 +9,5 @@ target_link_libraries(raydash_test
     PRIVATE
         common
         gtest_main
+        libraydash
     )
