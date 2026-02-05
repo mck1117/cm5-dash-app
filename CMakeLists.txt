@@ -11,3 +11,19 @@ add_subdirectory(raylib)
 
 add_subdirectory(src)
 add_subdirectory(test)
+
+add_library(common INTERFACE)
+
+target_compile_options(common INTERFACE
+    -Wall
+    -Wextra
+    -Wshadow
+    -Wpedantic
+    -Werror
+
+    -Wnon-virtual-dtor
+    -Wno-sign-compare
+    -Wzero-as-null-pointer-constant
+
+    -fno-rtti
+)

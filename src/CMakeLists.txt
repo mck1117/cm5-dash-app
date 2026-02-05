@@ -1,16 +1,5 @@
 add_executable(raydash)
 
-target_compile_options(raydash PRIVATE 
-        -Wall
-        -Wextra
-        -Wshadow
-        -Wnon-virtual-dtor
-        -Wpedantic
-        -Werror
-        -Wno-sign-compare
-        -fno-rtti
-    )
-
 set_property(TARGET raydash PROPERTY COMPILE_WARNING_AS_ERROR ON)
 
 target_sources(raydash
@@ -36,4 +25,10 @@ target_sources(raydash
 
 target_include_directories(raydash PRIVATE .)
 
-target_link_libraries(raydash PRIVATE raylib nlohmann_json::nlohmann_json sensors-c++)
+target_link_libraries(raydash
+    PRIVATE
+        common
+        raylib
+        nlohmann_json::nlohmann_json
+        sensors-c++
+    )

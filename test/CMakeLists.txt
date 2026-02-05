@@ -5,4 +5,8 @@ target_sources(raydash_test
         dummy.cpp
     )
 
-target_link_libraries(raydash_test PRIVATE gtest_main)
+target_link_libraries(raydash_test
+    PRIVATE
+        common
+        gtest_main
+    )
