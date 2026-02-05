@@ -133,7 +133,7 @@ bool CanChannelProvider::openDevice(const std::string& device)
     addr.can_family = AF_CAN;
     addr.can_ifindex = ifr.ifr_ifindex;
 
-    if (bind(sock_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+    if (bind(sock_, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
         std::cerr << "Error binding CAN socket (" << device << "): " << strerror(errno) << std::endl;
         ::close(sock_);
         sock_ = -1;
@@ -260,7 +260,7 @@ void CanChannelProvider::Decoder::decode(const CanFrame& frame)
         unscaledValue = bits;
     }
 
-    channel_->set(unscaledValue * factor_ + offset_);
+    channel_->set(static_cast<double>(unscaledValue * factor_ + offset_));
 }
 
 uint32_t CanChannelProvider::Decoder::extractBits(uint64_t data) const
