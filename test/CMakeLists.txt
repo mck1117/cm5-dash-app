@@ -2,7 +2,7 @@ add_executable(raydash_test)
 
 target_sources(raydash_test
     PRIVATE
-        dummy.cpp
+        channel_test.cpp
     )
 
 target_link_libraries(raydash_test
