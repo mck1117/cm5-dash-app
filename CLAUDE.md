@@ -24,6 +24,19 @@ make
 
 The executable is `build/src/raydash`.
 
+### Tests
+
+Tests use Google Test framework. The test executable is built alongside the main application.
+
+Build and run tests:
+```bash
+cd build
+make
+./test/raydash_test
+```
+
+Tests link against `libraydash` (the shared library extracted from src/) and have access to all implementation code. Test files are in `test/` directory.
+
 ### Run
 ```bash
 cd build/src
