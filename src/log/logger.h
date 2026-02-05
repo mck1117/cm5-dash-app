@@ -27,10 +27,10 @@ private:
     const std::vector<data::Channel*> channels_;
     std::chrono::steady_clock::duration logPeriod_;
 
-    std::thread thread_;  // Must be after logPeriod_ - thread uses it immediately
-
     std::ofstream logFile_;
     std::atomic<bool> running_{true};
+
+    std::thread thread_;  // Must be last - thread uses all above members immediately
 
     void loop();
 
