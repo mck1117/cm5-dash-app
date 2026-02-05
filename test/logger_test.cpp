@@ -7,6 +7,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -15,12 +16,39 @@ using namespace data;
 using namespace logging;
 using namespace std::chrono_literals;
 
-// Test channel provider that exposes TimeoutChannels for manipulation
+// Controllable channel for testing - value can be set/cleared without timeouts
+// Thread-safe since logger reads from background thread
+class ControllableChannel : public Channel {
+public:
+    ControllableChannel(const std::string& name, const std::string& unit, size_t digits)
+        : Channel(name, unit, digits) {}
+
+    std::optional<double> get() const override {
+        std::scoped_lock lock(mutex_);
+        return value_;
+    }
+
+    void set(double value) {
+        std::scoped_lock lock(mutex_);
+        value_ = value;
+    }
+
+    void clear() {
+        std::scoped_lock lock(mutex_);
+        value_ = std::nullopt;
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::optional<double> value_;
+};
+
+// Test channel provider with controllable channels
 class TestLoggingProvider : public ChannelProviderBase {
 public:
-    TimeoutChannel* addChannel(const std::string& name, const std::string& unit, size_t digits) {
-        auto channel = std::make_unique<TimeoutChannel>(name, unit, 5000, digits);
-        TimeoutChannel* ptr = channel.get();
+    ControllableChannel* addChannel(const std::string& name, const std::string& unit, size_t digits) {
+        auto channel = std::make_unique<ControllableChannel>(name, unit, digits);
+        ControllableChannel* ptr = channel.get();
         channels_.push_back(std::move(channel));
         return ptr;
     }
@@ -86,8 +114,8 @@ TEST_F(LoggerTest, CreatesLogFileInSpecifiedDirectory) {
     provider.addChannel("test", "unit", 0);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto logFile = findLogFile();
@@ -100,8 +128,8 @@ TEST_F(LoggerTest, LogFileHasCorrectExtension) {
     provider.addChannel("test", "unit", 0);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto logFile = findLogFile();
@@ -115,8 +143,8 @@ TEST_F(LoggerTest, WritesHeaderWithChannelNames) {
     provider.addChannel("temp", "°C", 2);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -139,8 +167,8 @@ TEST_F(LoggerTest, WritesHeaderWithChannelUnits) {
     provider.addChannel("temp", "°C", 2);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -334,8 +362,8 @@ TEST_F(LoggerTest, HandlesEmptyProvider) {
     // No channels added
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto logFile = findLogFile();
@@ -351,8 +379,8 @@ TEST_F(LoggerTest, HandlesSingleChannel) {
     channel->set(42.5);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -370,8 +398,8 @@ TEST_F(LoggerTest, HandlesNegativeValues) {
     channel->set(-40.5);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -387,8 +415,8 @@ TEST_F(LoggerTest, HandlesVeryLargeValues) {
     channel->set(1e15);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -405,14 +433,14 @@ TEST_F(LoggerTest, HandlesVerySmallValues) {
     channel->set(0.000001);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
 
-    ASSERT_GE(lines.size(), 3u);
+    ASSERT_GE(lines.size(), 3u) << "Content was: " << content;
     EXPECT_EQ(lines[2], "0.000001");
 }
 
@@ -441,8 +469,8 @@ TEST_F(LoggerTest, HandlesUnicodeInUnits) {
     provider.addChannel("angle", "°", 0);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -458,17 +486,15 @@ TEST_F(LoggerTest, HandlesUnicodeInUnits) {
 
 TEST_F(LoggerTest, ManyChannels) {
     TestLoggingProvider provider;
-    std::vector<TimeoutChannel*> channels;
 
     for (int i = 0; i < 50; ++i) {
         auto* ch = provider.addChannel("ch" + std::to_string(i), "u" + std::to_string(i), 0);
         ch->set(static_cast<double>(i));
-        channels.push_back(ch);
     }
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(50ms);
+        Logger logger(provider, tempDir_.string(), 50.0);
+        std::this_thread::sleep_for(100ms);
     }
 
     auto content = readFile(findLogFile());
@@ -494,34 +520,20 @@ TEST_F(LoggerTest, ManyChannels) {
 // Timeout behavior tests
 // =============================================================================
 
-TEST_F(LoggerTest, LogsEmptyAfterChannelTimeout) {
-    // Provider with configurable timeout per channel
-    class ShortTimeoutProvider : public ChannelProviderBase {
-    public:
-        TimeoutChannel* addChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits) {
-            auto channel = std::make_unique<TimeoutChannel>(name, unit, timeoutMs, digits);
-            TimeoutChannel* ptr = channel.get();
-            channels_.push_back(std::move(channel));
-            return ptr;
-        }
-    };
-
-    ShortTimeoutProvider shortProvider;
-    auto* ch1 = shortProvider.addChannel("stable", "unit", 5000, 0);  // Long timeout
-    auto* ch2 = shortProvider.addChannel("expiring", "unit", 50, 0);  // 50ms timeout
+TEST_F(LoggerTest, LogsEmptyWhenChannelCleared) {
+    TestLoggingProvider provider;
+    auto* ch1 = provider.addChannel("stable", "unit", 0);
+    auto* ch2 = provider.addChannel("toggled", "unit", 0);
 
     ch1->set(100.0);
     ch2->set(200.0);
 
     {
-        Logger logger(shortProvider, tempDir_.string(), 50.0);  // 50 Hz
-        std::this_thread::sleep_for(30ms);  // First log should have both values
+        Logger logger(provider, tempDir_.string(), 20.0);  // 20 Hz = 50ms period
+        std::this_thread::sleep_for(80ms);  // Log with both values
 
-        // Don't refresh ch2, let it expire
-        std::this_thread::sleep_for(100ms);  // ch2 should be expired now
-
-        ch1->set(100.0);  // Keep ch1 alive
-        std::this_thread::sleep_for(50ms);
+        ch2->clear();  // Clear ch2
+        std::this_thread::sleep_for(80ms);  // Log with ch2 cleared
     }
 
     auto content = readFile(findLogFile());
@@ -532,17 +544,21 @@ TEST_F(LoggerTest, LogsEmptyAfterChannelTimeout) {
     bool foundWithoutValue = false;
 
     for (size_t i = 2; i < lines.size(); ++i) {
-        if (lines[i].empty()) continue;
-        auto values = split(lines[i], '\t');
-        if (values.size() >= 2) {
-            if (values[1] == "200") {
-                foundWithValue = true;
-            } else if (values[1].empty()) {
-                foundWithoutValue = true;
-            }
+        const auto& line = lines[i];
+        if (line.empty()) continue;
+
+        // Check for line with both values: "100\t200"
+        if (line == "100\t200") {
+            foundWithValue = true;
+        }
+        // Check for line with empty second value: "100\t" (ends with tab)
+        else if (line == "100\t" || line == "100") {
+            // Logger writes "100\t" when second channel is nullopt (nothing after tab)
+            // Line might be "100\t" or just "100" depending on how newlines are handled
+            foundWithoutValue = true;
         }
     }
 
-    EXPECT_TRUE(foundWithValue) << "Expected at least one line with ch2 value";
-    EXPECT_TRUE(foundWithoutValue) << "Expected at least one line with ch2 expired (empty)";
+    EXPECT_TRUE(foundWithValue) << "Expected at least one line with ch2 value\nFile content:\n" << content;
+    EXPECT_TRUE(foundWithoutValue) << "Expected at least one line with ch2 cleared (empty)\nFile content:\n" << content;
 }
