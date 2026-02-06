@@ -7,6 +7,10 @@
 #include "log/logger.h"
 #include "ui/pager.h"
 
+#include <cstdlib>
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -17,6 +21,52 @@
 #define DISPLAY_HEIGHT 720
 
 #define ROTATE_DISPLAY
+
+// Async-signal-safe crash handler
+static void crashHandler(int sig)
+{
+    // signal name table - avoid non-signal-safe calls
+    const char* name = "UNKNOWN";
+    switch (sig) {
+    case SIGSEGV: name = "SIGSEGV"; break;
+    case SIGABRT: name = "SIGABRT"; break;
+    case SIGFPE:  name = "SIGFPE";  break;
+    case SIGBUS:  name = "SIGBUS";  break;
+    case SIGILL:  name = "SIGILL";  break;
+    }
+
+    const char prefix[] = "\nCaught signal: ";
+    const char nl[] = "\n";
+    write(STDERR_FILENO, prefix, sizeof(prefix) - 1);
+    write(STDERR_FILENO, name, __builtin_strlen(name));
+    write(STDERR_FILENO, nl, 1);
+
+    constexpr int maxFrames = 64;
+    void* frames[maxFrames];
+    int count = backtrace(frames, maxFrames);
+
+    const char header[] = "Stack trace:\n";
+    write(STDERR_FILENO, header, sizeof(header) - 1);
+    backtrace_symbols_fd(frames, count, STDERR_FILENO);
+
+    // Re-raise with default handler to get proper exit code / core dump
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void installCrashHandler()
+{
+    struct sigaction sa{};
+    sa.sa_handler = crashHandler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESETHAND; // one-shot to avoid infinite loops
+
+    sigaction(SIGSEGV, &sa, nullptr);
+    sigaction(SIGABRT, &sa, nullptr);
+    sigaction(SIGFPE,  &sa, nullptr);
+    sigaction(SIGBUS,  &sa, nullptr);
+    sigaction(SIGILL,  &sa, nullptr);
+}
 
 static std::optional<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
@@ -110,6 +160,8 @@ auto reload(const std::string& configPath)
 
 int main(int argc, char** argv)
 {
+    installCrashHandler();
+
     std::string filename = argc >= 2 ? argv[1] : "../config.json";
 
     auto lastConfigTime = reload(filename);
