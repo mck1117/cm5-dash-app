@@ -42,8 +42,8 @@ target_compile_options(common INTERFACE
     -Wimplicit-fallthrough
 
     # GCC-specific warnings
+    $<$<CXX_COMPILER_ID:GNU>:-Wduplicated-cond>
     $<$<CXX_COMPILER_ID:GNU>:-Wduplicated-branches>
-    $<$<CXX_COMPILER_ID:GNU>:-Wlogical-op>
     $<$<CXX_COMPILER_ID:GNU>:-Wuseless-cast>
 
     -fno-rtti
