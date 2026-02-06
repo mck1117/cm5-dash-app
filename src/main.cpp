@@ -68,7 +68,7 @@ static void installCrashHandler()
     sigaction(SIGILL,  &sa, nullptr);
 }
 
-static std::optional<data::ChannelManager> channelManager;
+static std::unique_ptr<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
 static data::BuiltinChannels* builtinChannels;
 static io::CsvChannelProvider* csvProvider;
@@ -86,7 +86,7 @@ auto reload(const std::string& configPath)
     csvProvider = nullptr;
     lapTimer = nullptr;
 
-    channelManager.emplace();
+    channelManager = std::make_unique<data::ChannelManager>();
     {
         auto builtins = std::make_unique<data::BuiltinChannels>();
         builtinChannels = builtins.get();
