@@ -110,45 +110,6 @@ Vector2 SplineSegment::derivative(double u) const
     return (t2_ - t1_) * dC;
 }
 
-// Analytical second derivative of centripetal Catmull-Rom spline
-Vector2 SplineSegment::secondDerivative(double u) const
-{
-    // Map u from [0,1] to knot interval [t1, t2]
-    double t = t1_ + u * (t2_ - t1_);
-
-    // First level derivatives (constant, using cached reciprocals)
-    Vector2 dA1 = inv_t10_ * (P1 - P0);
-    Vector2 dA2 = inv_t21_ * (P2 - P1);
-    Vector2 dA3 = inv_t32_ * (P3 - P2);
-
-    // Second level second derivatives: d²B/dt² = 2 * (dA_next - dA_curr) * inv
-    Vector2 d2B1 = (2.0 * inv_t20_) * (dA2 - dA1);
-    Vector2 d2B2 = (2.0 * inv_t31_) * (dA3 - dA2);
-
-    // Precompute weight factors
-    double w1a = (t1_ - t) * inv_t10_, w1b = (t - t0_) * inv_t10_;
-    double w2a = (t2_ - t) * inv_t21_, w2b = (t - t1_) * inv_t21_;
-    double w3a = (t3_ - t) * inv_t32_, w3b = (t - t2_) * inv_t32_;
-
-    // First level values
-    Vector2 A1 = w1a * P0 + w1b * P1;
-    Vector2 A2 = w2a * P1 + w2b * P2;
-    Vector2 A3 = w3a * P2 + w3b * P3;
-
-    // Second level weights
-    double wB1a = (t2_ - t) * inv_t20_, wB1b = (t - t0_) * inv_t20_;
-    double wB2a = (t3_ - t) * inv_t31_, wB2b = (t - t1_) * inv_t31_;
-
-    // Second level first derivatives
-    Vector2 dB1 = inv_t20_ * (A2 - A1) + wB1a * dA1 + wB1b * dA2;
-    Vector2 dB2 = inv_t31_ * (A3 - A2) + wB2a * dA2 + wB2b * dA3;
-
-    // Final second derivative: d²C/dt² = 2*(dB2-dB1)*inv + w_a*d²B1 + w_b*d²B2
-    Vector2 d2C = (2.0 * inv_t21_) * (dB2 - dB1) + w2a * d2B1 + w2b * d2B2;
-
-    // Chain rule: d²C/du² = d²C/dt² * (dt/du)² = d²C/dt² * (t2-t1)²
-    return (t2_ - t1_) * (t2_ - t1_) * d2C;
-}
 
 // Combined computation of C, dC, d2C - shares intermediate values
 void SplineSegment::evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const

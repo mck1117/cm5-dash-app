@@ -96,9 +96,6 @@ struct SplineSegment
     // First derivative (tangent) at t
     Vector2 derivative(double t) const;
 
-    // Second derivative at t
-    Vector2 secondDerivative(double t) const;
-
     // Find closest point on spline to given point
     // Returns t value and distance
     ClosestPointResult closestPoint(Vector2 point) const;
