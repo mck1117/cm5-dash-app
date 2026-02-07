@@ -55,7 +55,7 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPos
     , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", kNoExpire, 3))
     , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", kNoExpire, 3))
     , predictedTimeChannel_(*makeChannel(channels_, "lap.predictedTime", "sec", kNoExpire, 3))
-    , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 3))
+    , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 2))
     , crossTrackDeltaChannel_(*makeChannel(channels_, "lap.crossTrackDelta", "m", 1000, 2))
 {
 }
