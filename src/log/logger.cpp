@@ -29,29 +29,42 @@ Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& 
     : path_(makeLogFilePath(logDir))
     , channels_(channelProvider.getChannels())
     , logPeriod_(duration_cast<steady_clock::duration>(duration<double>(1.0 / logRateHz)))
-    , thread_(&Logger::loop, this)
 {
     std::cout << std::format("Writing log to {} at {} hz", path_, logRateHz) << std::endl;
+    openAndWriteHeader();
+    thread_.emplace(&Logger::loop, this);
+}
+
+Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& logDir)
+    : path_(makeLogFilePath(logDir))
+    , channels_(channelProvider.getChannels())
+{
+    std::cout << std::format("Writing log to {}", path_) << std::endl;
+    openAndWriteHeader();
 }
 
 Logger::~Logger()
 {
-    if (running_)
+    running_ = false;
+    if (thread_ && thread_->joinable())
     {
-        running_ = false;
-        if (thread_.joinable())
-        {
-            thread_.join();
-        }
+        thread_->join();
     }
+}
+
+void Logger::openAndWriteHeader()
+{
+    logFile_.open(path_, std::ios::trunc | std::ios::out);
+    writeHeader();
+}
+
+void Logger::step()
+{
+    writeLogLine();
 }
 
 void Logger::loop()
 {
-    logFile_.open(path_, std::ios::trunc | std::ios::out);
-
-    writeHeader();
-
     auto nextTime = steady_clock::now();
 
     while (running_)

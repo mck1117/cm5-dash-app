@@ -23,6 +23,24 @@ void CsvChannelProvider::reset()
     started_ = false;
 }
 
+std::optional<double> CsvChannelProvider::step()
+{
+    if (rows_.empty() || currentRow_ >= rows_.size()) {
+        return std::nullopt;
+    }
+
+    const auto& row = rows_[currentRow_];
+
+    for (size_t i = 0; i < row.values.size() && i < channelPtrs_.size(); ++i) {
+        if (row.values[i].has_value() && channelPtrs_[i]) {
+            channelPtrs_[i]->set(row.values[i].value());
+        }
+    }
+
+    ++currentRow_;
+    return row.time;
+}
+
 void CsvChannelProvider::update()
 {
     if (rows_.empty() || currentRow_ >= rows_.size()) {

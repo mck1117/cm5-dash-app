@@ -113,10 +113,7 @@ TEST_F(LoggerTest, CreatesLogFileInSpecifiedDirectory) {
     TestLoggingProvider provider;
     provider.addChannel("test", "unit", 0);
 
-    {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
-    }
+    { Logger logger(provider, tempDir_.string()); }
 
     auto logFile = findLogFile();
     ASSERT_FALSE(logFile.empty()) << "No log file created";
@@ -127,10 +124,7 @@ TEST_F(LoggerTest, LogFileHasCorrectExtension) {
     TestLoggingProvider provider;
     provider.addChannel("test", "unit", 0);
 
-    {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
-    }
+    { Logger logger(provider, tempDir_.string()); }
 
     auto logFile = findLogFile();
     EXPECT_EQ(logFile.extension(), ".log");
@@ -142,10 +136,7 @@ TEST_F(LoggerTest, WritesHeaderWithChannelNames) {
     provider.addChannel("rpm", "RPM", 0);
     provider.addChannel("temp", "°C", 2);
 
-    {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
-    }
+    { Logger logger(provider, tempDir_.string()); }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
@@ -166,10 +157,7 @@ TEST_F(LoggerTest, WritesHeaderWithChannelUnits) {
     provider.addChannel("rpm", "RPM", 0);
     provider.addChannel("temp", "°C", 2);
 
-    {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
-    }
+    { Logger logger(provider, tempDir_.string()); }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
@@ -197,17 +185,16 @@ TEST_F(LoggerTest, LogsChannelValues) {
     rpm->set(3000.0);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(100ms);  // Allow a few log cycles
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
 
-    // Should have header (2 lines) + at least one data line
+    // Should have header (2 lines) + exactly one data line
     ASSERT_GE(lines.size(), 3u) << "Expected header + data lines";
 
-    // Check a data line
     auto values = split(lines[2], '\t');
     ASSERT_EQ(values.size(), 2u);
     EXPECT_EQ(values[0], "100");
@@ -223,8 +210,8 @@ TEST_F(LoggerTest, RespectsDigitsPrecision) {
     integer->set(42.999);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -246,8 +233,8 @@ TEST_F(LoggerTest, LogsEmptyForMissingValues) {
     present->set(42.0);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -268,8 +255,8 @@ TEST_F(LoggerTest, FirstChannelMissingLogsZero) {
     second->set(100.0);
 
     {
-        Logger logger(provider, tempDir_.string(), 100.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -287,41 +274,32 @@ TEST_F(LoggerTest, LogsUpdatedValues) {
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("value", "unit", 0);
 
-    channel->set(10.0);
-
     {
-        Logger logger(provider, tempDir_.string(), 50.0);  // 50 Hz = 20ms period
-        std::this_thread::sleep_for(50ms);  // Log ~2 lines with value 10
+        Logger logger(provider, tempDir_.string());
+
+        channel->set(10.0);
+        logger.step();
 
         channel->set(20.0);
-        std::this_thread::sleep_for(50ms);  // Log ~2 lines with value 20
+        logger.step();
 
         channel->set(30.0);
-        std::this_thread::sleep_for(50ms);  // Log ~2 lines with value 30
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
 
-    // Should have multiple data lines
-    ASSERT_GE(lines.size(), 5u) << "Expected multiple data lines";
+    // Header (2 lines) + 3 data lines
+    ASSERT_GE(lines.size(), 5u) << "Expected header + 3 data lines";
 
-    // Find lines with each value
-    bool found10 = false, found20 = false, found30 = false;
-    for (size_t i = 2; i < lines.size(); ++i) {
-        if (lines[i].empty()) continue;
-        if (lines[i] == "10") found10 = true;
-        if (lines[i] == "20") found20 = true;
-        if (lines[i] == "30") found30 = true;
-    }
-
-    EXPECT_TRUE(found10) << "Expected to find value 10 logged";
-    EXPECT_TRUE(found20) << "Expected to find value 20 logged";
-    EXPECT_TRUE(found30) << "Expected to find value 30 logged";
+    EXPECT_EQ(lines[2], "10");
+    EXPECT_EQ(lines[3], "20");
+    EXPECT_EQ(lines[4], "30");
 }
 
 // =============================================================================
-// Logging rate tests
+// Logging rate tests (threaded - inherently tests timing)
 // =============================================================================
 
 TEST_F(LoggerTest, LogsAtApproximateRate) {
@@ -361,10 +339,7 @@ TEST_F(LoggerTest, HandlesEmptyProvider) {
     TestLoggingProvider provider;
     // No channels added
 
-    {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
-    }
+    { Logger logger(provider, tempDir_.string()); }
 
     auto logFile = findLogFile();
     ASSERT_FALSE(logFile.empty());
@@ -379,8 +354,8 @@ TEST_F(LoggerTest, HandlesSingleChannel) {
     channel->set(42.5);
 
     {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -398,8 +373,8 @@ TEST_F(LoggerTest, HandlesNegativeValues) {
     channel->set(-40.5);
 
     {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -415,8 +390,8 @@ TEST_F(LoggerTest, HandlesVeryLargeValues) {
     channel->set(1e15);
 
     {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -433,8 +408,8 @@ TEST_F(LoggerTest, HandlesVerySmallValues) {
     channel->set(0.000001);
 
     {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -449,17 +424,16 @@ TEST_F(LoggerTest, LogFileIsFlushedOnEachLine) {
     auto* channel = provider.addChannel("test", "unit", 0);
     channel->set(42.0);
 
-    auto logFile = std::filesystem::path{};
     {
-        Logger logger(provider, tempDir_.string(), 10.0);  // 10 Hz
-        std::this_thread::sleep_for(150ms);  // Should write ~1-2 lines
+        Logger logger(provider, tempDir_.string());
+        logger.step();
 
-        logFile = findLogFile();
+        // Read while logger is still alive - should have content due to flush
+        auto logFile = findLogFile();
         ASSERT_FALSE(logFile.empty());
-
-        // Read while logger is still running - should have content due to flush
         auto content = readFile(logFile);
-        EXPECT_FALSE(content.empty()) << "Log file should be flushed while logging";
+        EXPECT_FALSE(content.empty()) << "Log file should be flushed after step()";
+        EXPECT_TRUE(content.find("42") != std::string::npos);
     }
 }
 
@@ -468,10 +442,7 @@ TEST_F(LoggerTest, HandlesUnicodeInUnits) {
     provider.addChannel("temp", "°C", 1);
     provider.addChannel("angle", "°", 0);
 
-    {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
-    }
+    { Logger logger(provider, tempDir_.string()); }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
@@ -493,8 +464,8 @@ TEST_F(LoggerTest, ManyChannels) {
     }
 
     {
-        Logger logger(provider, tempDir_.string(), 50.0);
-        std::this_thread::sleep_for(100ms);
+        Logger logger(provider, tempDir_.string());
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
@@ -525,40 +496,24 @@ TEST_F(LoggerTest, LogsEmptyWhenChannelCleared) {
     auto* ch1 = provider.addChannel("stable", "unit", 0);
     auto* ch2 = provider.addChannel("toggled", "unit", 0);
 
-    ch1->set(100.0);
-    ch2->set(200.0);
-
     {
-        Logger logger(provider, tempDir_.string(), 20.0);  // 20 Hz = 50ms period
-        std::this_thread::sleep_for(80ms);  // Log with both values
+        Logger logger(provider, tempDir_.string());
 
-        ch2->clear();  // Clear ch2
-        std::this_thread::sleep_for(80ms);  // Log with ch2 cleared
+        ch1->set(100.0);
+        ch2->set(200.0);
+        logger.step();
+
+        ch2->clear();
+        logger.step();
     }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
 
-    // Should have some lines where ch2 has a value, and some where it doesn't
-    bool foundWithValue = false;
-    bool foundWithoutValue = false;
+    ASSERT_GE(lines.size(), 4u) << "Expected header + 2 data lines\nContent:\n" << content;
 
-    for (size_t i = 2; i < lines.size(); ++i) {
-        const auto& line = lines[i];
-        if (line.empty()) continue;
-
-        // Check for line with both values: "100\t200"
-        if (line == "100\t200") {
-            foundWithValue = true;
-        }
-        // Check for line with empty second value: "100\t" (ends with tab)
-        else if (line == "100\t" || line == "100") {
-            // Logger writes "100\t" when second channel is nullopt (nothing after tab)
-            // Line might be "100\t" or just "100" depending on how newlines are handled
-            foundWithoutValue = true;
-        }
-    }
-
-    EXPECT_TRUE(foundWithValue) << "Expected at least one line with ch2 value\nFile content:\n" << content;
-    EXPECT_TRUE(foundWithoutValue) << "Expected at least one line with ch2 cleared (empty)\nFile content:\n" << content;
+    EXPECT_EQ(lines[2], "100\t200");
+    // Second data line: ch1 still set, ch2 cleared (nothing after tab)
+    EXPECT_TRUE(lines[3] == "100\t" || lines[3] == "100")
+        << "Expected ch2 to be empty, got: " << lines[3];
 }

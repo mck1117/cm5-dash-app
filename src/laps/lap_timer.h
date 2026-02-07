@@ -28,6 +28,7 @@ public:
     explicit LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf,
                       double distanceIntervalM = 10.0);
     void update();
+    void update(std::chrono::steady_clock::time_point now);
 
 private:
     std::optional<FindPositionResult> updatePosition();

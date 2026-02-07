@@ -15,8 +15,11 @@ public:
     explicit CsvChannelProvider(const std::string& filename, double skipSeconds = 0.0, double rate = 1.0,
                                 std::set<std::string> skipFields = {});
 
-    // Call each frame to advance playback
+    // Call each frame to advance playback (wall-clock driven)
     void update();
+
+    // Advance exactly one CSV row, set channels, return the row's time. nullopt if finished.
+    std::optional<double> step();
 
     bool isValid() const { return !rows_.empty(); }
     bool isFinished() const { return currentRow_ >= rows_.size(); }

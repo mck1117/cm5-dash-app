@@ -22,7 +22,7 @@ cd build
 make
 ```
 
-The executable is `build/src/raydash`.
+The executables are `build/src/raydash` and `build/src/rayreplay`.
 
 ### Tests
 
@@ -48,6 +48,13 @@ Or from the build directory:
 ./src/raydash ../config.json
 ```
 
+### Headless Replay
+```bash
+./src/rayreplay ../config.json
+```
+
+`rayreplay` replays a CSV file through the processing pipeline (e.g. lap timing) and writes the results to a log file, all without opening a window. It requires a `providers.csv` entry in the config. It uses the `log.rate` from config to determine output sample rate, but runs as fast as possible (no real-time pacing). The CSV provider's `step()` method advances one row at a time and the logger's stepped mode writes on demand, making the entire replay deterministic.
+
 ## Architecture
 
 ### Data Flow: Provider → Channel → Display/Logger
@@ -72,7 +79,9 @@ Or from the build directory:
    - `RoundGauge`: Arc/circular gauge with configurable start/end angles and direction
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
 
-5. **Logger** - Background thread that samples all channels at configurable rate (default 10Hz) and writes to CSV with date-based filename
+5. **Logger** - Writes all channels to CSV with date-based filename. Supports two modes:
+   - **Threaded**: Background thread samples at configurable rate (default 10Hz), used by `raydash`
+   - **Stepped**: No thread, caller drives via `step()`, used by `rayreplay` and unit tests
 
 ### Configuration (config.json)
 
@@ -136,7 +145,8 @@ Channels provided by LapTimer:
 
 ```
 src/
-├── main.cpp                  - Entry point, config loading, main loop
+├── main.cpp                  - Entry point, config loading, main loop (raydash)
+├── replay.cpp                - Headless CSV replay entry point (rayreplay)
 ├── data/
 │   ├── channel.h            - Channel interface and TimeoutChannel
 │   ├── channel_manager.h    - ChannelProvider composite pattern

@@ -1,10 +1,35 @@
 {
     "configurations": [
     {
-        "name": "(gdb) Launch",
+        "name": "(gdb) Launch Dash",
         "type": "cppdbg",
         "request": "launch",
         "program": "${workspaceFolder}/build/src/raydash",
+        // "args": ["/home/pi/source/cm5-dash-app/config.json"],
+        "args": ["/home/pi/source/cm5-dash-app/test_data/ridge_replay.json"],
+        "stopAtEntry": false,
+        "cwd": "${workspaceFolder}/build/",
+        "environment": [],
+        "externalConsole": false,
+        "MIMode": "gdb",
+        "setupCommands": [
+            {
+                "description": "Enable pretty-printing for gdb",
+                "text": "-enable-pretty-printing",
+                "ignoreFailures": true
+            },
+            {
+                "description": "Set Disassembly Flavor to Intel",
+                "text": "-gdb-set disassembly-flavor intel",
+                "ignoreFailures": true
+            }
+        ]
+    },
+    {
+        "name": "(gdb) Launch Replay",
+        "type": "cppdbg",
+        "request": "launch",
+        "program": "${workspaceFolder}/build/src/rayreplay",
         // "args": ["/home/pi/source/cm5-dash-app/config.json"],
         "args": ["/home/pi/source/cm5-dash-app/test_data/ridge_replay.json"],
         "stopAtEntry": false,

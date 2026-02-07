@@ -33,3 +33,7 @@ target_link_libraries(libraydash
 add_executable(raydash)
 target_sources(raydash PRIVATE main.cpp)
 target_link_libraries(raydash PRIVATE common libraydash)
+
+add_executable(rayreplay)
+target_sources(rayreplay PRIVATE replay.cpp)
+target_link_libraries(rayreplay PRIVATE common libraydash)

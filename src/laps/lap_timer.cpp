@@ -156,8 +156,11 @@ void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed
 
 void LapTimer::update()
 {
-    auto currentTime = steady_clock::now();
+    update(steady_clock::now());
+}
 
+void LapTimer::update(steady_clock::time_point currentTime)
+{
     auto trackPosition = updatePosition();
     if (!trackPosition) {
         return;
