@@ -346,7 +346,14 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
                     return std::nullopt;
                 }
 
-                return converter.convert(latVal.value(), lonVal.value());
+                auto result = converter.convert(latVal.value(), lonVal.value());
+
+                // if the resolved point is far away from the reference point, it's probably bad GPS (null island?)
+                if (result.magnitude() > 10000) {
+                    return std::nullopt;
+                }
+
+                return result;
             },
             std::move(finder),
             distanceIntervalM
