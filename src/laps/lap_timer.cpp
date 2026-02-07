@@ -54,11 +54,12 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPos
     , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", kNoExpire, 3))
     , predictedTimeChannel_(*makeChannel(channels_, "lap.predictedTime", "sec", kNoExpire, 3))
     , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 3))
+    , crossTrackDeltaChannel_(*makeChannel(channels_, "lap.crossTrackDelta", "m", 1000, 2))
 {
 }
 
-std::optional<double> LapTimer::interpolateTimeAtDistance(
-    const DistanceTimeProfile& profile, double distance, double intervalM)
+std::optional<LapSample> LapTimer::interpolateAtDistance(
+    const LapProfile& profile, double distance, double intervalM)
 {
     if (profile.size() < 2)
     {
@@ -69,16 +70,26 @@ std::optional<double> LapTimer::interpolateTimeAtDistance(
 
     if (index + 1 >= profile.size())
     {
-        // Past reference data - extrapolate using last segment's pace
-        double pace = (profile.back() - profile[profile.size() - 2]) / intervalM;
-        return profile.back() + pace * (distance - (profile.size() - 1) * intervalM);
+        // Past reference data - extrapolate using last segment's rate
+        const auto& prev = profile[profile.size() - 2];
+        const auto& last = profile.back();
+        double overshoot = distance - (profile.size() - 1) * intervalM;
+        double elapsedRate = (last.elapsed - prev.elapsed) / intervalM;
+        double crossTrackRate = (last.crossTrack - prev.crossTrack) / intervalM;
+        return LapSample{
+            last.elapsed + elapsedRate * overshoot,
+            last.crossTrack + crossTrackRate * overshoot};
     }
 
     double fraction = (distance - index * intervalM) / intervalM;
-    return profile[index] + fraction * (profile[index + 1] - profile[index]);
+    const auto& a = profile[index];
+    const auto& b = profile[index + 1];
+    return LapSample{
+        a.elapsed + fraction * (b.elapsed - a.elapsed),
+        a.crossTrack + fraction * (b.crossTrack - a.crossTrack)};
 }
 
-void LapTimer::sampleDistanceIntervals(double currentDistance,
+void LapTimer::sampleDistanceIntervals(double currentDistance, double currentCrossTrack,
                                        steady_clock::time_point currentTime)
 {
     // Skip near start/finish line to avoid glitches during crossing
@@ -101,14 +112,16 @@ void LapTimer::sampleDistanceIntervals(double currentDistance,
         steady_clock::time_point crossTime = lerp(lastSampleTime_, currentTime, crossingFraction);
         double elapsedAtCrossing = std::chrono::duration<double>(crossTime - *lapStartTime_).count();
 
-        currentLapProfile_.push_back(elapsedAtCrossing);
+        double crossTrackAtCrossing = lastCrossTrack_ + crossingFraction * (currentCrossTrack - lastCrossTrack_);
+        currentLapProfile_.push_back({elapsedAtCrossing, crossTrackAtCrossing});
 
         nextIndex = currentLapProfile_.size();
         nextThreshold = nextIndex * distanceIntervalM_;
     }
 }
 
-void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed)
+void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed,
+                                   double currentCrossTrack)
 {
     // Skip near start/finish line to avoid glitches during crossing
     if (currentDistance < 20.0)
@@ -122,19 +135,23 @@ void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed
         return;
     }
 
-    auto referenceTime = interpolateTimeAtDistance(referenceLapProfile_, currentDistance, distanceIntervalM_);
-    if (!referenceTime)
+    auto ref = interpolateAtDistance(referenceLapProfile_, currentDistance, distanceIntervalM_);
+    if (!ref)
     {
         return;
     }
 
     // Delta = current - reference (positive = behind, negative = ahead)
-    double delta = currentElapsed - *referenceTime;
+    double delta = currentElapsed - ref->elapsed;
     deltaFromBestChannel_.set(delta);
 
     // Predicted = reference total - reference time at position + current elapsed
-    double predicted = referenceLapTotalTime_ - *referenceTime + currentElapsed;
+    double predicted = referenceLapTotalTime_ - ref->elapsed + currentElapsed;
     predictedTimeChannel_.set(predicted);
+
+    // Cross-track delta = current cross-track - reference cross-track
+    double crossTrackDelta = currentCrossTrack - ref->crossTrack;
+    crossTrackDeltaChannel_.set(crossTrackDelta);
 }
 
 void LapTimer::update()
@@ -157,8 +174,10 @@ void LapTimer::update()
         currentTimeChannel_.set(currentElapsed);
 
         // Sample distance intervals and update predicted time
-        sampleDistanceIntervals(trackPosition->distanceFromStart, currentTime);
-        updatePredictedTime(trackPosition->distanceFromStart, currentElapsed);
+        sampleDistanceIntervals(trackPosition->distanceFromStart,
+                                trackPosition->crossTrackPosition, currentTime);
+        updatePredictedTime(trackPosition->distanceFromStart, currentElapsed,
+                            trackPosition->crossTrackPosition);
     }
 
     // We just crossed the start/finish line
@@ -212,12 +231,13 @@ void LapTimer::update()
 
         // Reset current lap profile for new lap
         currentLapProfile_.clear();
-        currentLapProfile_.push_back(0.0);  // elapsed time at distance 0
+        currentLapProfile_.push_back({0.0, trackPosition->crossTrackPosition});
     }
 
     lastLapFraction_ = trackPosition->trackFraction;
     lastSampleTime_ = currentTime;
     lastDistanceFromStart_ = trackPosition->distanceFromStart;
+    lastCrossTrack_ = trackPosition->crossTrackPosition;
 }
 
 std::optional<FindPositionResult> LapTimer::updatePosition()

@@ -14,10 +14,13 @@
 namespace lap_timer
 {
 
-// Vector of elapsed times at fixed distance intervals
-// profile[i] = elapsed time at distance (i * distanceIntervalM)
-// profile[0] = 0.0 (start of lap)
-using DistanceTimeProfile = std::vector<double>;
+struct LapSample
+{
+    double elapsed;     // seconds since lap start
+    double crossTrack;  // meters, signed lateral offset from centerline
+};
+
+using LapProfile = std::vector<LapSample>;
 
 class LapTimer : public data::ChannelProviderBase
 {
@@ -29,16 +32,17 @@ public:
 private:
     std::optional<FindPositionResult> updatePosition();
 
-    // Sample elapsed time at distance intervals during the current lap
-    void sampleDistanceIntervals(double currentDistance,
+    // Sample elapsed time and cross-track at distance intervals during the current lap
+    void sampleDistanceIntervals(double currentDistance, double currentCrossTrack,
                                  std::chrono::steady_clock::time_point currentTime);
 
-    // Update the predicted lap time channel based on current position
-    void updatePredictedTime(double currentDistance, double currentElapsed);
+    // Update the predicted lap time and cross-track delta channels based on current position
+    void updatePredictedTime(double currentDistance, double currentElapsed,
+                             double currentCrossTrack);
 
-    // Interpolate time at a given distance from a profile
-    static std::optional<double> interpolateTimeAtDistance(
-        const DistanceTimeProfile& profile, double distance, double intervalM);
+    // Interpolate a LapSample at a given distance from a profile
+    static std::optional<LapSample> interpolateAtDistance(
+        const LapProfile& profile, double distance, double intervalM);
 
     const std::function<std::optional<Vector2>()> getPosition_;
     TrackPositionFinder tpf_;
@@ -55,6 +59,7 @@ private:
 
     // Last distance from start (for interpolating distance crossings)
     double lastDistanceFromStart_{0};
+    double lastCrossTrack_{0};
 
     // When did the current lap start?
     std::optional<std::chrono::steady_clock::time_point> lapStartTime_{};
@@ -63,11 +68,11 @@ private:
     double lastLapTime_{0};
     double bestLapTime_{0};
 
-    // Current lap's elapsed times at each distance interval
-    DistanceTimeProfile currentLapProfile_;
+    // Current lap's samples at each distance interval
+    LapProfile currentLapProfile_;
 
     // Reference lap (best lap) profile
-    DistanceTimeProfile referenceLapProfile_;
+    LapProfile referenceLapProfile_;
     double referenceLapTotalTime_{0};
 
     // Track position channels
@@ -84,6 +89,7 @@ private:
     data::TimeoutChannel& bestTimeChannel_;
     data::TimeoutChannel& predictedTimeChannel_;
     data::TimeoutChannel& deltaFromBestChannel_;
+    data::TimeoutChannel& crossTrackDeltaChannel_;
 };
 
 std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::ChannelProvider& channels);
