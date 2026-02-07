@@ -37,10 +37,12 @@ namespace lap_timer
 static constexpr int kNoExpire = 24 * 60 * 60 * 1000;
 
 LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf,
-                   double distanceIntervalM)
+                   double distanceIntervalM, double filterTimeConstant)
     : getPosition_(std::move(getPosition))
     , tpf_(std::move(tpf))
     , distanceIntervalM_(distanceIntervalM)
+    , predictedFilter_(filterTimeConstant)
+    , deltaFilter_(filterTimeConstant)
     // Track position channels
     , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
     , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 1))
@@ -121,7 +123,8 @@ void LapTimer::sampleDistanceIntervals(double currentDistance, double currentCro
 }
 
 void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed,
-                                   double currentCrossTrack)
+                                   double currentCrossTrack,
+                                   steady_clock::time_point currentTime)
 {
     // Skip near start/finish line to avoid glitches during crossing
     if (currentDistance < 20.0)
@@ -142,11 +145,13 @@ void LapTimer::updatePredictedTime(double currentDistance, double currentElapsed
     }
 
     // Delta = current - reference (positive = behind, negative = ahead)
-    double delta = currentElapsed - ref->elapsed;
-    deltaFromBestChannel_.set(delta);
+    double delta = deltaFilter_.update(currentElapsed - ref->elapsed, currentTime);
 
     // Predicted = reference total - reference time at position + current elapsed
-    double predicted = referenceLapTotalTime_ - ref->elapsed + currentElapsed;
+    double predicted = predictedFilter_.update(
+        referenceLapTotalTime_ - ref->elapsed + currentElapsed, currentTime);
+
+    deltaFromBestChannel_.set(delta);
     predictedTimeChannel_.set(predicted);
 
     // Cross-track delta = current cross-track - reference cross-track
@@ -180,7 +185,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
         sampleDistanceIntervals(trackPosition->distanceFromStart,
                                 trackPosition->crossTrackPosition, currentTime);
         updatePredictedTime(trackPosition->distanceFromStart, currentElapsed,
-                            trackPosition->crossTrackPosition);
+                            trackPosition->crossTrackPosition, currentTime);
     }
 
     // We just crossed the start/finish line
@@ -232,9 +237,11 @@ void LapTimer::update(steady_clock::time_point currentTime)
 
         lapStartTime_ = crossTime;
 
-        // Reset current lap profile for new lap
+        // Reset current lap profile and filter state for new lap
         currentLapProfile_.clear();
         currentLapProfile_.push_back({0.0, trackPosition->crossTrackPosition});
+        predictedFilter_.reset();
+        deltaFilter_.reset();
     }
 
     lastLapFraction_ = trackPosition->trackFraction;
@@ -334,6 +341,7 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
     auto finder = makeTrackPositionFinder(trackPoints);
 
     double distanceIntervalM = j.value("distanceIntervalM", 10.0);
+    double filterTimeConstant = j.value("filterTimeConstant", 1.0);
 
     return std::make_unique<LapTimer>(
             [converter, lat, lon]() -> std::optional<Vector2>
@@ -356,7 +364,8 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
                 return result;
             },
             std::move(finder),
-            distanceIntervalM
+            distanceIntervalM,
+            filterTimeConstant
         );
 }
 

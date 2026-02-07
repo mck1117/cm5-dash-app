@@ -3,6 +3,7 @@
 #include "data/channel_manager.h"
 #include "coordinate_converter.h"
 #include "track.h"
+#include "utils/ema_filter.h"
 
 #include <nlohmann/json.hpp>
 
@@ -26,7 +27,7 @@ class LapTimer : public data::ChannelProviderBase
 {
 public:
     explicit LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf,
-                      double distanceIntervalM = 10.0);
+                      double distanceIntervalM, double filterTimeConstant);
     void update();
     void update(std::chrono::steady_clock::time_point now);
 
@@ -39,7 +40,8 @@ private:
 
     // Update the predicted lap time and cross-track delta channels based on current position
     void updatePredictedTime(double currentDistance, double currentElapsed,
-                             double currentCrossTrack);
+                             double currentCrossTrack,
+                             std::chrono::steady_clock::time_point currentTime);
 
     // Interpolate a LapSample at a given distance from a profile
     static std::optional<LapSample> interpolateAtDistance(
@@ -49,7 +51,11 @@ private:
     TrackPositionFinder tpf_;
 
     // Configuration
-    double distanceIntervalM_{10.0};
+    const double distanceIntervalM_;
+
+    // EMA filters for predicted time and delta
+    EmaFilter predictedFilter_;
+    EmaFilter deltaFilter_;
 
     size_t lapCount_{0};
 
