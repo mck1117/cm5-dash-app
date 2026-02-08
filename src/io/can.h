@@ -2,11 +2,13 @@
 
 #include <cstdint>
 
-struct CanFrame {
+struct CanFrame
+{
     uint32_t id;
     uint8_t dlc;
 
-    union {
+    union
+    {
         uint8_t data[8];
         uint64_t data64;
     };

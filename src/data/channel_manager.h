@@ -24,10 +24,12 @@ public:
 
     Channel* getChannel(const std::string& name) const override
     {
-        auto it = std::find_if(channels_.begin(), channels_.end(),
-            [&name](const std::unique_ptr<Channel>& ch) { return ch->name() == name; });
+        auto it = std::find_if(channels_.begin(),
+                               channels_.end(),
+                               [&name](const std::unique_ptr<Channel>& ch) { return ch->name() == name; });
 
-        if (it != channels_.end()) {
+        if (it != channels_.end())
+        {
             return it->get();
         }
 
@@ -38,11 +40,10 @@ public:
     {
         std::vector<Channel*> result;
 
-        std::transform(
-            channels_.begin(),
-            channels_.end(),
-            std::back_inserter(result),
-            [](const std::unique_ptr<Channel>& ch) { return ch.get();});
+        std::transform(channels_.begin(),
+                       channels_.end(),
+                       std::back_inserter(result),
+                       [](const std::unique_ptr<Channel>& ch) { return ch.get(); });
 
         return result;
     }
@@ -54,10 +55,7 @@ protected:
 class ChannelManager : public ChannelProvider
 {
 public:
-    void add(std::unique_ptr<ChannelProvider> provider)
-    {
-        providers_.push_back(std::move(provider));
-    }
+    void add(std::unique_ptr<ChannelProvider> provider) { providers_.push_back(std::move(provider)); }
 
     Channel* getChannel(const std::string& name) const override
     {

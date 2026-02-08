@@ -18,15 +18,20 @@ namespace ui
 class Bargraph : public Drawable
 {
 public:
-    Bargraph(const data::Channel& channel, std::optional<std::string> label, Vector2 position, Vector2 size, float min, float max)
+    Bargraph(const data::Channel& channel,
+             std::optional<std::string> label,
+             Vector2 position,
+             Vector2 size,
+             float min,
+             float max)
         : mChannel(channel)
         , label_(label)
         , mPosition(position)
         , mSize(size)
         , min_(min)
         , max_(max)
-        {
-        }
+    {
+    }
 
     void draw() const override;
 
@@ -42,4 +47,4 @@ private:
     const float max_;
 };
 
-}
+} // namespace ui

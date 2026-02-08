@@ -6,41 +6,50 @@
 #include <thread>
 #include <format>
 
-namespace {
-std::string featureTypeToUnit(sensors::feature_type f) {
-    switch (f) {
-    case sensors::feature_type::temp:
-        return "C";
-    case sensors::feature_type::fan:
-        return "RPM";
-    case sensors::feature_type::current:
-        return "A";
+namespace
+{
+std::string featureTypeToUnit(sensors::feature_type f)
+{
+    switch (f)
+    {
+    case sensors::feature_type::temp: return "C";
+    case sensors::feature_type::fan: return "RPM";
+    case sensors::feature_type::current: return "A";
     default: return "unknown";
     }
 }
 } // anonymous namespace
 
-namespace io {
+namespace io
+{
 
-LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
+LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config)
+{
     auto chips = sensors::get_detected_chips();
 
     std::cout << "Detected lm-sensors chips:" << std::endl;
-    for (const auto& chip : chips) {
+    for (const auto& chip : chips)
+    {
         std::cout << std::format("  Chip: {} at path {}", chip.name(), chip.path()) << std::endl;
 
-        for (const auto& feature : chip.features()) {
-            std::cout << std::format("    Feature: {} type {}", feature.name(), static_cast<int>(feature.type())) << std::endl;
+        for (const auto& feature : chip.features())
+        {
+            std::cout << std::format("    Feature: {} type {}", feature.name(), static_cast<int>(feature.type()))
+                      << std::endl;
 
-            for (const auto& subfeature : feature.subfeatures()) {
-                std::cout << std::format("      Subfeature: {} type {}", subfeature.name(), static_cast<int>(subfeature.type())) << std::endl;
+            for (const auto& subfeature : feature.subfeatures())
+            {
+                std::cout << std::format(
+                                 "      Subfeature: {} type {}", subfeature.name(), static_cast<int>(subfeature.type()))
+                          << std::endl;
             }
         }
     }
 
     channels_.reserve(config.size());
 
-    for (const auto& sensor : config) {
+    for (const auto& sensor : config)
+    {
 
         /*
         Example json for an lm-sensors channel:
@@ -59,15 +68,18 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
         auto digits = sensor.value<float>("digits", 0);
 
         // Find the chip
-        auto chipIt = std::find_if(chips.begin(), chips.end(),
-            [&](const sensors::chip_name& c) {
-                auto x = c.name();
-                x.resize(std::strlen(x.c_str()));
+        auto chipIt = std::find_if(chips.begin(),
+                                   chips.end(),
+                                   [&](const sensors::chip_name& c)
+                                   {
+                                       auto x = c.name();
+                                       x.resize(std::strlen(x.c_str()));
 
-                return x == requestedChip;
-            });
+                                       return x == requestedChip;
+                                   });
 
-        if (chipIt == chips.end()) {
+        if (chipIt == chips.end())
+        {
             std::cerr << "Chip not found for lm-sensors channel: " << name << " chip: " << requestedChip << std::endl;
             continue;
         }
@@ -76,13 +88,13 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
         auto features = chip.features();
 
         // Find the feature
-        auto featureIt = std::find_if(features.begin(), features.end(),
-            [&](const sensors::feature& f) {
-                return f.name() == requestedFeature;
-            });
+        auto featureIt = std::find_if(
+            features.begin(), features.end(), [&](const sensors::feature& f) { return f.name() == requestedFeature; });
 
-        if (featureIt == chip.features().end()) {
-            std::cerr << "Feature not found for lm-sensors channel: " << name << " feature: " << requestedFeature << std::endl;
+        if (featureIt == chip.features().end())
+        {
+            std::cerr << "Feature not found for lm-sensors channel: " << name << " feature: " << requestedFeature
+                      << std::endl;
             continue;
         }
 
@@ -91,13 +103,18 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
         auto s = feature.subfeatures();
 
         // Find the subfeature of type input (the actual value)
-        auto it = std::find_if(s.begin(), s.end(),
-            [](const sensors::subfeature& sub) {
-                return sub.type() == sensors::subfeature_type::input;
-            });
+        auto it =
+            std::find_if(s.begin(),
+                         s.end(),
+                         [](const sensors::subfeature& sub) { return sub.type() == sensors::subfeature_type::input; });
 
-        if (it == s.end()) {
-            std::cerr << std::format("No input subfeature found for sensor: {} at chip {} feature {}", name, requestedChip, requestedFeature) << std::endl;
+        if (it == s.end())
+        {
+            std::cerr << std::format("No input subfeature found for sensor: {} at chip {} feature {}",
+                                     name,
+                                     requestedChip,
+                                     requestedFeature)
+                      << std::endl;
             continue;
         }
 
@@ -107,10 +124,17 @@ LmSensorsProvider::LmSensorsProvider(const nlohmann::json& config) {
         entries_.push_back(Entry{*it, channel.get()});
         channels_.push_back(std::move(channel));
 
-        std::cout << std::format("Added lm-sensors channel {} at {}.{}.{}, decoded unit {}", name, requestedChip, requestedFeature, it->name(), unit) << std::endl;
+        std::cout << std::format("Added lm-sensors channel {} at {}.{}.{}, decoded unit {}",
+                                 name,
+                                 requestedChip,
+                                 requestedFeature,
+                                 it->name(),
+                                 unit)
+                  << std::endl;
     }
 
-    if (!entries_.empty()) {
+    if (!entries_.empty())
+    {
         running_ = true;
         thread_ = std::thread(&LmSensorsProvider::processLoop, this);
     }

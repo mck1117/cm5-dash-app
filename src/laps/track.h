@@ -12,60 +12,48 @@ struct Vector2
     double x;
     double y;
 
-    constexpr double magnitude() const
-    {
-        return std::sqrt(x * x + y * y);
-    }
+    constexpr double magnitude() const { return std::sqrt(x * x + y * y); }
 
     constexpr Vector2 normalize() const
     {
         auto mag = magnitude();
-        return {
-            x / mag,
-            y / mag
-        };
+        return {x / mag, y / mag};
     }
 
-    static constexpr double cross(Vector2 a, Vector2 b)
-    {
-        return a.x * b.y - a.y * b.x;
-    }
+    static constexpr double cross(Vector2 a, Vector2 b) { return a.x * b.y - a.y * b.x; }
 
-    static constexpr double dot(Vector2 a, Vector2 b)
-    {
-        return a.x * b.x + a.y * b.y;
-    }
+    static constexpr double dot(Vector2 a, Vector2 b) { return a.x * b.x + a.y * b.y; }
 };
 
 static constexpr Vector2 operator+(const Vector2& l, const Vector2& r)
 {
-    return { l.x + r.x, l.y + r.y };
+    return {l.x + r.x, l.y + r.y};
 }
 
 static constexpr Vector2 operator-(const Vector2& l, const Vector2& r)
 {
-    return { l.x - r.x, l.y - r.y };
+    return {l.x - r.x, l.y - r.y};
 }
 
 static constexpr Vector2 operator-(const Vector2& u)
 {
-    return { -u.x, -u.y };
+    return {-u.x, -u.y};
 }
 
 static constexpr Vector2 operator*(double s, const Vector2& v)
 {
-    return { s * v.x, s * v.y };
+    return {s * v.x, s * v.y};
 }
 
 static constexpr Vector2 operator*(const Vector2& v, double s)
 {
-    return { s * v.x, s * v.y };
+    return {s * v.x, s * v.y};
 }
 
 struct ClosestPointResult
 {
-    double t;           // Parameter value [0, 1] on the spline
-    double distance;    // Distance from point to closest point on spline
+    double t;        // Parameter value [0, 1] on the spline
+    double distance; // Distance from point to closest point on spline
 };
 
 // Catmull-Rom spline segment with centripetal parameterization
@@ -81,8 +69,8 @@ struct SplineSegment
     const Vector2 P0, P1, P2, P3;
 
     // Cached tangent vectors at segment endpoints (for blending at boundaries)
-    Vector2 tangentStart;  // derivative(0), normalized
-    Vector2 tangentEnd;    // derivative(1), normalized
+    Vector2 tangentStart; // derivative(0), normalized
+    Vector2 tangentEnd;   // derivative(1), normalized
 
     // Cumulative arc length to start of this segment
     double startDistance = 0;
@@ -112,8 +100,8 @@ private:
     double t0_, t1_, t2_, t3_;
 
     // Precomputed reciprocals of knot differences (avoid repeated divisions)
-    double inv_t10_, inv_t21_, inv_t32_;  // 1/(t1-t0), 1/(t2-t1), 1/(t3-t2)
-    double inv_t20_, inv_t31_;            // 1/(t2-t0), 1/(t3-t1)
+    double inv_t10_, inv_t21_, inv_t32_; // 1/(t1-t0), 1/(t2-t1), 1/(t3-t2)
+    double inv_t20_, inv_t31_;           // 1/(t2-t0), 1/(t3-t1)
 };
 
 struct FindPositionResult

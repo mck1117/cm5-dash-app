@@ -2,12 +2,15 @@
 
 #include "drawable.h"
 
-namespace data {
+namespace data
+{
 class Channel;
 }
 
-namespace ui {
-class ChannelView : public Drawable {
+namespace ui
+{
+class ChannelView : public Drawable
+{
 public:
     ChannelView(data::Channel& channel);
 
@@ -16,4 +19,4 @@ public:
 private:
     const data::Channel mChannel;
 };
-}
+} // namespace ui

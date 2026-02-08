@@ -17,8 +17,8 @@ namespace lap_timer
 
 struct LapSample
 {
-    double elapsed;     // seconds since lap start
-    double crossTrack;  // meters, signed lateral offset from centerline
+    double elapsed;    // seconds since lap start
+    double crossTrack; // meters, signed lateral offset from centerline
 };
 
 using LapProfile = std::vector<LapSample>;
@@ -26,8 +26,10 @@ using LapProfile = std::vector<LapSample>;
 class LapTimer : public data::ChannelProviderBase
 {
 public:
-    explicit LapTimer(std::function<std::optional<Vector2>()> getPosition, TrackPositionFinder tpf,
-                      double distanceIntervalM, double filterTimeConstant);
+    explicit LapTimer(std::function<std::optional<Vector2>()> getPosition,
+                      TrackPositionFinder tpf,
+                      double distanceIntervalM,
+                      double filterTimeConstant);
     void update();
     void update(std::chrono::steady_clock::time_point now);
 
@@ -35,17 +37,18 @@ private:
     std::optional<FindPositionResult> updatePosition();
 
     // Sample elapsed time and cross-track at distance intervals during the current lap
-    void sampleDistanceIntervals(double currentDistance, double currentCrossTrack,
+    void sampleDistanceIntervals(double currentDistance,
+                                 double currentCrossTrack,
                                  std::chrono::steady_clock::time_point currentTime);
 
     // Update the predicted lap time and cross-track delta channels based on current position
-    void updatePredictedTime(double currentDistance, double currentElapsed,
+    void updatePredictedTime(double currentDistance,
+                             double currentElapsed,
                              double currentCrossTrack,
                              std::chrono::steady_clock::time_point currentTime);
 
     // Interpolate a LapSample at a given distance from a profile
-    static std::optional<LapSample> interpolateAtDistance(
-        const LapProfile& profile, double distance, double intervalM);
+    static std::optional<LapSample> interpolateAtDistance(const LapProfile& profile, double distance, double intervalM);
 
     const std::function<std::optional<Vector2>()> getPosition_;
     TrackPositionFinder tpf_;

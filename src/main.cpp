@@ -27,12 +27,13 @@ static void crashHandler(int sig)
 {
     // signal name table - avoid non-signal-safe calls
     const char* name = "UNKNOWN";
-    switch (sig) {
+    switch (sig)
+    {
     case SIGSEGV: name = "SIGSEGV"; break;
     case SIGABRT: name = "SIGABRT"; break;
-    case SIGFPE:  name = "SIGFPE";  break;
-    case SIGBUS:  name = "SIGBUS";  break;
-    case SIGILL:  name = "SIGILL";  break;
+    case SIGFPE: name = "SIGFPE"; break;
+    case SIGBUS: name = "SIGBUS"; break;
+    case SIGILL: name = "SIGILL"; break;
     }
 
     const char prefix[] = "\nCaught signal: ";
@@ -63,9 +64,9 @@ static void installCrashHandler()
 
     sigaction(SIGSEGV, &sa, nullptr);
     sigaction(SIGABRT, &sa, nullptr);
-    sigaction(SIGFPE,  &sa, nullptr);
-    sigaction(SIGBUS,  &sa, nullptr);
-    sigaction(SIGILL,  &sa, nullptr);
+    sigaction(SIGFPE, &sa, nullptr);
+    sigaction(SIGBUS, &sa, nullptr);
+    sigaction(SIGILL, &sa, nullptr);
 }
 
 static std::unique_ptr<data::ChannelManager> channelManager;
@@ -118,8 +119,10 @@ auto reload(const std::string& configPath)
             double skip = csvConfig.value("skip", 0.0);
             double rate = csvConfig.value("rate", 1.0);
             std::set<std::string> skipFields;
-            if (csvConfig.contains("skipFields")) {
-                for (const auto& field : csvConfig.at("skipFields")) {
+            if (csvConfig.contains("skipFields"))
+            {
+                for (const auto& field : csvConfig.at("skipFields"))
+                {
                     skipFields.insert(field.get<std::string>());
                 }
             }
@@ -148,7 +151,7 @@ auto reload(const std::string& configPath)
     if (config.contains("log"))
     {
         const auto& logConfig = config.at("log");
-        auto logDir = logConfig.value("dir", ".");   // default to working dir
+        auto logDir = logConfig.value("dir", "."); // default to working dir
         auto logRate = logConfig.value<double>("rate", 10);
 
         logger.emplace(*channelManager, logDir, logRate);
@@ -168,29 +171,29 @@ int main(int argc, char** argv)
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
-    #ifdef ROTATE_DISPLAY
-        // Camera2D cam = {0};
+#ifdef ROTATE_DISPLAY
+    // Camera2D cam = {0};
 
-        // Physical screen is portrait
-        int screenW = DISPLAY_HEIGHT;
-        int screenH = DISPLAY_WIDTH;
+    // Physical screen is portrait
+    int screenW = DISPLAY_HEIGHT;
+    int screenH = DISPLAY_WIDTH;
 
-        // Logical space you WANT: 1280x720 (landscape)
-        int logicalW = DISPLAY_WIDTH;
-        int logicalH = DISPLAY_HEIGHT;
+    // Logical space you WANT: 1280x720 (landscape)
+    int logicalW = DISPLAY_WIDTH;
+    int logicalH = DISPLAY_HEIGHT;
 
-        Camera2D cam{};
+    Camera2D cam{};
 
-        // Rotate 90 degrees clockwise around the screen center
-        cam.target = Vector2{ logicalW/2.0f, logicalH/2.0f };
-        cam.offset = Vector2{ screenW/2.0f, screenH/2.0f };
-        cam.rotation = -90.0f;        // rotate to landscape
-        cam.zoom = 1.0f;
+    // Rotate 90 degrees clockwise around the screen center
+    cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
+    cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
+    cam.rotation = 90.0f; // rotate to landscape
+    cam.zoom = 1.0f;
 
-        InitWindow(DISPLAY_HEIGHT, DISPLAY_WIDTH, "dash");
-    #else
-        InitWindow(DISPLAY_WIDTH, DISPLAY_HEIGHT, "dash");
-    #endif
+    InitWindow(DISPLAY_HEIGHT, DISPLAY_WIDTH, "dash");
+#else
+    InitWindow(DISPLAY_WIDTH, DISPLAY_HEIGHT, "dash");
+#endif
 
     SetTargetFPS(60);
 
@@ -217,17 +220,17 @@ int main(int argc, char** argv)
 
         BeginDrawing();
 
-        #ifdef ROTATE_DISPLAY
-            BeginMode2D(cam);
-        #endif
+#ifdef ROTATE_DISPLAY
+        BeginMode2D(cam);
+#endif
 
         ClearBackground(BLACK);
 
         pager->draw();
 
-        #ifdef ROTATE_DISPLAY
-            EndMode2D();
-        #endif
+#ifdef ROTATE_DISPLAY
+        EndMode2D();
+#endif
 
         EndDrawing();
     }

@@ -7,9 +7,11 @@
 #include "data/channel_manager.h"
 #include "page.h"
 
-namespace ui {
+namespace ui
+{
 
-class Pager {
+class Pager
+{
 public:
     Pager(const nlohmann::json& j, const data::ChannelProvider& channels);
 

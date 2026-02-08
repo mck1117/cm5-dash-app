@@ -2,9 +2,11 @@
 
 #include "channel_manager.h"
 
-namespace data {
+namespace data
+{
 
-class BuiltinChannels : public ChannelProviderBase {
+class BuiltinChannels : public ChannelProviderBase
+{
 public:
     BuiltinChannels();
 

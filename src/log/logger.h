@@ -12,7 +12,7 @@ namespace data
 {
 class Channel;
 struct ChannelProvider;
-}
+} // namespace data
 
 namespace logging
 {
@@ -50,4 +50,4 @@ private:
     void writeLogLine();
 };
 
-} // namespace log
+} // namespace logging

@@ -42,11 +42,7 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
         {
             int width = 3 + digits; // SS.f.....
 
-            return std::format("{}:{:0{}.{}f}",
-                           mins.count(),
-                           secs.count(),
-                           width,
-                           digits);
+            return std::format("{}:{:0{}.{}f}", mins.count(), secs.count(), width, digits);
         }
         else
         {
@@ -67,21 +63,21 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     {
         std::cout << "channel not found: " << channelName << std::endl;
 
-        static struct MissingChannel final : data::Channel {
-            MissingChannel() : data::Channel("CHANNEL NOT FOUND", "", 0) { }
-
-            std::optional<double> get() const override
+        static struct MissingChannel final : data::Channel
+        {
+            MissingChannel()
+                : data::Channel("CHANNEL NOT FOUND", "", 0)
             {
-                return std::nullopt;
             }
+
+            std::optional<double> get() const override { return std::nullopt; }
         } s_missing;
 
         channel = &s_missing; // TEMPORARY
     }
 
-    std::optional<std::string> label = j.contains("label") ?
-        std::make_optional(j.at("label").get<std::string>()) :
-        std::nullopt;
+    std::optional<std::string> label =
+        j.contains("label") ? std::make_optional(j.at("label").get<std::string>()) : std::nullopt;
 
     float centerX = j.at("center_x").get<float>() * 1280;
     float centerY = 720 - j.at("center_y").get<float>() * 720;
@@ -89,9 +85,9 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     float width = j.at("width").get<float>() * 1280;
     float height = j.at("height").get<float>() * 720;
 
-    Vector2 size = { width, height };
+    Vector2 size = {width, height};
 
-    Vector2 topLeft = { centerX - (width / 2.0f), centerY - (height / 2.0f) };
+    Vector2 topLeft = {centerX - (width / 2.0f), centerY - (height / 2.0f)};
 
     ui::Formatter formatter = defaultFormatter;
     if (j.contains("format"))
@@ -102,11 +98,10 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
         if (type == "time")
         {
             auto timeDigits = format.value<size_t>("digits", 1);
-            formatter =
-                [=](const data::Channel& ch)
-                {
-                    return timeFormatter(ch, timeDigits);
-                };
+            formatter = [=](const data::Channel& ch)
+            {
+                return timeFormatter(ch, timeDigits);
+            };
         }
         else
         {
@@ -145,9 +140,11 @@ Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels)
 
     elements_.reserve(gaugeJsons.size());
 
-    for (const auto& gaugeJson : j.value<std::vector<nlohmann::json>>("gauges", {})) {
+    for (const auto& gaugeJson : j.value<std::vector<nlohmann::json>>("gauges", {}))
+    {
         auto gauge = parseGauge(gaugeJson, channels);
-        if (gauge) {
+        if (gauge)
+        {
             add(std::move(gauge));
         }
     }

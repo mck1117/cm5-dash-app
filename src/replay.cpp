@@ -94,7 +94,7 @@ int main(int argc, char** argv)
         if (lapTimer)
         {
             auto simTime = epoch + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                std::chrono::duration<double>(*t));
+                                       std::chrono::duration<double>(*t));
             lapTimer->update(simTime);
         }
 

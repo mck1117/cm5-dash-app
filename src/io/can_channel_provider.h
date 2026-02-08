@@ -8,11 +8,13 @@
 #include <atomic>
 #include <thread>
 
-namespace io {
+namespace io
+{
 
 class CanChannel;
 
-class CanChannelProvider final : public data::ChannelProviderBase {
+class CanChannelProvider final : public data::ChannelProviderBase
+{
 public:
     CanChannelProvider(const nlohmann::json& config);
     ~CanChannelProvider() override;
@@ -21,7 +23,8 @@ private:
     bool openDevice(const std::string& device);
     void readLoop();
 
-    enum class DataType {
+    enum class DataType
+    {
         Unsigned,
         Signed,
         Float
@@ -29,7 +32,8 @@ private:
 
     static DataType makeDataType(const std::string& typeStr);
 
-    class Decoder {
+    class Decoder
+    {
     public:
         Decoder() = delete;
         Decoder(const Decoder&) = delete;
@@ -37,7 +41,13 @@ private:
         Decoder(Decoder&&) = default;
         Decoder& operator=(Decoder&&) = delete;
 
-        Decoder(size_t bitpos, size_t length, bool bigEndian, DataType type, float factor, float offset, CanChannel* channel)
+        Decoder(size_t bitpos,
+                size_t length,
+                bool bigEndian,
+                DataType type,
+                float factor,
+                float offset,
+                CanChannel* channel)
             : bitpos_(bitpos)
             , length_(length)
             , bigEndian_(bigEndian)
@@ -45,7 +55,8 @@ private:
             , factor_(factor)
             , offset_(offset)
             , channel_(channel)
-        { }
+        {
+        }
 
         void decode(const CanFrame& frame);
 
@@ -62,7 +73,8 @@ private:
         CanChannel* channel_;
     };
 
-    class Message {
+    class Message
+    {
     public:
         Message() = default;
 
@@ -71,7 +83,14 @@ private:
         Message(Message&&) = default;
         Message& operator=(Message&&) = delete;
 
-        void add(size_t bitpos, size_t length, bool bigEndian, DataType type, float factor, float offset, CanChannel* channel) {
+        void add(size_t bitpos,
+                 size_t length,
+                 bool bigEndian,
+                 DataType type,
+                 float factor,
+                 float offset,
+                 CanChannel* channel)
+        {
             decoders_.emplace_back(bitpos, length, bigEndian, type, factor, offset, channel);
         }
 

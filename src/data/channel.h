@@ -7,7 +7,8 @@
 namespace data
 {
 
-class Channel {
+class Channel
+{
 public:
     explicit Channel(const std::string& name, const std::string& unit, size_t digits)
         : name_(name)
@@ -25,20 +26,11 @@ public:
     virtual std::optional<double> get() const = 0;
     virtual ~Channel() = default;
 
-    const std::string& name() const
-    {
-        return name_;
-    }
+    const std::string& name() const { return name_; }
 
-    const std::string& units() const
-    {
-        return unit_;
-    }
+    const std::string& units() const { return unit_; }
 
-    size_t digits() const
-    {
-        return digits_;
-    }
+    size_t digits() const { return digits_; }
 
 private:
     const std::string name_;
@@ -46,23 +38,29 @@ private:
     const size_t digits_;
 };
 
-class TimeoutChannel : public Channel {
+class TimeoutChannel : public Channel
+{
 public:
     TimeoutChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
         : Channel(name, unit, digits)
-        , timeoutDuration_(std::chrono::milliseconds(timeoutMs)) { }
+        , timeoutDuration_(std::chrono::milliseconds(timeoutMs))
+    {
+    }
 
-    std::optional<double> get() const override {
+    std::optional<double> get() const override
+    {
         std::scoped_lock lock(mutex_);
 
-        if (std::chrono::steady_clock::now() > expirationTime_) {
+        if (std::chrono::steady_clock::now() > expirationTime_)
+        {
             return std::nullopt;
         }
 
         return value_;
     }
 
-    void set(double value) {
+    void set(double value)
+    {
         std::scoped_lock lock(mutex_);
 
         expirationTime_ = std::chrono::steady_clock::now() + timeoutDuration_;

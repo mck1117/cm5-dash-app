@@ -29,8 +29,8 @@ void Bargraph::draw() const
     else
     {
         // red X of doom
-        DrawLineEx(mPosition, { mPosition.x + mSize.x, mPosition.y + mSize.y }, 3, RED);
-        DrawLineEx({ mPosition.x, mPosition.y + mSize.y }, { mPosition.x + mSize.x, mPosition.y }, 3, RED);
+        DrawLineEx(mPosition, {mPosition.x + mSize.x, mPosition.y + mSize.y}, 3, RED);
+        DrawLineEx({mPosition.x, mPosition.y + mSize.y}, {mPosition.x + mSize.x, mPosition.y}, 3, RED);
     }
 }
 

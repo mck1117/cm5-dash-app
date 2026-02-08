@@ -110,7 +110,6 @@ Vector2 SplineSegment::derivative(double u) const
     return (t2_ - t1_) * dC;
 }
 
-
 // Combined computation of C, dC, d2C - shares intermediate values
 void SplineSegment::evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const
 {
@@ -218,7 +217,7 @@ ClosestPointResult SplineSegment::closestPoint(Vector2 point) const
 
     // Final evaluation (C already has last iteration's value, but t may have changed)
     double distance = (point - C).magnitude();
-    return { t, distance };
+    return {t, distance};
 }
 
 static size_t wrapIndex(size_t i, size_t len)
@@ -251,10 +250,10 @@ static std::pair<std::vector<SplineSegment>, double> makeSplineSegments(const st
 
     for (size_t i = 0; i < n; i++)
     {
-        Vector2 P0 = points[wrapIndex(i + n - 1, n)];  // Previous point
-        Vector2 P1 = points[i];                         // Segment start
-        Vector2 P2 = points[wrapIndex(i + 1, n)];       // Segment end
-        Vector2 P3 = points[wrapIndex(i + 2, n)];       // Next point after end
+        Vector2 P0 = points[wrapIndex(i + n - 1, n)]; // Previous point
+        Vector2 P1 = points[i];                       // Segment start
+        Vector2 P2 = points[wrapIndex(i + 1, n)];     // Segment end
+        Vector2 P3 = points[wrapIndex(i + 2, n)];     // Next point after end
 
         segments.emplace_back(i, P0, P1, P2, P3);
     }
@@ -268,7 +267,7 @@ static std::pair<std::vector<SplineSegment>, double> makeSplineSegments(const st
         totalLength += segment.arcLength;
     }
 
-    return { std::move(segments), totalLength };
+    return {std::move(segments), totalLength};
 }
 
 TrackPositionFinder::TrackPositionFinder(std::vector<SplineSegment> segments, double totalLength)
@@ -400,7 +399,7 @@ std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 poin
 
     double crossTrack = Vector2::cross(tangent, toVehicle);
 
-    return FindPositionResult{ trackFraction, distanceAlongTrack, crossTrack };
+    return FindPositionResult{trackFraction, distanceAlongTrack, crossTrack};
 }
 
 TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoints)
@@ -418,7 +417,8 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
     for (size_t i = 0; i < trackPoints.size(); i++)
     {
         std::cout << "    [" << trackPoints[i].x << ", " << trackPoints[i].y << "]";
-        if (i < trackPoints.size() - 1) std::cout << ",";
+        if (i < trackPoints.size() - 1)
+            std::cout << ",";
         std::cout << "\n";
     }
     std::cout << "  ],\n";
@@ -431,7 +431,8 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
         {
             double t = static_cast<double>(i) / pointsPerSegment;
             Vector2 p = segment.evaluate(t);
-            if (!first) std::cout << ",\n";
+            if (!first)
+                std::cout << ",\n";
             first = false;
             std::cout << "    [" << p.x << ", " << p.y << "]";
         }
@@ -451,7 +452,8 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
         std::cout << "      \"arcLength\": " << seg.arcLength << ",\n";
         std::cout << "      \"startDistance\": " << seg.startDistance << "\n";
         std::cout << "    }";
-        if (i < segments.size() - 1) std::cout << ",";
+        if (i < segments.size() - 1)
+            std::cout << ",";
         std::cout << "\n";
     }
     std::cout << "  ],\n";

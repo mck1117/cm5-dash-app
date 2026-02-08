@@ -8,4 +8,4 @@ struct Drawable
 
     virtual void draw() const = 0;
 };
-}
+} // namespace ui

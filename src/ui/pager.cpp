@@ -23,19 +23,26 @@ void Pager::draw()
 
 void Pager::move(int direction)
 {
-    if (pages_.empty()) {
+    if (pages_.empty())
+    {
         return;
     }
 
-    if (direction > 0) {
+    if (direction > 0)
+    {
         currentPage_ = (currentPage_ + 1) % pages_.size();
-    } else if (direction < 0) {
-        if (currentPage_ == 0) {
+    }
+    else if (direction < 0)
+    {
+        if (currentPage_ == 0)
+        {
             currentPage_ = pages_.size() - 1;
-        } else {
+        }
+        else
+        {
             currentPage_--;
         }
     }
 }
 
-}
+} // namespace ui

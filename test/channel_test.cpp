@@ -12,7 +12,8 @@ using namespace data;
 using namespace std::chrono_literals;
 
 // Test fixture for TimeoutChannel tests
-class TimeoutChannelTest : public ::testing::Test {
+class TimeoutChannelTest : public ::testing::Test
+{
 protected:
     static constexpr int kDefaultTimeoutMs = 100;
 };
@@ -21,7 +22,8 @@ protected:
 // Channel property tests
 // =============================================================================
 
-TEST(ChannelTest, TimeoutChannelStoresNameUnitAndDigits) {
+TEST(ChannelTest, TimeoutChannelStoresNameUnitAndDigits)
+{
     TimeoutChannel channel("rpm", "RPM", 500, 0);
 
     EXPECT_EQ(channel.name(), "rpm");
@@ -29,7 +31,8 @@ TEST(ChannelTest, TimeoutChannelStoresNameUnitAndDigits) {
     EXPECT_EQ(channel.digits(), 0u);
 }
 
-TEST(ChannelTest, TimeoutChannelWithDifferentDigits) {
+TEST(ChannelTest, TimeoutChannelWithDifferentDigits)
+{
     TimeoutChannel channel("temperature", "°C", 500, 2);
 
     EXPECT_EQ(channel.name(), "temperature");
@@ -37,7 +40,8 @@ TEST(ChannelTest, TimeoutChannelWithDifferentDigits) {
     EXPECT_EQ(channel.digits(), 2u);
 }
 
-TEST(ChannelTest, TimeoutChannelWithEmptyUnit) {
+TEST(ChannelTest, TimeoutChannelWithEmptyUnit)
+{
     TimeoutChannel channel("ratio", "", 500, 3);
 
     EXPECT_EQ(channel.name(), "ratio");
@@ -49,13 +53,15 @@ TEST(ChannelTest, TimeoutChannelWithEmptyUnit) {
 // TimeoutChannel value tests
 // =============================================================================
 
-TEST_F(TimeoutChannelTest, InitialValueIsNullopt) {
+TEST_F(TimeoutChannelTest, InitialValueIsNullopt)
+{
     TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
 
     EXPECT_FALSE(channel.get().has_value());
 }
 
-TEST_F(TimeoutChannelTest, SetValueIsRetrievable) {
+TEST_F(TimeoutChannelTest, SetValueIsRetrievable)
+{
     TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
 
     channel.set(42.5);
@@ -64,7 +70,8 @@ TEST_F(TimeoutChannelTest, SetValueIsRetrievable) {
     EXPECT_DOUBLE_EQ(channel.get().value(), 42.5);
 }
 
-TEST_F(TimeoutChannelTest, SetUpdatesValue) {
+TEST_F(TimeoutChannelTest, SetUpdatesValue)
+{
     TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
 
     channel.set(10.0);
@@ -77,7 +84,8 @@ TEST_F(TimeoutChannelTest, SetUpdatesValue) {
     EXPECT_DOUBLE_EQ(channel.get().value(), -5.5);
 }
 
-TEST_F(TimeoutChannelTest, ValueExpiresAfterTimeout) {
+TEST_F(TimeoutChannelTest, ValueExpiresAfterTimeout)
+{
     constexpr int shortTimeoutMs = 50;
     TimeoutChannel channel("test", "unit", shortTimeoutMs, 0);
 
@@ -89,7 +97,8 @@ TEST_F(TimeoutChannelTest, ValueExpiresAfterTimeout) {
     EXPECT_FALSE(channel.get().has_value());
 }
 
-TEST_F(TimeoutChannelTest, SetRefreshesTimeout) {
+TEST_F(TimeoutChannelTest, SetRefreshesTimeout)
+{
     constexpr int shortTimeoutMs = 50;
     TimeoutChannel channel("test", "unit", shortTimeoutMs, 0);
 
@@ -108,7 +117,8 @@ TEST_F(TimeoutChannelTest, SetRefreshesTimeout) {
     EXPECT_DOUBLE_EQ(channel.get().value(), 2.0);
 }
 
-TEST_F(TimeoutChannelTest, ZeroValueIsValid) {
+TEST_F(TimeoutChannelTest, ZeroValueIsValid)
+{
     TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
 
     channel.set(0.0);
@@ -117,7 +127,8 @@ TEST_F(TimeoutChannelTest, ZeroValueIsValid) {
     EXPECT_DOUBLE_EQ(channel.get().value(), 0.0);
 }
 
-TEST_F(TimeoutChannelTest, NegativeValueIsValid) {
+TEST_F(TimeoutChannelTest, NegativeValueIsValid)
+{
     TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
 
     channel.set(-273.15);
@@ -130,35 +141,44 @@ TEST_F(TimeoutChannelTest, NegativeValueIsValid) {
 // TimeoutChannel thread safety tests
 // =============================================================================
 
-TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites) {
+TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites)
+{
     TimeoutChannel channel("test", "unit", 1000, 0);
     std::atomic<bool> stop{false};
     std::atomic<int> writeCount{0};
     std::atomic<int> readCount{0};
 
     // Writer thread
-    std::thread writer([&]() {
-        double value = 0.0;
-        while (!stop.load()) {
-            channel.set(value);
-            value += 1.0;
-            writeCount++;
-        }
-    });
+    std::thread writer(
+        [&]()
+        {
+            double value = 0.0;
+            while (!stop.load())
+            {
+                channel.set(value);
+                value += 1.0;
+                writeCount++;
+            }
+        });
 
     // Reader threads
     std::vector<std::thread> readers;
-    for (int i = 0; i < 3; ++i) {
-        readers.emplace_back([&]() {
-            while (!stop.load()) {
-                auto val = channel.get();
-                if (val.has_value()) {
-                    // Value should be non-negative (all writes are >= 0)
-                    EXPECT_GE(val.value(), 0.0);
+    for (int i = 0; i < 3; ++i)
+    {
+        readers.emplace_back(
+            [&]()
+            {
+                while (!stop.load())
+                {
+                    auto val = channel.get();
+                    if (val.has_value())
+                    {
+                        // Value should be non-negative (all writes are >= 0)
+                        EXPECT_GE(val.value(), 0.0);
+                    }
+                    readCount++;
                 }
-                readCount++;
-            }
-        });
+            });
     }
 
     // Run for 100ms
@@ -166,7 +186,8 @@ TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites) {
     stop.store(true);
 
     writer.join();
-    for (auto& reader : readers) {
+    for (auto& reader : readers)
+    {
         reader.join();
     }
 
@@ -180,9 +201,11 @@ TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites) {
 // =============================================================================
 
 // Concrete implementation for testing
-class TestChannelProvider : public ChannelProviderBase {
+class TestChannelProvider : public ChannelProviderBase
+{
 public:
-    TimeoutChannel* addChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits) {
+    TimeoutChannel* addChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+    {
         auto channel = std::make_unique<TimeoutChannel>(name, unit, timeoutMs, digits);
         TimeoutChannel* ptr = channel.get();
         channels_.push_back(std::move(channel));
@@ -190,33 +213,38 @@ public:
     }
 };
 
-TEST(ChannelProviderBaseTest, EmptyProviderReturnsNullptr) {
+TEST(ChannelProviderBaseTest, EmptyProviderReturnsNullptr)
+{
     TestChannelProvider provider;
 
     EXPECT_EQ(provider.getChannel("nonexistent"), nullptr);
 }
 
-TEST(ChannelProviderBaseTest, EmptyProviderReturnsEmptyChannelList) {
+TEST(ChannelProviderBaseTest, EmptyProviderReturnsEmptyChannelList)
+{
     TestChannelProvider provider;
 
     EXPECT_TRUE(provider.getChannels().empty());
 }
 
-TEST(ChannelProviderBaseTest, GetChannelByName) {
+TEST(ChannelProviderBaseTest, GetChannelByName)
+{
     TestChannelProvider provider;
     auto* ch = provider.addChannel("speed", "km/h", 500, 1);
 
     EXPECT_EQ(provider.getChannel("speed"), ch);
 }
 
-TEST(ChannelProviderBaseTest, GetChannelReturnsNullForUnknownName) {
+TEST(ChannelProviderBaseTest, GetChannelReturnsNullForUnknownName)
+{
     TestChannelProvider provider;
     provider.addChannel("speed", "km/h", 500, 1);
 
     EXPECT_EQ(provider.getChannel("rpm"), nullptr);
 }
 
-TEST(ChannelProviderBaseTest, GetChannelsReturnsAllChannels) {
+TEST(ChannelProviderBaseTest, GetChannelsReturnsAllChannels)
+{
     TestChannelProvider provider;
     auto* ch1 = provider.addChannel("speed", "km/h", 500, 1);
     auto* ch2 = provider.addChannel("rpm", "RPM", 500, 0);
@@ -230,13 +258,15 @@ TEST(ChannelProviderBaseTest, GetChannelsReturnsAllChannels) {
     EXPECT_NE(std::find(channels.begin(), channels.end(), ch3), channels.end());
 }
 
-TEST(ChannelProviderBaseTest, ChannelPointerRemainsValidAfterAddingMore) {
+TEST(ChannelProviderBaseTest, ChannelPointerRemainsValidAfterAddingMore)
+{
     TestChannelProvider provider;
     auto* ch1 = provider.addChannel("speed", "km/h", 500, 1);
     ch1->set(100.0);
 
     // Add more channels (might cause vector reallocation)
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < 100; ++i)
+    {
         provider.addChannel("channel" + std::to_string(i), "unit", 500, 0);
     }
 
@@ -250,19 +280,22 @@ TEST(ChannelProviderBaseTest, ChannelPointerRemainsValidAfterAddingMore) {
 // ChannelManager tests
 // =============================================================================
 
-TEST(ChannelManagerTest, EmptyManagerReturnsNullptr) {
+TEST(ChannelManagerTest, EmptyManagerReturnsNullptr)
+{
     ChannelManager manager;
 
     EXPECT_EQ(manager.getChannel("anything"), nullptr);
 }
 
-TEST(ChannelManagerTest, EmptyManagerReturnsEmptyChannelList) {
+TEST(ChannelManagerTest, EmptyManagerReturnsEmptyChannelList)
+{
     ChannelManager manager;
 
     EXPECT_TRUE(manager.getChannels().empty());
 }
 
-TEST(ChannelManagerTest, FindsChannelFromSingleProvider) {
+TEST(ChannelManagerTest, FindsChannelFromSingleProvider)
+{
     ChannelManager manager;
 
     auto provider = std::make_unique<TestChannelProvider>();
@@ -272,7 +305,8 @@ TEST(ChannelManagerTest, FindsChannelFromSingleProvider) {
     EXPECT_EQ(manager.getChannel("speed"), ch);
 }
 
-TEST(ChannelManagerTest, FindsChannelsFromMultipleProviders) {
+TEST(ChannelManagerTest, FindsChannelsFromMultipleProviders)
+{
     ChannelManager manager;
 
     auto provider1 = std::make_unique<TestChannelProvider>();
@@ -287,7 +321,8 @@ TEST(ChannelManagerTest, FindsChannelsFromMultipleProviders) {
     EXPECT_EQ(manager.getChannel("rpm"), ch2);
 }
 
-TEST(ChannelManagerTest, ReturnsNullptrForUnknownChannel) {
+TEST(ChannelManagerTest, ReturnsNullptrForUnknownChannel)
+{
     ChannelManager manager;
 
     auto provider = std::make_unique<TestChannelProvider>();
@@ -297,7 +332,8 @@ TEST(ChannelManagerTest, ReturnsNullptrForUnknownChannel) {
     EXPECT_EQ(manager.getChannel("nonexistent"), nullptr);
 }
 
-TEST(ChannelManagerTest, GetChannelsAggregatesFromAllProviders) {
+TEST(ChannelManagerTest, GetChannelsAggregatesFromAllProviders)
+{
     ChannelManager manager;
 
     auto provider1 = std::make_unique<TestChannelProvider>();
@@ -317,7 +353,8 @@ TEST(ChannelManagerTest, GetChannelsAggregatesFromAllProviders) {
     EXPECT_NE(std::find(channels.begin(), channels.end(), ch3), channels.end());
 }
 
-TEST(ChannelManagerTest, FirstProviderTakesPrecedenceForDuplicateNames) {
+TEST(ChannelManagerTest, FirstProviderTakesPrecedenceForDuplicateNames)
+{
     ChannelManager manager;
 
     auto provider1 = std::make_unique<TestChannelProvider>();
@@ -325,7 +362,7 @@ TEST(ChannelManagerTest, FirstProviderTakesPrecedenceForDuplicateNames) {
     manager.add(std::move(provider1));
 
     auto provider2 = std::make_unique<TestChannelProvider>();
-    auto* ch2 = provider2->addChannel("speed", "mph", 500, 1);  // Same name, different unit
+    auto* ch2 = provider2->addChannel("speed", "mph", 500, 1); // Same name, different unit
     manager.add(std::move(provider2));
 
     // First provider should win
@@ -333,7 +370,8 @@ TEST(ChannelManagerTest, FirstProviderTakesPrecedenceForDuplicateNames) {
     EXPECT_NE(manager.getChannel("speed"), ch2);
 }
 
-TEST(ChannelManagerTest, ChannelValuesAreAccessibleThroughManager) {
+TEST(ChannelManagerTest, ChannelValuesAreAccessibleThroughManager)
+{
     ChannelManager manager;
 
     auto provider = std::make_unique<TestChannelProvider>();
@@ -347,7 +385,8 @@ TEST(ChannelManagerTest, ChannelValuesAreAccessibleThroughManager) {
     EXPECT_DOUBLE_EQ(ch->get().value(), 120.5);
 }
 
-TEST(ChannelManagerTest, EmptyProviderDoesNotAffectOthers) {
+TEST(ChannelManagerTest, EmptyProviderDoesNotAffectOthers)
+{
     ChannelManager manager;
 
     // Add empty provider first
@@ -369,7 +408,8 @@ TEST(ChannelManagerTest, EmptyProviderDoesNotAffectOthers) {
 // Edge case tests
 // =============================================================================
 
-TEST(ChannelEdgeCaseTest, VeryLargeValue) {
+TEST(ChannelEdgeCaseTest, VeryLargeValue)
+{
     TimeoutChannel channel("test", "unit", 500, 0);
 
     channel.set(1e308);
@@ -378,7 +418,8 @@ TEST(ChannelEdgeCaseTest, VeryLargeValue) {
     EXPECT_DOUBLE_EQ(channel.get().value(), 1e308);
 }
 
-TEST(ChannelEdgeCaseTest, VerySmallValue) {
+TEST(ChannelEdgeCaseTest, VerySmallValue)
+{
     TimeoutChannel channel("test", "unit", 500, 0);
 
     channel.set(1e-308);
@@ -387,7 +428,8 @@ TEST(ChannelEdgeCaseTest, VerySmallValue) {
     EXPECT_DOUBLE_EQ(channel.get().value(), 1e-308);
 }
 
-TEST(ChannelEdgeCaseTest, SpecialFloatValues) {
+TEST(ChannelEdgeCaseTest, SpecialFloatValues)
+{
     TimeoutChannel channel("test", "unit", 500, 0);
 
     channel.set(std::numeric_limits<double>::infinity());
@@ -400,20 +442,23 @@ TEST(ChannelEdgeCaseTest, SpecialFloatValues) {
     EXPECT_LT(channel.get().value(), 0);
 }
 
-TEST(ChannelEdgeCaseTest, ChannelWithLongName) {
+TEST(ChannelEdgeCaseTest, ChannelWithLongName)
+{
     std::string longName(1000, 'a');
     TimeoutChannel channel(longName, "unit", 500, 0);
 
     EXPECT_EQ(channel.name(), longName);
 }
 
-TEST(ChannelEdgeCaseTest, ChannelWithUnicodeInUnit) {
+TEST(ChannelEdgeCaseTest, ChannelWithUnicodeInUnit)
+{
     TimeoutChannel channel("temp", "°C", 500, 1);
 
     EXPECT_EQ(channel.units(), "°C");
 }
 
-TEST(ChannelEdgeCaseTest, VeryShortTimeout) {
+TEST(ChannelEdgeCaseTest, VeryShortTimeout)
+{
     TimeoutChannel channel("test", "unit", 1, 0);
 
     channel.set(42.0);
@@ -423,8 +468,9 @@ TEST(ChannelEdgeCaseTest, VeryShortTimeout) {
     EXPECT_FALSE(channel.get().has_value());
 }
 
-TEST(ChannelEdgeCaseTest, VeryLongTimeout) {
-    TimeoutChannel channel("test", "unit", 60000, 0);  // 1 minute
+TEST(ChannelEdgeCaseTest, VeryLongTimeout)
+{
+    TimeoutChannel channel("test", "unit", 60000, 0); // 1 minute
 
     channel.set(42.0);
     std::this_thread::sleep_for(100ms);

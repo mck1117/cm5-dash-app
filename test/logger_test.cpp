@@ -18,22 +18,28 @@ using namespace std::chrono_literals;
 
 // Controllable channel for testing - value can be set/cleared without timeouts
 // Thread-safe since logger reads from background thread
-class ControllableChannel : public Channel {
+class ControllableChannel : public Channel
+{
 public:
     ControllableChannel(const std::string& name, const std::string& unit, size_t digits)
-        : Channel(name, unit, digits) {}
+        : Channel(name, unit, digits)
+    {
+    }
 
-    std::optional<double> get() const override {
+    std::optional<double> get() const override
+    {
         std::scoped_lock lock(mutex_);
         return value_;
     }
 
-    void set(double value) {
+    void set(double value)
+    {
         std::scoped_lock lock(mutex_);
         value_ = value;
     }
 
-    void clear() {
+    void clear()
+    {
         std::scoped_lock lock(mutex_);
         value_ = std::nullopt;
     }
@@ -44,9 +50,11 @@ private:
 };
 
 // Test channel provider with controllable channels
-class TestLoggingProvider : public ChannelProviderBase {
+class TestLoggingProvider : public ChannelProviderBase
+{
 public:
-    ControllableChannel* addChannel(const std::string& name, const std::string& unit, size_t digits) {
+    ControllableChannel* addChannel(const std::string& name, const std::string& unit, size_t digits)
+    {
         auto channel = std::make_unique<ControllableChannel>(name, unit, digits);
         ControllableChannel* ptr = channel.get();
         channels_.push_back(std::move(channel));
@@ -54,16 +62,19 @@ public:
     }
 };
 
-class LoggerTest : public ::testing::Test {
+class LoggerTest : public ::testing::Test
+{
 protected:
-    void SetUp() override {
+    void SetUp() override
+    {
         // Create a unique temp directory for each test
         tempDir_ = std::filesystem::temp_directory_path() /
                    ("logger_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         std::filesystem::create_directories(tempDir_);
     }
 
-    void TearDown() override {
+    void TearDown() override
+    {
         // Clean up temp directory
         std::filesystem::remove_all(tempDir_);
     }
@@ -71,9 +82,12 @@ protected:
     std::filesystem::path tempDir_;
 
     // Helper to find the log file (filename is timestamp-based)
-    std::filesystem::path findLogFile() {
-        for (const auto& entry : std::filesystem::directory_iterator(tempDir_)) {
-            if (entry.path().extension() == ".log") {
+    std::filesystem::path findLogFile()
+    {
+        for (const auto& entry : std::filesystem::directory_iterator(tempDir_))
+        {
+            if (entry.path().extension() == ".log")
+            {
                 return entry.path();
             }
         }
@@ -81,7 +95,8 @@ protected:
     }
 
     // Helper to read file contents
-    std::string readFile(const std::filesystem::path& path) {
+    std::string readFile(const std::filesystem::path& path)
+    {
         std::ifstream file(path);
         std::stringstream buffer;
         buffer << file.rdbuf();
@@ -89,54 +104,63 @@ protected:
     }
 
     // Helper to split string by delimiter
-    std::vector<std::string> split(const std::string& str, char delimiter) {
+    std::vector<std::string> split(const std::string& str, char delimiter)
+    {
         std::vector<std::string> result;
         std::stringstream ss(str);
         std::string item;
-        while (std::getline(ss, item, delimiter)) {
+        while (std::getline(ss, item, delimiter))
+        {
             result.push_back(item);
         }
         return result;
     }
 
     // Helper to get lines from file content
-    std::vector<std::string> getLines(const std::string& content) {
-        return split(content, '\n');
-    }
+    std::vector<std::string> getLines(const std::string& content) { return split(content, '\n'); }
 };
 
 // =============================================================================
 // Basic logging tests
 // =============================================================================
 
-TEST_F(LoggerTest, CreatesLogFileInSpecifiedDirectory) {
+TEST_F(LoggerTest, CreatesLogFileInSpecifiedDirectory)
+{
     TestLoggingProvider provider;
     provider.addChannel("test", "unit", 0);
 
-    { Logger logger(provider, tempDir_.string()); }
+    {
+        Logger logger(provider, tempDir_.string());
+    }
 
     auto logFile = findLogFile();
     ASSERT_FALSE(logFile.empty()) << "No log file created";
     EXPECT_TRUE(std::filesystem::exists(logFile));
 }
 
-TEST_F(LoggerTest, LogFileHasCorrectExtension) {
+TEST_F(LoggerTest, LogFileHasCorrectExtension)
+{
     TestLoggingProvider provider;
     provider.addChannel("test", "unit", 0);
 
-    { Logger logger(provider, tempDir_.string()); }
+    {
+        Logger logger(provider, tempDir_.string());
+    }
 
     auto logFile = findLogFile();
     EXPECT_EQ(logFile.extension(), ".log");
 }
 
-TEST_F(LoggerTest, WritesHeaderWithChannelNames) {
+TEST_F(LoggerTest, WritesHeaderWithChannelNames)
+{
     TestLoggingProvider provider;
     provider.addChannel("speed", "km/h", 1);
     provider.addChannel("rpm", "RPM", 0);
     provider.addChannel("temp", "°C", 2);
 
-    { Logger logger(provider, tempDir_.string()); }
+    {
+        Logger logger(provider, tempDir_.string());
+    }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
@@ -151,13 +175,16 @@ TEST_F(LoggerTest, WritesHeaderWithChannelNames) {
     EXPECT_EQ(names[2], "temp");
 }
 
-TEST_F(LoggerTest, WritesHeaderWithChannelUnits) {
+TEST_F(LoggerTest, WritesHeaderWithChannelUnits)
+{
     TestLoggingProvider provider;
     provider.addChannel("speed", "km/h", 1);
     provider.addChannel("rpm", "RPM", 0);
     provider.addChannel("temp", "°C", 2);
 
-    { Logger logger(provider, tempDir_.string()); }
+    {
+        Logger logger(provider, tempDir_.string());
+    }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
@@ -176,7 +203,8 @@ TEST_F(LoggerTest, WritesHeaderWithChannelUnits) {
 // Value logging tests
 // =============================================================================
 
-TEST_F(LoggerTest, LogsChannelValues) {
+TEST_F(LoggerTest, LogsChannelValues)
+{
     TestLoggingProvider provider;
     auto* speed = provider.addChannel("speed", "km/h", 0);
     auto* rpm = provider.addChannel("rpm", "RPM", 0);
@@ -201,7 +229,8 @@ TEST_F(LoggerTest, LogsChannelValues) {
     EXPECT_EQ(values[1], "3000");
 }
 
-TEST_F(LoggerTest, RespectsDigitsPrecision) {
+TEST_F(LoggerTest, RespectsDigitsPrecision)
+{
     TestLoggingProvider provider;
     auto* precise = provider.addChannel("precise", "unit", 3);
     auto* integer = provider.addChannel("integer", "unit", 0);
@@ -221,14 +250,15 @@ TEST_F(LoggerTest, RespectsDigitsPrecision) {
 
     auto values = split(lines[2], '\t');
     ASSERT_EQ(values.size(), 2u);
-    EXPECT_EQ(values[0], "3.142");  // 3 decimal places
-    EXPECT_EQ(values[1], "43");     // 0 decimal places (rounds)
+    EXPECT_EQ(values[0], "3.142"); // 3 decimal places
+    EXPECT_EQ(values[1], "43");    // 0 decimal places (rounds)
 }
 
-TEST_F(LoggerTest, LogsEmptyForMissingValues) {
+TEST_F(LoggerTest, LogsEmptyForMissingValues)
+{
     TestLoggingProvider provider;
     auto* present = provider.addChannel("present", "unit", 0);
-    provider.addChannel("missing", "unit", 0);  // Never set
+    provider.addChannel("missing", "unit", 0); // Never set
 
     present->set(42.0);
 
@@ -247,9 +277,10 @@ TEST_F(LoggerTest, LogsEmptyForMissingValues) {
     EXPECT_TRUE(lines[2].find("42\t") != std::string::npos);
 }
 
-TEST_F(LoggerTest, FirstChannelMissingLogsZero) {
+TEST_F(LoggerTest, FirstChannelMissingLogsZero)
+{
     TestLoggingProvider provider;
-    provider.addChannel("missing_first", "unit", 0);  // Never set
+    provider.addChannel("missing_first", "unit", 0); // Never set
     auto* second = provider.addChannel("second", "unit", 0);
 
     second->set(100.0);
@@ -266,11 +297,12 @@ TEST_F(LoggerTest, FirstChannelMissingLogsZero) {
 
     auto values = split(lines[2], '\t');
     ASSERT_EQ(values.size(), 2u);
-    EXPECT_EQ(values[0], "0");    // First channel missing -> 0
+    EXPECT_EQ(values[0], "0"); // First channel missing -> 0
     EXPECT_EQ(values[1], "100");
 }
 
-TEST_F(LoggerTest, LogsUpdatedValues) {
+TEST_F(LoggerTest, LogsUpdatedValues)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("value", "unit", 0);
 
@@ -302,12 +334,13 @@ TEST_F(LoggerTest, LogsUpdatedValues) {
 // Logging rate tests (threaded - inherently tests timing)
 // =============================================================================
 
-TEST_F(LoggerTest, LogsAtApproximateRate) {
+TEST_F(LoggerTest, LogsAtApproximateRate)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("test", "unit", 0);
     channel->set(1.0);
 
-    constexpr double logRateHz = 20.0;  // 20 Hz = 50ms period
+    constexpr double logRateHz = 20.0; // 20 Hz = 50ms period
     constexpr int durationMs = 200;
 
     {
@@ -320,8 +353,10 @@ TEST_F(LoggerTest, LogsAtApproximateRate) {
 
     // Count non-empty data lines (after 2 header lines)
     int dataLines = 0;
-    for (size_t i = 2; i < lines.size(); ++i) {
-        if (!lines[i].empty()) dataLines++;
+    for (size_t i = 2; i < lines.size(); ++i)
+    {
+        if (!lines[i].empty())
+            dataLines++;
     }
 
     // Expected: durationMs / (1000/logRateHz) = 200 / 50 = 4 lines
@@ -335,11 +370,14 @@ TEST_F(LoggerTest, LogsAtApproximateRate) {
 // Edge case tests
 // =============================================================================
 
-TEST_F(LoggerTest, HandlesEmptyProvider) {
+TEST_F(LoggerTest, HandlesEmptyProvider)
+{
     TestLoggingProvider provider;
     // No channels added
 
-    { Logger logger(provider, tempDir_.string()); }
+    {
+        Logger logger(provider, tempDir_.string());
+    }
 
     auto logFile = findLogFile();
     ASSERT_FALSE(logFile.empty());
@@ -348,7 +386,8 @@ TEST_F(LoggerTest, HandlesEmptyProvider) {
     EXPECT_TRUE(std::filesystem::exists(logFile));
 }
 
-TEST_F(LoggerTest, HandlesSingleChannel) {
+TEST_F(LoggerTest, HandlesSingleChannel)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("solo", "unit", 1);
     channel->set(42.5);
@@ -367,7 +406,8 @@ TEST_F(LoggerTest, HandlesSingleChannel) {
     EXPECT_EQ(lines[2], "42.5");
 }
 
-TEST_F(LoggerTest, HandlesNegativeValues) {
+TEST_F(LoggerTest, HandlesNegativeValues)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("temp", "°C", 1);
     channel->set(-40.5);
@@ -384,7 +424,8 @@ TEST_F(LoggerTest, HandlesNegativeValues) {
     EXPECT_EQ(lines[2], "-40.5");
 }
 
-TEST_F(LoggerTest, HandlesVeryLargeValues) {
+TEST_F(LoggerTest, HandlesVeryLargeValues)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("big", "unit", 0);
     channel->set(1e15);
@@ -402,7 +443,8 @@ TEST_F(LoggerTest, HandlesVeryLargeValues) {
     EXPECT_EQ(lines[2], "1000000000000000");
 }
 
-TEST_F(LoggerTest, HandlesVerySmallValues) {
+TEST_F(LoggerTest, HandlesVerySmallValues)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("small", "unit", 6);
     channel->set(0.000001);
@@ -419,7 +461,8 @@ TEST_F(LoggerTest, HandlesVerySmallValues) {
     EXPECT_EQ(lines[2], "0.000001");
 }
 
-TEST_F(LoggerTest, LogFileIsFlushedOnEachLine) {
+TEST_F(LoggerTest, LogFileIsFlushedOnEachLine)
+{
     TestLoggingProvider provider;
     auto* channel = provider.addChannel("test", "unit", 0);
     channel->set(42.0);
@@ -437,12 +480,15 @@ TEST_F(LoggerTest, LogFileIsFlushedOnEachLine) {
     }
 }
 
-TEST_F(LoggerTest, HandlesUnicodeInUnits) {
+TEST_F(LoggerTest, HandlesUnicodeInUnits)
+{
     TestLoggingProvider provider;
     provider.addChannel("temp", "°C", 1);
     provider.addChannel("angle", "°", 0);
 
-    { Logger logger(provider, tempDir_.string()); }
+    {
+        Logger logger(provider, tempDir_.string());
+    }
 
     auto content = readFile(findLogFile());
     auto lines = getLines(content);
@@ -455,10 +501,12 @@ TEST_F(LoggerTest, HandlesUnicodeInUnits) {
     EXPECT_EQ(units[1], "°");
 }
 
-TEST_F(LoggerTest, ManyChannels) {
+TEST_F(LoggerTest, ManyChannels)
+{
     TestLoggingProvider provider;
 
-    for (int i = 0; i < 50; ++i) {
+    for (int i = 0; i < 50; ++i)
+    {
         auto* ch = provider.addChannel("ch" + std::to_string(i), "u" + std::to_string(i), 0);
         ch->set(static_cast<double>(i));
     }
@@ -491,7 +539,8 @@ TEST_F(LoggerTest, ManyChannels) {
 // Timeout behavior tests
 // =============================================================================
 
-TEST_F(LoggerTest, LogsEmptyWhenChannelCleared) {
+TEST_F(LoggerTest, LogsEmptyWhenChannelCleared)
+{
     TestLoggingProvider provider;
     auto* ch1 = provider.addChannel("stable", "unit", 0);
     auto* ch2 = provider.addChannel("toggled", "unit", 0);
@@ -514,6 +563,5 @@ TEST_F(LoggerTest, LogsEmptyWhenChannelCleared) {
 
     EXPECT_EQ(lines[2], "100\t200");
     // Second data line: ch1 still set, ch2 cleared (nothing after tab)
-    EXPECT_TRUE(lines[3] == "100\t" || lines[3] == "100")
-        << "Expected ch2 to be empty, got: " << lines[3];
+    EXPECT_TRUE(lines[3] == "100\t" || lines[3] == "100") << "Expected ch2 to be empty, got: " << lines[3];
 }

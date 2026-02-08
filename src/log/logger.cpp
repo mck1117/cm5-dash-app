@@ -20,7 +20,7 @@ std::string makeLogFilePath(const std::filesystem::path& logDir)
 
     return logDir / std::format("{:%Y-%m-%dT%H-%M-%SZ}.log", now);
 }
-}
+} // namespace
 
 namespace logging
 {

@@ -8,11 +8,15 @@
 #include <string>
 #include <vector>
 
-namespace io {
+namespace io
+{
 
-class CsvChannelProvider final : public data::ChannelProviderBase {
+class CsvChannelProvider final : public data::ChannelProviderBase
+{
 public:
-    explicit CsvChannelProvider(const std::string& filename, double skipSeconds = 0.0, double rate = 1.0,
+    explicit CsvChannelProvider(const std::string& filename,
+                                double skipSeconds = 0.0,
+                                double rate = 1.0,
                                 std::set<std::string> skipFields = {});
 
     // Call each frame to advance playback (wall-clock driven)
@@ -31,7 +35,8 @@ public:
     void setRate(double rate) { rate_ = rate; }
 
 private:
-    struct Row {
+    struct Row
+    {
         double time;
         std::vector<std::optional<double>> values;
     };

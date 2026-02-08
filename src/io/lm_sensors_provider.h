@@ -8,9 +8,11 @@
 #include <atomic>
 #include <thread>
 
-namespace io {
+namespace io
+{
 
-class LmSensorsProvider final : public data::ChannelProviderBase {
+class LmSensorsProvider final : public data::ChannelProviderBase
+{
 public:
     LmSensorsProvider(const nlohmann::json& config);
     ~LmSensorsProvider();
@@ -18,7 +20,8 @@ public:
 private:
     void processLoop();
 
-    struct Entry {
+    struct Entry
+    {
         sensors::subfeature subfeature;
         data::TimeoutChannel* channel;
     };

@@ -11,11 +11,16 @@
 
 #include <nlohmann/json.hpp>
 
-namespace io {
+namespace io
+{
 
-class CanChannel final : public data::TimeoutChannel {
+class CanChannel final : public data::TimeoutChannel
+{
 public:
-    CanChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits) : TimeoutChannel(name, unit, timeoutMs, digits) { }
+    CanChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+        : TimeoutChannel(name, unit, timeoutMs, digits)
+    {
+    }
 };
 
 CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
@@ -26,7 +31,8 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
     messages_.reserve(messages.size());
 
-    for (const auto& msgConfig : messages) {
+    for (const auto& msgConfig : messages)
+    {
         /* example json for a message
 
         {
@@ -89,13 +95,20 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
 /*static*/ CanChannelProvider::DataType CanChannelProvider::makeDataType(const std::string& typeStr)
 {
-    if (typeStr == "unsigned") {
+    if (typeStr == "unsigned")
+    {
         return DataType::Unsigned;
-    } else if (typeStr == "signed") {
+    }
+    else if (typeStr == "signed")
+    {
         return DataType::Signed;
-    } else if (typeStr == "float") {
+    }
+    else if (typeStr == "float")
+    {
         return DataType::Float;
-    } else {
+    }
+    else
+    {
         std::cerr << "didn't understand CAN channel data type: " << typeStr << std::endl;
         return DataType::Unsigned;
     }
@@ -106,7 +119,8 @@ bool CanChannelProvider::openDevice(const std::string& device)
     std::cout << "Opening CAN device: " << device << std::endl;
 
     sock_ = socket(PF_CAN, SOCK_RAW, CAN_RAW);
-    if (sock_ < 0) {
+    if (sock_ < 0)
+    {
         std::cerr << "Error creating socket: " << strerror(errno) << std::endl;
         return false;
     }
@@ -121,7 +135,8 @@ bool CanChannelProvider::openDevice(const std::string& device)
     std::strncpy(ifr.ifr_name, device.c_str(), IFNAMSIZ - 1);
     ifr.ifr_name[IFNAMSIZ - 1] = '\0';
 
-    if (ioctl(sock_, SIOCGIFINDEX, &ifr) < 0) {
+    if (ioctl(sock_, SIOCGIFINDEX, &ifr) < 0)
+    {
         std::cerr << "Error getting interface index (" << device << "): " << strerror(errno) << std::endl;
         ::close(sock_);
         sock_ = -1;
@@ -133,7 +148,8 @@ bool CanChannelProvider::openDevice(const std::string& device)
     addr.can_family = AF_CAN;
     addr.can_ifindex = ifr.ifr_ifindex;
 
-    if (bind(sock_, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
+    if (bind(sock_, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0)
+    {
         std::cerr << "Error binding CAN socket (" << device << "): " << strerror(errno) << std::endl;
         ::close(sock_);
         sock_ = -1;
@@ -141,7 +157,7 @@ bool CanChannelProvider::openDevice(const std::string& device)
     }
 
     std::cout << "Opened CAN device: " << device << std::endl;
-    
+
     // Start processing thread
     running_ = true;
     thread_ = std::thread(&CanChannelProvider::readLoop, this);
@@ -184,7 +200,7 @@ void CanChannelProvider::readLoop()
             std::cerr << "Error reading frame: " << strerror(errno) << std::endl;
             break;
         }
-        
+
         if (nbytes < sizeof(frame))
         {
             std::cerr << "Incomplete frame read" << std::endl;
@@ -210,18 +226,17 @@ CanChannelProvider::Message& CanChannelProvider::findMessage(uint32_t id)
     return messages_[id];
 }
 
-static uint64_t swap_uint64_t(uint64_t x) {
+static uint64_t swap_uint64_t(uint64_t x)
+{
     x = (x & 0x00000000FFFFFFFF) << 32 | (x & 0xFFFFFFFF00000000) >> 32;
     x = (x & 0x0000FFFF0000FFFF) << 16 | (x & 0xFFFF0000FFFF0000) >> 16;
-    x = (x & 0x00FF00FF00FF00FF) << 8  | (x & 0xFF00FF00FF00FF00) >> 8;
+    x = (x & 0x00FF00FF00FF00FF) << 8 | (x & 0xFF00FF00FF00FF00) >> 8;
     return x;
 }
 
 void CanChannelProvider::Message::decode(const CanFrame& frame)
 {
-    std::for_each(decoders_.begin(), decoders_.end(), [&](auto& decoder) {
-        decoder.decode(frame);
-    });
+    std::for_each(decoders_.begin(), decoders_.end(), [&](auto& decoder) { decoder.decode(frame); });
 }
 
 void CanChannelProvider::Decoder::decode(const CanFrame& frame)
@@ -244,7 +259,7 @@ void CanChannelProvider::Decoder::decode(const CanFrame& frame)
     else if (type_ == DataType::Signed)
     {
         auto signBit = bits & (1UL << (length_ - 1));
-        uint32_t mask = signBit ? ~((signBit) - 1) : 0;
+        uint32_t mask = signBit ? ~((signBit)-1) : 0;
 
         bits |= mask;
 
@@ -274,7 +289,7 @@ uint32_t CanChannelProvider::Decoder::extractBits(uint64_t data) const
         data = swap_uint64_t(data);
 
         // I don't love this, but it works!?
-        const int8_t shiftCorrection[8] = { -7, -5, -3, -1, 1, 3, 5, 7 };
+        const int8_t shiftCorrection[8] = {-7, -5, -3, -1, 1, 3, 5, 7};
         shift = 64 - bitpos_ - length_ + shiftCorrection[bitpos_ % 8];
     }
     else
