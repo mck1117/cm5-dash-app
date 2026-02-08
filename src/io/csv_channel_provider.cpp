@@ -177,7 +177,13 @@ void CsvChannelProvider::parseFile(const std::string& filename)
             // Not a units row, seek back
             file.seekg(posAfterHeader);
         } else {
-            std::cout << "CsvChannelProvider: Skipped units row" << std::endl;
+            // Use units from this row where we don't already have them from the header                                                                                                                                                                                               
+            for (size_t i = 0; i < unitValues.size() && i < units.size(); ++i) {                                                                                                                                                                                                        
+                if (units[i].empty() && !unitValues[i].empty()) {                                                                                                                                                                                                                     
+                    units[i] = unitValues[i];                                                                                                                                                                                                                                           
+                }                                                                                                                                                                                                                                                                       
+            }                                                                                                                                                                                                                                                                           
+            std::cout << "CsvChannelProvider: Parsed units row" << std::endl; 
         }
     }
 
@@ -191,13 +197,8 @@ void CsvChannelProvider::parseFile(const std::string& filename)
         }
     }
 
-    // Create channels for each non-time column
+    // Create channels for each column
     for (size_t i = 0; i < headers.size(); ++i) {
-        if (static_cast<int>(i) == timeColumn_) {
-            channelPtrs_.push_back(nullptr);
-            continue;
-        }
-
         // Skip fields specified in skipFields_
         if (skipFields_.contains(headers[i])) {
             channelPtrs_.push_back(nullptr);
