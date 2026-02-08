@@ -39,16 +39,23 @@ static void crashHandler(int sig)
 
     const char prefix[] = "\nCaught signal: ";
     const char nl[] = "\n";
-    (void)write(STDERR_FILENO, prefix, sizeof(prefix) - 1);
-    (void)write(STDERR_FILENO, name, __builtin_strlen(name));
-    (void)write(STDERR_FILENO, nl, 1);
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+    write(STDERR_FILENO, prefix, sizeof(prefix) - 1);
+    write(STDERR_FILENO, name, __builtin_strlen(name));
+    write(STDERR_FILENO, nl, 1);
+#pragma GCC diagnostic pop
 
     constexpr int maxFrames = 64;
     void* frames[maxFrames];
     int count = backtrace(frames, maxFrames);
 
     const char header[] = "Stack trace:\n";
-    (void)write(STDERR_FILENO, header, sizeof(header) - 1);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+    write(STDERR_FILENO, header, sizeof(header) - 1);
+#pragma GCC diagnostic pop
     backtrace_symbols_fd(frames, count, STDERR_FILENO);
 
     // Re-raise with default handler to get proper exit code / core dump
