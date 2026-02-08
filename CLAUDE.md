@@ -172,6 +172,16 @@ src/
         └── formatter.h      - Number formatting (decimal vs time)
 ```
 
+## Code Formatting
+
+The project uses clang-format for consistent code style. The `.clang-format` file in the repo root defines the rules (Allman braces, 4-space indent, 120 column limit).
+
+- **CI**: The `format-check` job in `.github/workflows/ci.yml` runs `clang-format --dry-run --Werror` on all `src/` and `test/` files. PRs with formatting violations will fail.
+- **VSCode**: Format-on-save is enabled in `.vscode/settings.json` using the C/C++ extension's built-in clang-format support. It reads the `.clang-format` file automatically.
+- **Manual**: Run `find src/ test/ -name '*.cpp' -o -name '*.h' | xargs clang-format -i` to format all files.
+
+All new code in `src/` and `test/` must pass the format check.
+
 ## Adding New Features
 
 **New Gauge Type**: Inherit from `Drawable`, add factory logic to `Page` constructor to parse JSON and instantiate.
