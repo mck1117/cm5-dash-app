@@ -6,6 +6,7 @@ target_sources(libraydash
 
         io/can_channel_provider.cpp
         io/csv_channel_provider.cpp
+        io/gpsd_channel_provider.cpp
         io/lm_sensors_provider.cpp
 
         log/logger.cpp
@@ -28,6 +29,7 @@ target_link_libraries(libraydash
         raylib
         nlohmann_json::nlohmann_json
         sensors-c++
+        gps
     )
 
 add_executable(raydash)

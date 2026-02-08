@@ -1,0 +1,116 @@
+#include "gpsd_channel_provider.h"
+
+#include <libgpsmm.h>
+
+#include <cmath>
+#include <format>
+#include <iostream>
+
+namespace io
+{
+
+GpsdChannelProvider::GpsdChannelProvider(const nlohmann::json& config)
+    : host_(config.value("host", "localhost"))
+    , port_(config.value("port", "2947"))
+{
+    auto addChannel = [this](const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
+    {
+        auto channel = std::make_unique<data::TimeoutChannel>(name, unit, timeoutMs, digits);
+        auto* ptr = channel.get();
+        channels_.push_back(std::move(channel));
+        return ptr;
+    };
+
+    latitude_ = addChannel("latitude", "deg", 2000, 8);
+    longitude_ = addChannel("longitude", "deg", 2000, 8);
+    altitude_ = addChannel("altitude", "m", 2000, 1);
+    speed_ = addChannel("speed", "kph", 2000, 1);
+    heading_ = addChannel("heading", "deg", 2000, 1);
+    satellites_ = addChannel("gps.satellites", "", 2000, 0);
+    eph_ = addChannel("gps.eph", "m", 2000, 1);
+    mode_ = addChannel("gps.mode", "", 2000, 0);
+
+    running_ = true;
+    thread_ = std::thread(&GpsdChannelProvider::readLoop, this);
+}
+
+GpsdChannelProvider::~GpsdChannelProvider()
+{
+    running_ = false;
+    if (thread_.joinable())
+    {
+        thread_.join();
+    }
+}
+
+void GpsdChannelProvider::readLoop()
+{
+    gpsmm gps_rec(host_.c_str(), port_.c_str());
+
+    if (!gps_rec.is_open())
+    {
+        std::cerr << std::format("gpsd: failed to connect to {}:{}", host_, port_) << std::endl;
+        return;
+    }
+
+    if (gps_rec.stream(WATCH_ENABLE | WATCH_JSON) == nullptr)
+    {
+        std::cerr << "gpsd: failed to start streaming" << std::endl;
+        return;
+    }
+
+    std::cout << std::format("gpsd: connected to {}:{}", host_, port_) << std::endl;
+
+    while (running_)
+    {
+        if (!gps_rec.waiting(500000)) // 500ms timeout in microseconds
+        {
+            continue;
+        }
+
+        struct gps_data_t* data = gps_rec.read();
+        if (data == nullptr)
+        {
+            std::cerr << "gpsd: read error, disconnecting" << std::endl;
+            return;
+        }
+
+        int fixMode = data->fix.mode;
+        mode_->set(fixMode);
+        satellites_->set(data->satellites_used);
+
+        if (fixMode >= MODE_2D)
+        {
+            if (std::isfinite(data->fix.latitude))
+            {
+                latitude_->set(data->fix.latitude);
+            }
+            if (std::isfinite(data->fix.longitude))
+            {
+                longitude_->set(data->fix.longitude);
+            }
+            if (std::isfinite(data->fix.speed))
+            {
+                speed_->set(data->fix.speed * MPS_TO_KPH);
+            }
+            if (std::isfinite(data->fix.track))
+            {
+                heading_->set(data->fix.track);
+            }
+            if (std::isfinite(data->fix.eph))
+            {
+                eph_->set(data->fix.eph);
+            }
+        }
+
+        if (fixMode >= MODE_3D)
+        {
+            if (std::isfinite(data->fix.altMSL))
+            {
+                altitude_->set(data->fix.altMSL);
+            }
+        }
+    }
+}
+
+} // namespace io

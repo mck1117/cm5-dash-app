@@ -2,6 +2,7 @@
 #include "data/channel.h"
 #include "io/can_channel_provider.h"
 #include "io/csv_channel_provider.h"
+#include "io/gpsd_channel_provider.h"
 #include "io/lm_sensors_provider.h"
 #include "laps/lap_timer.h"
 #include "log/logger.h"
@@ -111,6 +112,10 @@ auto reload(const std::string& configPath)
         else if (providerConfig.key() == "lm-sensors")
         {
             channelManager->add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
+        }
+        else if (providerConfig.key() == "gpsd")
+        {
+            channelManager->add(std::make_unique<io::GpsdChannelProvider>(providerConfig.value()));
         }
         else if (providerConfig.key() == "csv")
         {
