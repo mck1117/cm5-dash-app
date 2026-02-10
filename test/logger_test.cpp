@@ -461,25 +461,6 @@ TEST_F(LoggerTest, HandlesVerySmallValues)
     EXPECT_EQ(lines[2], "0.000001");
 }
 
-TEST_F(LoggerTest, LogFileIsFlushedOnEachLine)
-{
-    TestLoggingProvider provider;
-    auto* channel = provider.addChannel("test", "unit", 0);
-    channel->set(42.0);
-
-    {
-        Logger logger(provider, tempDir_.string());
-        logger.step();
-
-        // Read while logger is still alive - should have content due to flush
-        auto logFile = findLogFile();
-        ASSERT_FALSE(logFile.empty());
-        auto content = readFile(logFile);
-        EXPECT_FALSE(content.empty()) << "Log file should be flushed after step()";
-        EXPECT_TRUE(content.find("42") != std::string::npos);
-    }
-}
-
 TEST_F(LoggerTest, HandlesUnicodeInUnits)
 {
     TestLoggingProvider provider;

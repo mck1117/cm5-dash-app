@@ -39,6 +39,7 @@ private:
     std::chrono::steady_clock::duration logPeriod_{};
 
     std::ofstream logFile_;
+    std::chrono::steady_clock::time_point lastFlush_{};
     std::atomic<bool> running_{true};
 
     std::optional<std::thread> thread_;

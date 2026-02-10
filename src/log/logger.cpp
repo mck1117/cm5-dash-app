@@ -118,8 +118,12 @@ void Logger::writeLogLine()
 
     logFile_ << '\n';
 
-    // Flush on every line as we could get killed/lose power
-    logFile_.flush();
+    auto now = steady_clock::now();
+    if (now - lastFlush_ >= std::chrono::seconds(1))
+    {
+        logFile_.flush();
+        lastFlush_ = now;
+    }
 }
 
 } // namespace logging
