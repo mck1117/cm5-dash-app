@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <fstream>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 
@@ -17,25 +17,43 @@ CsvChannelProvider::CsvChannelProvider(const std::string& filename,
     , rate_(rate)
     , skipFields_(std::move(skipFields))
 {
-    parseFile(filename);
+    file_.open(filename);
+    if (!file_.is_open())
+    {
+        std::cerr << "CsvChannelProvider: Could not open file: " << filename << std::endl;
+        return;
+    }
+
+    std::cout << "CsvChannelProvider: Loading " << filename << std::endl;
+    parseHeader();
+    allocateBuffer();
+    readChunk();
 }
 
 void CsvChannelProvider::reset()
 {
+    file_.clear();
+    file_.seekg(dataStartPos_);
+    fileExhausted_ = false;
+    chunkRows_ = 0;
     currentRow_ = 0;
     started_ = false;
+    readChunk();
 }
 
 std::optional<double> CsvChannelProvider::step()
 {
-    if (rows_.empty() || currentRow_ >= rows_.size())
+    if (currentRow_ >= chunkRows_)
     {
-        return std::nullopt;
+        if (!readChunk())
+        {
+            return std::nullopt;
+        }
     }
 
     const auto& row = rows_[currentRow_];
 
-    for (size_t i = 0; i < row.values.size() && i < channelPtrs_.size(); ++i)
+    for (size_t i = 0; i < numColumns_ && i < channelPtrs_.size(); ++i)
     {
         if (row.values[i].has_value() && channelPtrs_[i])
         {
@@ -49,7 +67,7 @@ std::optional<double> CsvChannelProvider::step()
 
 void CsvChannelProvider::update()
 {
-    if (rows_.empty() || currentRow_ >= rows_.size())
+    if (isFinished())
     {
         return;
     }
@@ -66,8 +84,16 @@ void CsvChannelProvider::update()
     double playbackTime = elapsed * rate_ + skipSeconds_;
 
     // Process all rows that should have played by now
-    while (currentRow_ < rows_.size())
+    while (!isFinished())
     {
+        if (currentRow_ >= chunkRows_)
+        {
+            if (!readChunk())
+            {
+                break;
+            }
+        }
+
         const auto& row = rows_[currentRow_];
 
         if (row.time > playbackTime)
@@ -77,7 +103,7 @@ void CsvChannelProvider::update()
         }
 
         // Update channels with values from this row
-        for (size_t i = 0; i < row.values.size() && i < channelPtrs_.size(); ++i)
+        for (size_t i = 0; i < numColumns_ && i < channelPtrs_.size(); ++i)
         {
             if (row.values[i].has_value())
             {
@@ -89,19 +115,10 @@ void CsvChannelProvider::update()
     }
 }
 
-void CsvChannelProvider::parseFile(const std::string& filename)
+void CsvChannelProvider::parseHeader()
 {
-    std::ifstream file(filename);
-    if (!file.is_open())
-    {
-        std::cerr << "CsvChannelProvider: Could not open file: " << filename << std::endl;
-        return;
-    }
-
-    std::cout << "CsvChannelProvider: Loading " << filename << std::endl;
-
     // Skip metadata and get first data line (the header)
-    std::string headerLine = skipMetadata(file);
+    std::string headerLine = skipMetadata();
     if (headerLine.empty())
     {
         std::cerr << "CsvChannelProvider: No header found in file" << std::endl;
@@ -109,9 +126,9 @@ void CsvChannelProvider::parseFile(const std::string& filename)
     }
 
     // Peek at first data line to detect delimiter (more reliable than header)
-    std::streampos posAfterHeaderLine = file.tellg();
+    std::streampos posAfterHeaderLine = file_.tellg();
     std::string firstDataPeek;
-    while (std::getline(file, firstDataPeek))
+    while (std::getline(file_, firstDataPeek))
     {
         size_t start = firstDataPeek.find_first_not_of(" \t\r\n");
         if (start != std::string::npos)
@@ -119,12 +136,12 @@ void CsvChannelProvider::parseFile(const std::string& filename)
             break;
         }
     }
-    file.seekg(posAfterHeaderLine);
+    file_.seekg(posAfterHeaderLine);
 
     // Use data line for delimiter detection since header may have embedded metadata
-    char delimiter = detectDelimiter(firstDataPeek.empty() ? headerLine : firstDataPeek);
+    delimiter_ = detectDelimiter(firstDataPeek.empty() ? headerLine : firstDataPeek);
 
-    std::vector<std::string> headers = parseLine(headerLine, delimiter);
+    std::vector<std::string> headers = parseLine(headerLine, delimiter_);
 
     if (headers.empty())
     {
@@ -166,11 +183,11 @@ void CsvChannelProvider::parseFile(const std::string& filename)
 
     // Check if there's a units row (next non-empty line starting with a unit-like value)
     std::string unitsLine;
-    std::streampos posAfterHeader = file.tellg();
-    if (std::getline(file, unitsLine))
+    std::streampos posAfterHeader = file_.tellg();
+    if (std::getline(file_, unitsLine))
     {
         // Check if this looks like a units row (has unit-like values or all quoted)
-        auto unitValues = parseLine(unitsLine, delimiter);
+        auto unitValues = parseLine(unitsLine, delimiter_);
         bool looksLikeUnits = false;
         if (!unitValues.empty())
         {
@@ -198,7 +215,7 @@ void CsvChannelProvider::parseFile(const std::string& filename)
         if (!looksLikeUnits)
         {
             // Not a units row, seek back
-            file.seekg(posAfterHeader);
+            file_.seekg(posAfterHeader);
         }
         else
         {
@@ -211,18 +228,6 @@ void CsvChannelProvider::parseFile(const std::string& filename)
                 }
             }
             std::cout << "CsvChannelProvider: Parsed units row" << std::endl;
-        }
-    }
-
-    // Skip any blank lines after header/units
-    std::string line;
-    while (std::getline(file, line))
-    {
-        // Trim whitespace
-        size_t start = line.find_first_not_of(" \t\r\n");
-        if (start != std::string::npos)
-        {
-            break;
         }
     }
 
@@ -242,68 +247,95 @@ void CsvChannelProvider::parseFile(const std::string& filename)
         channels_.push_back(std::move(channel));
     }
 
+    numColumns_ = channelPtrs_.size();
+
     std::cout << "CsvChannelProvider: Created " << channels_.size() << " channels" << std::endl;
 
-    // Read data rows - first row already in 'line'
-    size_t rowCount = 0;
-    do
+    // Save position where data rows begin (for reset)
+    dataStartPos_ = file_.tellg();
+}
+
+void CsvChannelProvider::allocateBuffer()
+{
+    rows_.resize(kChunkSize);
+    for (auto& row : rows_)
     {
-        size_t start = line.find_first_not_of(" \t\r\n");
+        row.values.resize(numColumns_);
+    }
+    fieldsBuf_.resize(numColumns_);
+    lineBuf_.reserve(256);
+}
+
+bool CsvChannelProvider::readChunk()
+{
+    currentRow_ = 0;
+    chunkRows_ = 0;
+
+    if (fileExhausted_ || !file_.is_open())
+    {
+        return false;
+    }
+
+    while (chunkRows_ < kChunkSize && std::getline(file_, lineBuf_))
+    {
+        size_t start = lineBuf_.find_first_not_of(" \t\r\n");
         if (start == std::string::npos)
         {
             continue; // Skip blank lines
         }
 
-        auto values = parseLine(line, delimiter);
-        if (values.empty())
+        size_t numFields = parseLineInto(lineBuf_, delimiter_, fieldsBuf_);
+        if (numFields == 0)
         {
             continue;
         }
-
-        Row row;
 
         // Get time value
-        if (static_cast<size_t>(timeColumn_) < values.size())
-        {
-            auto timeVal = parseValue(values[timeColumn_]);
-            if (timeVal.has_value())
-            {
-                row.time = timeVal.value() * timeScale_;
-            }
-            else
-            {
-                continue; // Skip rows without valid time
-            }
-        }
-        else
+        if (static_cast<size_t>(timeColumn_) >= numFields)
         {
             continue;
         }
 
+        auto timeVal = parseValue(fieldsBuf_[timeColumn_]);
+        if (!timeVal.has_value())
+        {
+            continue; // Skip rows without valid time
+        }
+
+        auto& row = rows_[chunkRows_];
+        row.time = timeVal.value() * timeScale_;
+
         // Get other values
-        row.values.resize(values.size());
-        for (size_t i = 0; i < values.size(); ++i)
+        size_t cols = std::min(numFields, numColumns_);
+        for (size_t i = 0; i < cols; ++i)
         {
             if (static_cast<int>(i) != timeColumn_)
             {
-                row.values[i] = parseValue(values[i]);
+                row.values[i] = parseValue(fieldsBuf_[i]);
+            }
+            else
+            {
+                row.values[i] = std::nullopt;
             }
         }
+        // Clear remaining columns if this line had fewer fields
+        for (size_t i = cols; i < numColumns_; ++i)
+        {
+            row.values[i] = std::nullopt;
+        }
 
-        rows_.push_back(std::move(row));
-        ++rowCount;
-    } while (std::getline(file, line));
-
-    std::cout << "CsvChannelProvider: Loaded " << rowCount << " data rows" << std::endl;
-
-    if (!rows_.empty())
-    {
-        double duration = rows_.back().time - rows_.front().time;
-        std::cout << "CsvChannelProvider: Duration: " << duration << " seconds" << std::endl;
+        ++chunkRows_;
     }
+
+    if (!file_.good())
+    {
+        fileExhausted_ = true;
+    }
+
+    return chunkRows_ > 0;
 }
 
-std::string CsvChannelProvider::skipMetadata(std::ifstream& file)
+std::string CsvChannelProvider::skipMetadata()
 {
     std::string line;
     std::string candidateHeader;
@@ -312,7 +344,7 @@ std::string CsvChannelProvider::skipMetadata(std::ifstream& file)
 
     // Read all lines, tracking the one with the most columns after any blank line
     // The header row should have the most columns
-    while (std::getline(file, line))
+    while (std::getline(file_, line))
     {
         size_t start = line.find_first_not_of(" \t\r\n");
         bool isBlank = (start == std::string::npos);
@@ -349,10 +381,10 @@ std::string CsvChannelProvider::skipMetadata(std::ifstream& file)
     // If we found a candidate, seek back to the beginning and skip to after it
     if (!candidateHeader.empty())
     {
-        file.clear();
-        file.seekg(0);
+        file_.clear();
+        file_.seekg(0);
 
-        while (std::getline(file, line))
+        while (std::getline(file_, line))
         {
             if (line == candidateHeader)
             {
@@ -425,6 +457,52 @@ std::vector<std::string> CsvChannelProvider::parseLine(const std::string& line, 
     return result;
 }
 
+size_t CsvChannelProvider::parseLineInto(const std::string& line, char delimiter, std::vector<std::string>& fields)
+{
+    size_t fieldIdx = 0;
+    bool inQuotes = false;
+
+    // Ensure first field slot exists and is cleared
+    if (fields.empty())
+    {
+        fields.emplace_back();
+    }
+    fields[0].clear();
+
+    for (size_t i = 0; i < line.size(); ++i)
+    {
+        char c = line[i];
+
+        if (c == '"')
+        {
+            if (inQuotes && i + 1 < line.size() && line[i + 1] == '"')
+            {
+                fields[fieldIdx] += '"';
+                ++i;
+            }
+            else
+            {
+                inQuotes = !inQuotes;
+            }
+        }
+        else if (c == delimiter && !inQuotes)
+        {
+            ++fieldIdx;
+            if (fieldIdx >= fields.size())
+            {
+                fields.emplace_back();
+            }
+            fields[fieldIdx].clear();
+        }
+        else if (c != '\r')
+        {
+            fields[fieldIdx] += c;
+        }
+    }
+
+    return fieldIdx + 1;
+}
+
 std::string CsvChannelProvider::stripQuotes(const std::string& s)
 {
     if (s.size() >= 2 && s.front() == '"' && s.back() == '"')
@@ -441,31 +519,35 @@ std::optional<double> CsvChannelProvider::parseValue(const std::string& s)
         return std::nullopt;
     }
 
-    // Trim whitespace
-    size_t start = s.find_first_not_of(" \t");
-    size_t end = s.find_last_not_of(" \t");
-    if (start == std::string::npos)
+    const char* begin = s.c_str();
+
+    // Skip leading whitespace
+    while (*begin == ' ' || *begin == '\t')
     {
-        return std::nullopt;
+        ++begin;
     }
-    std::string trimmed = s.substr(start, end - start + 1);
-    if (trimmed.empty())
+    if (*begin == '\0')
     {
         return std::nullopt;
     }
 
-    try
+    char* end = nullptr;
+    double value = std::strtod(begin, &end);
+
+    if (end == begin)
     {
-        size_t pos;
-        double value = std::stod(trimmed, &pos);
-        if (pos == trimmed.size())
-        {
-            return value;
-        }
+        return std::nullopt;
     }
-    catch (...)
+
+    // Skip trailing whitespace
+    while (*end == ' ' || *end == '\t')
     {
-        // Not a valid number
+        ++end;
+    }
+
+    if (*end == '\0')
+    {
+        return value;
     }
 
     return std::nullopt;

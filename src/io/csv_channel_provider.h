@@ -3,6 +3,7 @@
 #include "data/channel_manager.h"
 
 #include <chrono>
+#include <fstream>
 #include <optional>
 #include <set>
 #include <string>
@@ -25,8 +26,8 @@ public:
     // Advance exactly one CSV row, set channels, return the row's time. nullopt if finished.
     std::optional<double> step();
 
-    bool isValid() const { return !rows_.empty(); }
-    bool isFinished() const { return currentRow_ >= rows_.size(); }
+    bool isValid() const { return !channels_.empty(); }
+    bool isFinished() const { return fileExhausted_ && currentRow_ >= chunkRows_; }
 
     // Reset playback to beginning
     void reset();
@@ -35,24 +36,40 @@ public:
     void setRate(double rate) { rate_ = rate; }
 
 private:
+    static constexpr size_t kChunkSize = 1024;
+
     struct Row
     {
-        double time;
+        double time{0.0};
         std::vector<std::optional<double>> values;
     };
 
-    void parseFile(const std::string& filename);
-    std::string skipMetadata(std::ifstream& file);
+    void parseHeader();
+    void allocateBuffer();
+    bool readChunk();
+    std::string skipMetadata();
     char detectDelimiter(const std::string& line);
     std::vector<std::string> parseLine(const std::string& line, char delimiter);
+    size_t parseLineInto(const std::string& line, char delimiter, std::vector<std::string>& fields);
     std::string stripQuotes(const std::string& s);
     std::optional<double> parseValue(const std::string& s);
     int findTimeColumn(const std::vector<std::string>& headers);
 
+    std::ifstream file_;
+    char delimiter_{','};
+    std::streampos dataStartPos_{0};
+    bool fileExhausted_{false};
+    size_t numColumns_{0};
+
     std::vector<data::TimeoutChannel*> channelPtrs_;
     std::vector<Row> rows_;
+    size_t chunkRows_{0}; // number of valid rows in current chunk
     int timeColumn_{-1};
     double timeScale_{1.0}; // multiplier to convert file time to seconds
+
+    // Reusable buffers to avoid per-row allocation
+    std::string lineBuf_;
+    std::vector<std::string> fieldsBuf_;
 
     std::chrono::steady_clock::time_point startTime_;
     size_t currentRow_{0};
