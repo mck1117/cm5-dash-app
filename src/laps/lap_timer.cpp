@@ -47,18 +47,18 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
     , deltaFilter_(filterTimeConstant)
     // Track position channels
     , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
-    , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 1))
-    , crossTrackChannel_(*makeChannel(channels_, "lap.crossTrack", "m", 1000, 2))
-    , positionXChannel_(*makeChannel(channels_, "lap.positionX", "m", 1000, 1))
-    , positionYChannel_(*makeChannel(channels_, "lap.positionY", "m", 1000, 1))
+    , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 3))
+    , crossTrackChannel_(*makeChannel(channels_, "lap.crossTrack", "m", 1000, 3))
+    , positionXChannel_(*makeChannel(channels_, "lap.positionX", "m", 1000, 3))
+    , positionYChannel_(*makeChannel(channels_, "lap.positionY", "m", 1000, 3))
     // Lap timing channels
     , lapNumberChannel_(*makeChannel(channels_, "lap.number", "", kNoExpire, 0))
     , currentTimeChannel_(*makeChannel(channels_, "lap.currentTime", "sec", 1000, 3))
     , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", kNoExpire, 3))
     , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", kNoExpire, 3))
     , predictedTimeChannel_(*makeChannel(channels_, "lap.predictedTime", "sec", kNoExpire, 3))
-    , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 2))
-    , crossTrackDeltaChannel_(*makeChannel(channels_, "lap.crossTrackDelta", "m", 1000, 2))
+    , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 3))
+    , crossTrackDeltaChannel_(*makeChannel(channels_, "lap.crossTrackDelta", "m", 1000, 3))
 {
 }
 
@@ -339,7 +339,7 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
     auto finder = makeTrackPositionFinder(trackPoints);
 
     double distanceIntervalM = j.value("distanceIntervalM", 10.0);
-    double filterTimeConstant = j.value("filterTimeConstant", 1.0);
+    double filterTimeConstant = j.value("filterTimeConstant", 0.2);
 
     return std::make_unique<LapTimer>(
         [converter, lat, lon]() -> std::optional<Vector2>
