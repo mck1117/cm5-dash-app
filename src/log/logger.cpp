@@ -54,7 +54,7 @@ Logger::~Logger()
 
 void Logger::openAndWriteHeader()
 {
-    logFile_.open(path_, std::ios::trunc | std::ios::out);
+    logFile_.open(path_, std::ios::trunc | std::ios::out | std::ios::binary);
     writeHeader();
 }
 
