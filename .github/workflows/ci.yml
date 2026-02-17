@@ -50,11 +50,6 @@ jobs:
             libxi-dev \
             libgl1-mesa-dev
 
-      # - name: update-alternatives -> clang
-      #   run: |
-      #     sudo update-alternatives --install /usr/bin/cc cc /usr/bin/clang
-      #     sudo update-alternatives --install /usr/bin/c++ c++ /usr/bin/clang++
-
       - name: Configure CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
         env:
@@ -63,9 +58,6 @@ jobs:
 
       - name: Build
         run: cmake --build build -j$(nproc)
-        env:
-          CC: clang
-          CXX: clang++
 
       - name: Run tests
         run: ./build/test/raydash_test
