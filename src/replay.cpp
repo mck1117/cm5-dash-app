@@ -1,3 +1,4 @@
+#include "data/builtin_channels.h"
 #include "data/channel_manager.h"
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
@@ -50,6 +51,14 @@ int main(int argc, char** argv)
     nlohmann::json config = nlohmann::json::parse(cfgFile);
 
     auto channelManager = std::make_unique<data::ChannelManager>();
+
+    data::BuiltinChannels* builtinChannels;
+    if (realtime)
+    {
+        auto builtins = std::make_unique<data::BuiltinChannels>();
+        builtinChannels = builtins.get();
+        channelManager->add(std::move(builtins));
+    }
 
     // Set up CSV provider
     io::CsvChannelProvider* csvProvider = nullptr;
@@ -128,6 +137,8 @@ int main(int argc, char** argv)
 
         if (realtime)
         {
+            builtinChannels->update();
+
             if (firstRow)
             {
                 wallStart = std::chrono::steady_clock::now();
