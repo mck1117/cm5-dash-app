@@ -175,7 +175,7 @@ auto reload(const std::string& configPath)
     if (config.contains("racecapture"))
     {
         const auto& rcConfig = config.at("racecapture");
-        auto rcHost = rcConfig.at("host", "telemetry.podium.live").get<std::string>();
+        auto rcHost = rcConfig.value("host", "telemetry.podium.live");
         int rcPort = rcConfig.value("port", 8080);
         auto rcDeviceId = rcConfig.at("deviceId").get<std::string>();
         double rcRate = rcConfig.value<double>("rate", 10);
