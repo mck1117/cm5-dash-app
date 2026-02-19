@@ -46,7 +46,7 @@ void sleepInChunks(std::atomic<bool>& running, std::chrono::milliseconds total)
 
 std::string normalizeChannelName(const std::string& name)
 {
-    NORM_NAME("lap.distanceFromStart", "dist");
+    NORM_NAME("lap.distanceFromStart", "Distance");
     NORM_NAME("lap.number", "CurrentLap");
     NORM_NAME("lap.lastTime", "LapTime");
     NORM_NAME("lap.bestTime", "BestLap");
@@ -54,6 +54,23 @@ std::string normalizeChannelName(const std::string& name)
     NORM_NAME("lap.deltaFromBest", "LapDelta");
 
     return name;
+}
+
+double normalizeChannelValue(const std::string& name, double value)
+{
+    // RaceCapture expects lap/sector times in decimal minutes; we store them in seconds
+    if (name == "lap.lastTime" || name == "lap.bestTime" || name == "lap.predictedTime" || name == "lap.deltaFromBest")
+    {
+        return value / 60.0;
+    }
+
+    // Racecapture expects distance in km
+    if (name == "lap.distanceFromStart")
+    {
+        return value / 1000.0;
+    }
+
+    return value;
 }
 
 } // namespace
@@ -332,7 +349,7 @@ bool RaceCaptureUploader::sendData(int fd, int tick)
         if (val)
         {
             bitmasks[i / 32] |= (1u << (i % 32));
-            dataArray.push_back(*val);
+            dataArray.push_back(normalizeChannelValue(channels_[i]->name(), *val));
         }
     }
 
