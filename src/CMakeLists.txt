@@ -10,6 +10,7 @@ target_sources(libraydash
         io/lm_sensors_provider.cpp
 
         log/logger.cpp
+        log/racecapture_uploader.cpp
 
         ui/page.cpp
         ui/pager.cpp

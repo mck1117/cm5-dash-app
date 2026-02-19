@@ -6,6 +6,7 @@
 #include "io/lm_sensors_provider.h"
 #include "laps/lap_timer.h"
 #include "log/logger.h"
+#include "log/racecapture_uploader.h"
 #include "ui/pager.h"
 
 #include <cstdlib>
@@ -82,12 +83,14 @@ static std::optional<ui::Pager> pager;
 static data::BuiltinChannels* builtinChannels;
 static io::CsvChannelProvider* csvProvider;
 static std::optional<logging::Logger> logger;
+static std::optional<logging::RaceCaptureUploader> rcUploader;
 static lap_timer::LapTimer* lapTimer;
 
 namespace
 {
 auto reload(const std::string& configPath)
 {
+    rcUploader.reset();
     logger.reset();
     pager.reset();
     channelManager.reset();
@@ -167,6 +170,17 @@ auto reload(const std::string& configPath)
         auto logRate = logConfig.value<double>("rate", 10);
 
         logger.emplace(*channelManager, logDir, logRate);
+    }
+
+    if (config.contains("racecapture"))
+    {
+        const auto& rcConfig = config.at("racecapture");
+        auto rcHost = rcConfig.at("host", "telemetry.podium.live").get<std::string>();
+        int rcPort = rcConfig.value("port", 8080);
+        auto rcDeviceId = rcConfig.at("deviceId").get<std::string>();
+        double rcRate = rcConfig.value<double>("rate", 10);
+
+        rcUploader.emplace(*channelManager, std::move(rcHost), rcPort, std::move(rcDeviceId), rcRate);
     }
 
     return std::filesystem::last_write_time(configPath);
@@ -249,6 +263,7 @@ int main(int argc, char** argv)
 
     CloseWindow();
 
+    rcUploader.reset();
     logger.reset();
     pager.reset();
     channelManager.reset();

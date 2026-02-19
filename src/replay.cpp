@@ -2,21 +2,43 @@
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
 #include "log/logger.h"
+#include "log/racecapture_uploader.h"
 
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <string_view>
+#include <thread>
 #include <nlohmann/json.hpp>
 
 int main(int argc, char** argv)
 {
-    if (argc < 2)
+    bool realtime = false;
+    std::string configPath;
+
+    for (int i = 1; i < argc; ++i)
     {
-        std::cerr << "Usage: rayreplay <config.json>" << std::endl;
-        return 1;
+        std::string_view arg(argv[i]);
+        if (arg == "--realtime" || arg == "-r")
+        {
+            realtime = true;
+        }
+        else if (configPath.empty())
+        {
+            configPath = argv[i];
+        }
+        else
+        {
+            std::cerr << "Usage: rayreplay [--realtime] <config.json>" << std::endl;
+            return 1;
+        }
     }
 
-    std::string configPath = argv[1];
+    if (configPath.empty())
+    {
+        std::cerr << "Usage: rayreplay [--realtime] <config.json>" << std::endl;
+        return 1;
+    }
 
     std::ifstream cfgFile(configPath);
     if (!cfgFile.is_open())
@@ -73,6 +95,15 @@ int main(int argc, char** argv)
         }
     }
 
+    // Set up racecapture upload (optional)
+    std::optional<logging::RaceCaptureUploader> racecapture;
+    if (realtime && config.contains("racecapture"))
+    {
+        const auto& rcConfig = config.at("racecapture");
+        const auto key = rcConfig.at("deviceId").get<std::string>();
+        racecapture.emplace(*channelManager, "telemetry.podium.live", 8080, key, 10);
+    }
+
     // Set up logger
     std::string logDir = ".";
     if (config.contains("log"))
@@ -87,9 +118,29 @@ int main(int argc, char** argv)
     auto epoch = std::chrono::steady_clock::now();
     size_t rowsProcessed = 0;
 
+    std::chrono::steady_clock::time_point wallStart;
+    double csvStart = 0.0;
+    bool firstRow = true;
+
     while (auto t = csvProvider->step())
     {
         ++rowsProcessed;
+
+        if (realtime)
+        {
+            if (firstRow)
+            {
+                wallStart = std::chrono::steady_clock::now();
+                csvStart = *t;
+                firstRow = false;
+            }
+            else
+            {
+                auto target = wallStart + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                                              std::chrono::duration<double>(*t - csvStart));
+                std::this_thread::sleep_until(target);
+            }
+        }
 
         if (lapTimer)
         {
