@@ -1,0 +1,462 @@
+#include <gtest/gtest.h>
+
+#include "io/csv_channel_provider.h"
+
+#include <filesystem>
+#include <fstream>
+
+using namespace io;
+using namespace data;
+
+// skipMetadata() requires >= 5 columns to detect a header row.
+// The units-row heuristic treats values with length <= 3 as potential units,
+// so data values must be 4+ characters (e.g. "10.0" not "1.0") to avoid
+// the first data row being consumed as a units row.
+
+class CsvChannelProviderTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        tempDir_ = std::filesystem::temp_directory_path() /
+                   ("csv_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(tempDir_);
+    }
+
+    void TearDown() override { std::filesystem::remove_all(tempDir_); }
+
+    std::string writeFile(const std::string& name, const std::string& content)
+    {
+        auto path = tempDir_ / name;
+        std::ofstream f(path);
+        f << content;
+        return path.string();
+    }
+
+    std::filesystem::path tempDir_;
+};
+
+// =============================================================================
+// Basic parsing and stepping
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, BasicCsvParsing)
+{
+    auto path = writeFile("basic.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.10,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+
+    ASSERT_TRUE(csv.isValid());
+    ASSERT_FALSE(csv.isFinished());
+
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.0);
+
+    auto* a = csv.getChannel("A");
+    auto* b = csv.getChannel("B");
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+    EXPECT_DOUBLE_EQ(a->get().value(), 10.0);
+    EXPECT_DOUBLE_EQ(b->get().value(), 20.0);
+
+    t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.1);
+    EXPECT_DOUBLE_EQ(a->get().value(), 11.0);
+    EXPECT_DOUBLE_EQ(b->get().value(), 21.0);
+}
+
+TEST_F(CsvChannelProviderTest, ChannelCreation)
+{
+    auto path = writeFile("channels.csv",
+                          "Time,Speed,RPM,Temp,Pressure,Voltage\n"
+                          "0.00,1000,3000,80.0,1.50,12.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    EXPECT_NE(csv.getChannel("Speed"), nullptr);
+    EXPECT_NE(csv.getChannel("RPM"), nullptr);
+    EXPECT_NE(csv.getChannel("Temp"), nullptr);
+    EXPECT_NE(csv.getChannel("Pressure"), nullptr);
+    EXPECT_NE(csv.getChannel("Voltage"), nullptr);
+}
+
+TEST_F(CsvChannelProviderTest, StepThroughAllRows)
+{
+    auto path = writeFile("rows.csv",
+                          "Time,V,W,X,Y,Z\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.10,11.0,21.0,31.0,41.0,51.0\n"
+                          "0.20,12.0,22.0,32.0,42.0,52.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto t1 = csv.step();
+    ASSERT_TRUE(t1.has_value());
+    EXPECT_DOUBLE_EQ(t1.value(), 0.0);
+
+    auto t2 = csv.step();
+    ASSERT_TRUE(t2.has_value());
+    EXPECT_DOUBLE_EQ(t2.value(), 0.1);
+
+    auto t3 = csv.step();
+    ASSERT_TRUE(t3.has_value());
+    EXPECT_DOUBLE_EQ(t3.value(), 0.2);
+
+    auto t4 = csv.step();
+    EXPECT_FALSE(t4.has_value());
+}
+
+TEST_F(CsvChannelProviderTest, IsFinishedAfterAllRows)
+{
+    auto path = writeFile("finish.csv",
+                          "Time,V,W,X,Y,Z\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    EXPECT_FALSE(csv.isFinished());
+
+    csv.step();
+    EXPECT_FALSE(csv.step().has_value());
+    EXPECT_TRUE(csv.isFinished());
+}
+
+TEST_F(CsvChannelProviderTest, Reset)
+{
+    auto path = writeFile("reset.csv",
+                          "Time,V,W,X,Y,Z\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.10,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* v = csv.getChannel("V");
+    ASSERT_NE(v, nullptr);
+
+    csv.step();
+    EXPECT_DOUBLE_EQ(v->get().value(), 10.0);
+    csv.step();
+    EXPECT_DOUBLE_EQ(v->get().value(), 11.0);
+    EXPECT_FALSE(csv.step().has_value());
+
+    csv.reset();
+
+    EXPECT_FALSE(csv.isFinished());
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.0);
+    EXPECT_DOUBLE_EQ(v->get().value(), 10.0);
+}
+
+// =============================================================================
+// Skip fields
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, SkipFields)
+{
+    auto path = writeFile("skip.csv",
+                          "Time,Keep,Skip,Also,Extra1,Extra2\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {"Skip"});
+    ASSERT_TRUE(csv.isValid());
+
+    EXPECT_NE(csv.getChannel("Keep"), nullptr);
+    EXPECT_EQ(csv.getChannel("Skip"), nullptr);
+    EXPECT_NE(csv.getChannel("Also"), nullptr);
+
+    csv.step();
+    EXPECT_DOUBLE_EQ(csv.getChannel("Keep")->get().value(), 10.0);
+    EXPECT_DOUBLE_EQ(csv.getChannel("Also")->get().value(), 30.0);
+}
+
+// =============================================================================
+// Delimiter detection
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, TabDelimited)
+{
+    auto path = writeFile("tabs.csv",
+                          "Time\tA\tB\tC\tD\tE\n"
+                          "0.00\t10.0\t20.0\t30.0\t40.0\t50.0\n"
+                          "0.10\t11.0\t21.0\t31.0\t41.0\t51.0\n");
+
+    CsvChannelProvider csv(path);
+
+    ASSERT_TRUE(csv.isValid());
+    csv.step();
+
+    auto* a = csv.getChannel("A");
+    auto* b = csv.getChannel("B");
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+    EXPECT_DOUBLE_EQ(a->get().value(), 10.0);
+    EXPECT_DOUBLE_EQ(b->get().value(), 20.0);
+}
+
+// =============================================================================
+// Quoted fields
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, QuotedFields)
+{
+    auto path = writeFile("quoted.csv",
+                          "\"Time\",\"A\",\"B\",\"C\",\"D\",\"E\"\n"
+                          "\"0.00\",\"10.0\",\"20.0\",\"30.0\",\"40.0\",\"50.0\"\n"
+                          "\"0.10\",\"11.0\",\"21.0\",\"31.0\",\"41.0\",\"51.0\"\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    csv.step();
+    auto* a = csv.getChannel("A");
+    ASSERT_NE(a, nullptr);
+    EXPECT_DOUBLE_EQ(a->get().value(), 10.0);
+}
+
+// =============================================================================
+// Metadata skipping (AiM-style headers)
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, MetadataSkipping)
+{
+    auto path = writeFile("metadata.csv",
+                          "\"Format\",\"AiM CSV File\"\n"
+                          "\"Session\",\"Test Session\"\n"
+                          "\"Vehicle\",\"Test Car\"\n"
+                          "\"Racer\",\"Test Driver\"\n"
+                          "\"Championship\",\"\"\n"
+                          "\"Comment\",\"\"\n"
+                          "\"Date\",\"Monday, January 1, 2026\"\n"
+                          "\"Time\",\"12:00 PM\"\n"
+                          "\"Sample Rate\",\"20\"\n"
+                          "\"Duration\",\"100\"\n"
+                          "\"Segment\",\"Session\"\n"
+                          "\"Beacon Markers\",\"50\",\"100\"\n"
+                          "\"Segment Times\",\"0:50.000\",\"0:50.000\"\n"
+                          "\n"
+                          "Time,Speed,RPM,Temp,Extra1,Extra2,Extra3,Extra4,Extra5,Extra6,Extra7,Extra8\n"
+                          "0.00,100.0,3000,80.0,10.0,20.0,30.0,40.0,50.0,60.0,70.0,80.0\n"
+                          "0.10,110.0,3500,82.0,10.0,20.0,30.0,40.0,50.0,60.0,70.0,80.0\n");
+
+    CsvChannelProvider csv(path);
+
+    ASSERT_TRUE(csv.isValid());
+
+    auto* speed = csv.getChannel("Speed");
+    ASSERT_NE(speed, nullptr);
+
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.0);
+    EXPECT_DOUBLE_EQ(speed->get().value(), 100.0);
+}
+
+// =============================================================================
+// Units row
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, UnitsRow)
+{
+    auto path = writeFile("units.csv",
+                          "Time,Speed,RPM,Temp,Pressure,Voltage,Extra1,Extra2,Extra3,Extra4,Extra5,Extra6\n"
+                          "s,km/h,rpm,deg,bar,V,m,g,%,A,#,mm\n"
+                          "0.00,100.0,3000,80.0,1.50,12.0,10.0,20.0,30.0,40.0,50.0,60.0\n");
+
+    CsvChannelProvider csv(path);
+
+    ASSERT_TRUE(csv.isValid());
+
+    auto* speed = csv.getChannel("Speed");
+    ASSERT_NE(speed, nullptr);
+    EXPECT_EQ(speed->units(), "km/h");
+
+    auto* rpm = csv.getChannel("RPM");
+    ASSERT_NE(rpm, nullptr);
+    EXPECT_EQ(rpm->units(), "rpm");
+
+    // Verify units row was consumed - first step should give data, not units
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.0);
+    EXPECT_DOUBLE_EQ(speed->get().value(), 100.0);
+}
+
+// =============================================================================
+// Time column detection
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, TimeColumnDetection_Time)
+{
+    auto path = writeFile("time_col.csv",
+                          "Time,A,B,C,D,E,F,G,H,I,J\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0,60.0,70.0,80.0,90.0,100.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.0);
+}
+
+TEST_F(CsvChannelProviderTest, TimeColumnDetection_Interval)
+{
+    // "Interval" should be treated as ms (timeScale_ = 0.001)
+    auto path = writeFile("interval.csv",
+                          "Interval,A,B,C,D,E,F,G,H,I,J\n"
+                          "1000,10.0,20.0,30.0,40.0,50.0,60.0,70.0,80.0,90.0,100.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 1.0); // 1000ms -> 1.0s
+}
+
+TEST_F(CsvChannelProviderTest, TimeColumnDetection_LowercaseT)
+{
+    auto path = writeFile("t_col.csv",
+                          "t,A,B,C,D,E,F,G,H,I,J\n"
+                          "0.50,10.0,20.0,30.0,40.0,50.0,60.0,70.0,80.0,90.0,100.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.5);
+}
+
+TEST_F(CsvChannelProviderTest, TimeColumnDetection_FallbackToFirstColumn)
+{
+    auto path = writeFile("fallback.csv",
+                          "Elapsed,A,B,C,D,E,F,G,H,I,J\n"
+                          "2.00,10.0,20.0,30.0,40.0,50.0,60.0,70.0,80.0,90.0,100.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 2.0);
+}
+
+// =============================================================================
+// Empty/missing values
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, EmptyValues)
+{
+    auto path = writeFile("empty.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,,20.0,30.0,40.0,50.0\n"
+                          "0.10,11.0,,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto* a = csv.getChannel("A");
+    auto* b = csv.getChannel("B");
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+
+    csv.step();
+    // A was empty on first row - TimeoutChannel starts expired, so get() returns nullopt
+    EXPECT_FALSE(a->get().has_value());
+    EXPECT_TRUE(b->get().has_value());
+    EXPECT_DOUBLE_EQ(b->get().value(), 20.0);
+
+    csv.step();
+    EXPECT_TRUE(a->get().has_value());
+    EXPECT_DOUBLE_EQ(a->get().value(), 11.0);
+    // B was empty on second row, but still holds previous value (within 500ms timeout)
+    EXPECT_TRUE(b->get().has_value());
+}
+
+// =============================================================================
+// Invalid file
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, InvalidFile)
+{
+    CsvChannelProvider csv("/nonexistent/path/to/file.csv");
+    EXPECT_FALSE(csv.isValid());
+}
+
+// =============================================================================
+// Blank lines in data
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, BlankLinesSkipped)
+{
+    auto path = writeFile("blanks.csv",
+                          "Time,V,W,X,Y,Z\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "\n"
+                          "\n"
+                          "0.10,11.0,21.0,31.0,41.0,51.0\n"
+                          "\n"
+                          "0.20,12.0,22.0,32.0,42.0,52.0\n");
+
+    CsvChannelProvider csv(path);
+    ASSERT_TRUE(csv.isValid());
+
+    auto* v = csv.getChannel("V");
+    ASSERT_NE(v, nullptr);
+
+    auto t1 = csv.step();
+    ASSERT_TRUE(t1.has_value());
+    EXPECT_DOUBLE_EQ(v->get().value(), 10.0);
+
+    auto t2 = csv.step();
+    ASSERT_TRUE(t2.has_value());
+    EXPECT_DOUBLE_EQ(t2.value(), 0.1);
+    EXPECT_DOUBLE_EQ(v->get().value(), 11.0);
+
+    auto t3 = csv.step();
+    ASSERT_TRUE(t3.has_value());
+    EXPECT_DOUBLE_EQ(t3.value(), 0.2);
+    EXPECT_DOUBLE_EQ(v->get().value(), 12.0);
+
+    EXPECT_FALSE(csv.step().has_value());
+}
+
+// =============================================================================
+// Real data file
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, RealDataFile)
+{
+    CsvChannelProvider csv("../test_data/ridge_log.csv");
+
+    ASSERT_TRUE(csv.isValid());
+
+    // ridge_log.csv has many data columns
+    auto channels = csv.getChannels();
+    EXPECT_GT(channels.size(), 70u);
+
+    auto* speed = csv.getChannel("GPS Speed");
+    auto* rpm = csv.getChannel("RPM");
+    ASSERT_NE(speed, nullptr);
+    ASSERT_NE(rpm, nullptr);
+
+    // Check units were parsed from the units row
+    EXPECT_EQ(speed->units(), "km/h");
+    EXPECT_EQ(rpm->units(), "rpm");
+
+    // Step first row and verify values
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+    EXPECT_DOUBLE_EQ(t.value(), 0.0);
+    EXPECT_NEAR(speed->get().value(), 6.7577, 0.001);
+    EXPECT_NEAR(rpm->get().value(), 1498.0, 0.1);
+}
