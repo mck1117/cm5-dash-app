@@ -38,6 +38,24 @@ void sleepInChunks(std::atomic<bool>& running, std::chrono::milliseconds total)
     }
 }
 
+#define NORM_NAME(in, out)                                                                                             \
+    if (name == in)                                                                                                    \
+    {                                                                                                                  \
+        return out;                                                                                                    \
+    }
+
+std::string normalizeChannelName(const std::string& name)
+{
+    NORM_NAME("lap.distanceFromStart", "dist");
+    NORM_NAME("lap.number", "CurrentLap");
+    NORM_NAME("lap.lastTime", "LapTime");
+    NORM_NAME("lap.bestTime", "BestLap");
+    NORM_NAME("lap.predictedTime", "PredTime");
+    NORM_NAME("lap.deltaFromBest", "LapDelta");
+
+    return name;
+}
+
 } // namespace
 
 namespace logging
@@ -283,7 +301,7 @@ bool RaceCaptureUploader::sendMeta(int fd)
     for (const data::Channel* ch : channels_)
     {
         nlohmann::json entry;
-        entry["nm"] = ch->name();
+        entry["nm"] = normalizeChannelName(ch->name());
         entry["ut"] = ch->units();
         entry["prec"] = ch->digits();
         entry["sr"] = uploadRateHz_;
