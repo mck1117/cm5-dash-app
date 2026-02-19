@@ -230,7 +230,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
         {
             std::cout << "crossed start finish on first lap" << std::endl;
 
-            lapCount_ = 0;
+            lapCount_ = 1;
         }
 
         lapStartTime_ = crossTime;
