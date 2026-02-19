@@ -19,6 +19,7 @@ private:
     TimeoutChannel& hours_;
     TimeoutChannel& minutes_;
     TimeoutChannel& seconds_;
+    TimeoutChannel& utc_;
 };
 
 } // namespace data

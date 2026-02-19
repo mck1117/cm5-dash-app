@@ -40,6 +40,7 @@ BuiltinChannels::BuiltinChannels()
     , hours_(*makeChannel(channels_, "time.hours", "hr", 1000, 0))
     , minutes_(*makeChannel(channels_, "time.minutes", "min", 1000, 0))
     , seconds_(*makeChannel(channels_, "time.seconds", "sec", 1000, 3))
+    , utc_(*makeChannel(channels_, "Utc", "sec", 1000, 3))
 {
 }
 
@@ -55,6 +56,8 @@ void BuiltinChannels::update()
     hours_.set(hhmmss.hours().count());
     minutes_.set(hhmmss.minutes().count());
     seconds_.set((hhmmss.seconds() + hhmmss.subseconds()) / 1.0s);
+
+    utc_.set(duration<double>(systemTime.time_since_epoch()).count());
 }
 
 } // namespace data
