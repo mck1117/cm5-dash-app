@@ -161,7 +161,7 @@ auto reload(const std::string& configPath)
         }
     }
 
-    pager.emplace(config.at("pages"), *channelManager);
+    pager.emplace(config.at("pages"), config.value("pager", nlohmann::json::object()), *channelManager);
 
     if (config.contains("log"))
     {
@@ -243,6 +243,8 @@ int main(int argc, char** argv)
         {
             lapTimer->update();
         }
+
+        pager->update();
 
         BeginDrawing();
 

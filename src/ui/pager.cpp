@@ -1,15 +1,107 @@
 #include "pager.h"
 
+#include <cmath>
+#include <iostream>
+
 namespace ui
 {
 
-Pager::Pager(const nlohmann::json& j, const data::ChannelProvider& channels)
+Pager::Pager(const nlohmann::json& pagesJson,
+             const nlohmann::json& pagerConfig,
+             const data::ChannelProvider& channels)
 {
-    pages_.reserve(j.size());
+    pages_.reserve(pagesJson.size());
 
-    for (const auto& pageJson : j)
+    for (const auto& pageJson : pagesJson)
     {
         pages_.emplace_back(pageJson, channels);
+    }
+
+    if (pagerConfig.empty())
+    {
+        return;
+    }
+
+    std::string mode = pagerConfig.at("mode").get<std::string>();
+    if (mode == "selector")
+    {
+        std::string channelName = pagerConfig.at("channel").get<std::string>();
+        selectorChannel_ = channels.getChannel(channelName);
+        if (!selectorChannel_)
+        {
+            std::cerr << "pager: selector channel not found: " << channelName << "\n";
+        }
+    }
+    else if (mode == "next_prev")
+    {
+        std::string nextName = pagerConfig.at("next").get<std::string>();
+        std::string prevName = pagerConfig.at("prev").get<std::string>();
+        nextChannel_ = channels.getChannel(nextName);
+        prevChannel_ = channels.getChannel(prevName);
+        wrap_ = pagerConfig.value("wrap", true);
+
+        if (!nextChannel_)
+        {
+            std::cerr << "pager: next channel not found: " << nextName << "\n";
+        }
+        if (!prevChannel_)
+        {
+            std::cerr << "pager: prev channel not found: " << prevName << "\n";
+        }
+    }
+    else
+    {
+        std::cerr << "pager: unknown mode: " << mode << "\n";
+    }
+}
+
+void Pager::update()
+{
+    if (pages_.empty())
+    {
+        return;
+    }
+
+    if (selectorChannel_)
+    {
+        auto val = selectorChannel_->get();
+        if (val.has_value())
+        {
+            long index = std::lround(val.value());
+            if (index < 0)
+            {
+                index = 0;
+            }
+            if (static_cast<size_t>(index) >= pages_.size())
+            {
+                index = static_cast<long>(pages_.size() - 1);
+            }
+            currentPage_ = static_cast<size_t>(index);
+        }
+    }
+    else if (nextChannel_ || prevChannel_)
+    {
+        if (nextChannel_)
+        {
+            auto val = nextChannel_->get();
+            bool active = val.has_value() && val.value() > 0;
+            if (active && !nextWasActive_)
+            {
+                move(1);
+            }
+            nextWasActive_ = active;
+        }
+
+        if (prevChannel_)
+        {
+            auto val = prevChannel_->get();
+            bool active = val.has_value() && val.value() > 0;
+            if (active && !prevWasActive_)
+            {
+                move(-1);
+            }
+            prevWasActive_ = active;
+        }
     }
 }
 
@@ -30,13 +122,23 @@ void Pager::move(int direction)
 
     if (direction > 0)
     {
-        currentPage_ = (currentPage_ + 1) % pages_.size();
+        if (wrap_)
+        {
+            currentPage_ = (currentPage_ + 1) % pages_.size();
+        }
+        else if (currentPage_ + 1 < pages_.size())
+        {
+            currentPage_++;
+        }
     }
     else if (direction < 0)
     {
         if (currentPage_ == 0)
         {
-            currentPage_ = pages_.size() - 1;
+            if (wrap_)
+            {
+                currentPage_ = pages_.size() - 1;
+            }
         }
         else
         {

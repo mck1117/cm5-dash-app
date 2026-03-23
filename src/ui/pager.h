@@ -13,19 +13,32 @@ namespace ui
 class Pager
 {
 public:
-    Pager(const nlohmann::json& j, const data::ChannelProvider& channels);
+    Pager(const nlohmann::json& pagesJson,
+          const nlohmann::json& pagerConfig,
+          const data::ChannelProvider& channels);
 
     Pager(const Pager&) = delete;
     Pager& operator=(const Pager&) = delete;
     Pager(Pager&&) = delete;
     Pager& operator=(Pager&&) = delete;
 
+    void update();
     void draw();
     void move(int direction);
+
+    size_t currentPage() const { return currentPage_; }
 
 private:
     std::vector<Page> pages_;
     size_t currentPage_{0};
+
+    data::Channel* selectorChannel_{nullptr};
+    data::Channel* nextChannel_{nullptr};
+    data::Channel* prevChannel_{nullptr};
+
+    bool nextWasActive_{false};
+    bool prevWasActive_{false};
+    bool wrap_{true};
 };
 
 } // namespace ui
