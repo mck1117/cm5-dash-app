@@ -2,6 +2,7 @@
 
 #include "data/channel.h"
 #include "data/channel_manager.h"
+#include "test_helpers.h"
 #include "ui/pager.h"
 
 #include <nlohmann/json.hpp>
@@ -19,19 +20,6 @@ static json makePages(int count)
     }
     return pages;
 }
-
-// Concrete test provider (same pattern as channel_test.cpp)
-class TestChannelProvider : public ChannelProviderBase
-{
-public:
-    TimeoutChannel* addChannel(const std::string& name)
-    {
-        auto channel = std::make_unique<TimeoutChannel>(name, "", 60000, 0);
-        TimeoutChannel* ptr = channel.get();
-        channels_.push_back(std::move(channel));
-        return ptr;
-    }
-};
 
 // =============================================================================
 // No config (default behavior)

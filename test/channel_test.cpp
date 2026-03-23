@@ -2,6 +2,7 @@
 
 #include "data/channel.h"
 #include "data/channel_manager.h"
+#include "test_helpers.h"
 
 #include <atomic>
 #include <chrono>
@@ -200,18 +201,6 @@ TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites)
 // ChannelProviderBase tests
 // =============================================================================
 
-// Concrete implementation for testing
-class TestChannelProvider : public ChannelProviderBase
-{
-public:
-    TimeoutChannel* addChannel(const std::string& name, const std::string& unit, int timeoutMs, size_t digits)
-    {
-        auto channel = std::make_unique<TimeoutChannel>(name, unit, timeoutMs, digits);
-        TimeoutChannel* ptr = channel.get();
-        channels_.push_back(std::move(channel));
-        return ptr;
-    }
-};
 
 TEST(ChannelProviderBaseTest, EmptyProviderReturnsNullptr)
 {

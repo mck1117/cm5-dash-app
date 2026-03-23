@@ -3,11 +3,11 @@
 #include "data/channel.h"
 #include "data/channel_manager.h"
 #include "log/logger.h"
+#include "test_helpers.h"
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <mutex>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -15,52 +15,6 @@
 using namespace data;
 using namespace logging;
 using namespace std::chrono_literals;
-
-// Controllable channel for testing - value can be set/cleared without timeouts
-// Thread-safe since logger reads from background thread
-class ControllableChannel : public Channel
-{
-public:
-    ControllableChannel(const std::string& name, const std::string& unit, size_t digits)
-        : Channel(name, unit, digits)
-    {
-    }
-
-    std::optional<double> get() const override
-    {
-        std::scoped_lock lock(mutex_);
-        return value_;
-    }
-
-    void set(double value)
-    {
-        std::scoped_lock lock(mutex_);
-        value_ = value;
-    }
-
-    void clear()
-    {
-        std::scoped_lock lock(mutex_);
-        value_ = std::nullopt;
-    }
-
-private:
-    mutable std::mutex mutex_;
-    std::optional<double> value_;
-};
-
-// Test channel provider with controllable channels
-class TestLoggingProvider : public ChannelProviderBase
-{
-public:
-    ControllableChannel* addChannel(const std::string& name, const std::string& unit, size_t digits)
-    {
-        auto channel = std::make_unique<ControllableChannel>(name, unit, digits);
-        ControllableChannel* ptr = channel.get();
-        channels_.push_back(std::move(channel));
-        return ptr;
-    }
-};
 
 class LoggerTest : public ::testing::Test
 {
@@ -126,7 +80,7 @@ protected:
 
 TEST_F(LoggerTest, CreatesLogFileInSpecifiedDirectory)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     provider.addChannel("test", "unit", 0);
 
     {
@@ -140,7 +94,7 @@ TEST_F(LoggerTest, CreatesLogFileInSpecifiedDirectory)
 
 TEST_F(LoggerTest, LogFileHasCorrectExtension)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     provider.addChannel("test", "unit", 0);
 
     {
@@ -153,7 +107,7 @@ TEST_F(LoggerTest, LogFileHasCorrectExtension)
 
 TEST_F(LoggerTest, WritesHeaderWithChannelNames)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     provider.addChannel("speed", "km/h", 1);
     provider.addChannel("rpm", "RPM", 0);
     provider.addChannel("temp", "°C", 2);
@@ -177,7 +131,7 @@ TEST_F(LoggerTest, WritesHeaderWithChannelNames)
 
 TEST_F(LoggerTest, WritesHeaderWithChannelUnits)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     provider.addChannel("speed", "km/h", 1);
     provider.addChannel("rpm", "RPM", 0);
     provider.addChannel("temp", "°C", 2);
@@ -205,7 +159,7 @@ TEST_F(LoggerTest, WritesHeaderWithChannelUnits)
 
 TEST_F(LoggerTest, LogsChannelValues)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* speed = provider.addChannel("speed", "km/h", 0);
     auto* rpm = provider.addChannel("rpm", "RPM", 0);
 
@@ -231,7 +185,7 @@ TEST_F(LoggerTest, LogsChannelValues)
 
 TEST_F(LoggerTest, RespectsDigitsPrecision)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* precise = provider.addChannel("precise", "unit", 3);
     auto* integer = provider.addChannel("integer", "unit", 0);
 
@@ -256,7 +210,7 @@ TEST_F(LoggerTest, RespectsDigitsPrecision)
 
 TEST_F(LoggerTest, LogsEmptyForMissingValues)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* present = provider.addChannel("present", "unit", 0);
     provider.addChannel("missing", "unit", 0); // Never set
 
@@ -279,7 +233,7 @@ TEST_F(LoggerTest, LogsEmptyForMissingValues)
 
 TEST_F(LoggerTest, FirstChannelMissingLogsZero)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     provider.addChannel("missing_first", "unit", 0); // Never set
     auto* second = provider.addChannel("second", "unit", 0);
 
@@ -303,7 +257,7 @@ TEST_F(LoggerTest, FirstChannelMissingLogsZero)
 
 TEST_F(LoggerTest, LogsUpdatedValues)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* channel = provider.addChannel("value", "unit", 0);
 
     {
@@ -336,7 +290,7 @@ TEST_F(LoggerTest, LogsUpdatedValues)
 
 TEST_F(LoggerTest, LogsAtApproximateRate)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* channel = provider.addChannel("test", "unit", 0);
     channel->set(1.0);
 
@@ -372,7 +326,7 @@ TEST_F(LoggerTest, LogsAtApproximateRate)
 
 TEST_F(LoggerTest, HandlesEmptyProvider)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     // No channels added
 
     {
@@ -388,7 +342,7 @@ TEST_F(LoggerTest, HandlesEmptyProvider)
 
 TEST_F(LoggerTest, HandlesSingleChannel)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* channel = provider.addChannel("solo", "unit", 1);
     channel->set(42.5);
 
@@ -408,7 +362,7 @@ TEST_F(LoggerTest, HandlesSingleChannel)
 
 TEST_F(LoggerTest, HandlesNegativeValues)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* channel = provider.addChannel("temp", "°C", 1);
     channel->set(-40.5);
 
@@ -426,7 +380,7 @@ TEST_F(LoggerTest, HandlesNegativeValues)
 
 TEST_F(LoggerTest, HandlesVeryLargeValues)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* channel = provider.addChannel("big", "unit", 0);
     channel->set(1e15);
 
@@ -445,7 +399,7 @@ TEST_F(LoggerTest, HandlesVeryLargeValues)
 
 TEST_F(LoggerTest, HandlesVerySmallValues)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* channel = provider.addChannel("small", "unit", 6);
     channel->set(0.000001);
 
@@ -463,7 +417,7 @@ TEST_F(LoggerTest, HandlesVerySmallValues)
 
 TEST_F(LoggerTest, HandlesUnicodeInUnits)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     provider.addChannel("temp", "°C", 1);
     provider.addChannel("angle", "°", 0);
 
@@ -484,7 +438,7 @@ TEST_F(LoggerTest, HandlesUnicodeInUnits)
 
 TEST_F(LoggerTest, ManyChannels)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
 
     for (int i = 0; i < 50; ++i)
     {
@@ -522,7 +476,7 @@ TEST_F(LoggerTest, ManyChannels)
 
 TEST_F(LoggerTest, LogsEmptyWhenChannelCleared)
 {
-    TestLoggingProvider provider;
+    ControllableChannelProvider provider;
     auto* ch1 = provider.addChannel("stable", "unit", 0);
     auto* ch2 = provider.addChannel("toggled", "unit", 0);
 
