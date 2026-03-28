@@ -99,6 +99,11 @@ void SecondaryViewport::writeThreadFunc()
     std::vector<uint8_t> localBuf;
     localBuf.resize(static_cast<size_t>(width_) * static_cast<size_t>(height_) * 4);
 
+    // nextWriteTime gates how fast we write to the pipe, independently of how
+    // fast ffmpeg reads. Initialised on the first frame so there is no delay.
+    std::chrono::steady_clock::time_point nextWriteTime{};
+    bool firstFrame = true;
+
     while (true)
     {
         {
@@ -110,6 +115,27 @@ void SecondaryViewport::writeThreadFunc()
             }
             frameReady_ = false;
             std::swap(localBuf, frameBuffer_); // take ownership; release lock while writing
+        }
+
+        // Pace writes to the configured overlay rate so ffmpeg receives frames
+        // at a steady interval regardless of how eagerly it reads from the pipe.
+        if (frameInterval_.count() > 0)
+        {
+            if (firstFrame)
+            {
+                nextWriteTime = std::chrono::steady_clock::now();
+                firstFrame = false;
+            }
+            else
+            {
+                std::this_thread::sleep_until(nextWriteTime);
+                if (stopThread_.load())
+                {
+                    break;
+                }
+            }
+            // Clamp so we don't accumulate debt if we fall behind.
+            nextWriteTime = std::max(nextWriteTime, std::chrono::steady_clock::now()) + frameInterval_;
         }
 
         if (pipeFd_ == -1)
