@@ -60,7 +60,10 @@ void DigitalGauge::draw() const
         int fontSize = static_cast<int>(ySpace * 0.9f);
 
         int nameWidth = MeasureText(name.c_str(), labelSize);
-        DrawText(name.c_str(), static_cast<int>(center.x) - nameWidth / 2, mPosition.y + mSize.y - labelSize, labelSize,
+        DrawText(name.c_str(),
+                 static_cast<int>(center.x) - nameWidth / 2,
+                 mPosition.y + mSize.y - labelSize,
+                 labelSize,
                  WHITE);
 
         if (auto str = formatter_(mChannel))
