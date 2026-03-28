@@ -10,6 +10,6 @@ ffmpeg \
   -i /tmp/stream_overlay \
   -filter_complex "[1:v]vflip[overlay];[0:v][overlay]overlay=0:H-$OVERLAY_HEIGHT[out]" \
   -map "[out]" -map 0:a \
-  -c:v libx264 -preset veryfast -b:v 500k -maxrate 2000k -bufsize 4000k -pix_fmt yuv420p -g 60 -crf 26 \
+  -c:v libx264 -preset veryfast -b:v 2000k -maxrate 3000k -bufsize 6000k -pix_fmt yuv420p -g 60 \
   -c:a aac -b:a 160k -ar 44100 \
   -f flv rtmp://a.rtmp.youtube.com/live2/$KEY
