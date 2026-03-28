@@ -11,18 +11,23 @@
 namespace
 {
 
-std::optional<std::string> defaultFormatter(const data::Channel& channel)
+std::optional<std::string> numberFormatter(const data::Channel& channel, size_t digits)
 {
     if (auto val = channel.get())
     {
         std::stringstream ss;
-        ss << std::fixed << std::setprecision(channel.digits()) << channel.get().value();
+        ss << std::fixed << std::setprecision(digits) << channel.get().value();
         return ss.str();
     }
     else
     {
         return std::nullopt;
     }
+}
+
+std::optional<std::string> defaultFormatter(const data::Channel& channel)
+{
+    return numberFormatter(channel, channel.digits());
 }
 
 std::optional<std::string> timeFormatter(const data::Channel& channel, size_t digits)
@@ -55,8 +60,8 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
     }
 }
 
-std::unique_ptr<ui::Drawable> parseGauge(
-    const nlohmann::json& j, const data::ChannelProvider& channels, ui::PageDimensions dims)
+std::unique_ptr<ui::Drawable>
+parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels, ui::PageDimensions dims)
 {
     std::string channelName = j.at("channel").get<std::string>();
     auto channel = channels.getChannel(channelName);
@@ -94,14 +99,22 @@ std::unique_ptr<ui::Drawable> parseGauge(
     if (j.contains("format"))
     {
         const auto& format = j.at("format");
+        auto digits = format.value<size_t>("digits", 1);
 
         auto type = format.value<std::string>("type", {});
         if (type == "time")
         {
-            auto timeDigits = format.value<size_t>("digits", 1);
             formatter = [=](const data::Channel& ch)
             {
-                return timeFormatter(ch, timeDigits);
+                return timeFormatter(ch, digits);
+            };
+        }
+        else if (type == "")
+        {
+            // with no type, just override number of digits
+            formatter = [=](const data::Channel& ch)
+            {
+                return numberFormatter(ch, digits);
             };
         }
         else
