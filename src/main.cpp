@@ -8,6 +8,7 @@
 #include "log/logger.h"
 #include "log/racecapture_uploader.h"
 #include "ui/pager.h"
+#include "ui/secondary_viewport.h"
 
 #include <cstdlib>
 #include <csignal>
@@ -80,6 +81,7 @@ static void installCrashHandler()
 
 static std::unique_ptr<data::ChannelManager> channelManager;
 static std::optional<ui::Pager> pager;
+static std::optional<ui::SecondaryViewport> secondaryViewport;
 static data::BuiltinChannels* builtinChannels;
 static io::CsvChannelProvider* csvProvider;
 static std::optional<logging::Logger> logger;
@@ -88,8 +90,16 @@ static lap_timer::LapTimer* lapTimer;
 
 namespace
 {
-auto reload(const std::string& configPath)
+
+struct ReloadResult
 {
+    std::filesystem::file_time_type configTime;
+    nlohmann::json config;
+};
+
+ReloadResult reload(const std::string& configPath)
+{
+    secondaryViewport.reset();
     rcUploader.reset();
     logger.reset();
     pager.reset();
@@ -183,7 +193,7 @@ auto reload(const std::string& configPath)
         rcUploader.emplace(*channelManager, std::move(rcHost), rcPort, std::move(rcDeviceId), rcRate);
     }
 
-    return std::filesystem::last_write_time(configPath);
+    return { std::filesystem::last_write_time(configPath), config };
 }
 } // anonymous namespace
 
@@ -191,9 +201,13 @@ int main(int argc, char** argv)
 {
     installCrashHandler();
 
+    // Ignore SIGPIPE so that writing to a pipe whose read end has been closed
+    // returns EPIPE from write() instead of killing the process.
+    signal(SIGPIPE, SIG_IGN);
+
     std::string filename = argc >= 2 ? argv[1] : "../config.json";
 
-    auto lastConfigTime = reload(filename);
+    auto [lastConfigTime, lastConfig] = reload(filename);
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
@@ -221,6 +235,11 @@ int main(int argc, char** argv)
     InitWindow(DISPLAY_WIDTH, DISPLAY_HEIGHT, "dash");
 #endif
 
+    if (lastConfig.contains("overlay"))
+    {
+        secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager);
+    }
+
     SetTargetFPS(60);
 
     while (!WindowShouldClose())
@@ -230,7 +249,29 @@ int main(int argc, char** argv)
         if (currentConfigTime != lastConfigTime)
         {
             std::cout << "Detected config file change, reloading..." << std::endl;
-            lastConfigTime = reload(filename);
+
+            // Release the pipe fd before reload() destroys the viewport so
+            // ffmpeg's read end stays open across the config reload.
+            int inheritedFd = -1;
+            if (secondaryViewport)
+            {
+                inheritedFd = secondaryViewport->releasePipe();
+            }
+
+            auto [newTime, newConfig] = reload(filename);
+            lastConfigTime = newTime;
+            lastConfig = std::move(newConfig);
+
+            if (lastConfig.contains("overlay"))
+            {
+                secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, inheritedFd);
+                inheritedFd = -1; // ownership taken by new viewport
+            }
+
+            if (inheritedFd != -1)
+            {
+                close(inheritedFd); // overlay removed from config
+            }
         }
 
         builtinChannels->update();
@@ -247,6 +288,11 @@ int main(int argc, char** argv)
         pager->update();
 
         BeginDrawing();
+
+        if (secondaryViewport)
+        {
+            secondaryViewport->draw();
+        }
 
 #ifdef ROTATE_DISPLAY
         BeginMode2D(cam);
@@ -267,6 +313,7 @@ int main(int argc, char** argv)
 
     rcUploader.reset();
     logger.reset();
+    secondaryViewport.reset();
     pager.reset();
     channelManager.reset();
 }

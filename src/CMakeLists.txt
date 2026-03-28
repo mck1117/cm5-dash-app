@@ -14,6 +14,7 @@ target_sources(libraydash
 
         ui/page.cpp
         ui/pager.cpp
+        ui/secondary_viewport.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
 

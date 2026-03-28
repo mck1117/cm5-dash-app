@@ -55,7 +55,8 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
     }
 }
 
-std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels)
+std::unique_ptr<ui::Drawable> parseGauge(
+    const nlohmann::json& j, const data::ChannelProvider& channels, ui::PageDimensions dims)
 {
     std::string channelName = j.at("channel").get<std::string>();
     auto channel = channels.getChannel(channelName);
@@ -79,11 +80,11 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
     std::optional<std::string> label =
         j.contains("label") ? std::make_optional(j.at("label").get<std::string>()) : std::nullopt;
 
-    float centerX = j.at("center_x").get<float>() * 1280;
-    float centerY = 720 - j.at("center_y").get<float>() * 720;
+    float centerX = j.at("center_x").get<float>() * dims.width;
+    float centerY = dims.height - j.at("center_y").get<float>() * dims.height;
 
-    float width = j.at("width").get<float>() * 1280;
-    float height = j.at("height").get<float>() * 720;
+    float width = j.at("width").get<float>() * dims.width;
+    float height = j.at("height").get<float>() * dims.height;
 
     Vector2 size = {width, height};
 
@@ -133,16 +134,15 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j, const data::Ch
 namespace ui
 {
 
-Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels)
+Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels, PageDimensions dims)
     : name_(j.value<std::string>("name", ""))
 {
     const auto& gaugeJsons = j.value<std::vector<nlohmann::json>>("gauges", {});
-
     elements_.reserve(gaugeJsons.size());
 
-    for (const auto& gaugeJson : j.value<std::vector<nlohmann::json>>("gauges", {}))
+    for (const auto& gaugeJson : gaugeJsons)
     {
-        auto gauge = parseGauge(gaugeJson, channels);
+        auto gauge = parseGauge(gaugeJson, channels, dims);
         if (gauge)
         {
             add(std::move(gauge));

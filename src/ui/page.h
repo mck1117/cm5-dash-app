@@ -11,10 +11,21 @@
 namespace ui
 {
 
+struct PageDimensions
+{
+    float width = 1280.0f;
+    float height = 720.0f;
+};
+
 class Page
 {
 public:
-    Page(const nlohmann::json& j, const data::ChannelProvider& channels);
+    Page(const nlohmann::json& j, const data::ChannelProvider& channels)
+        : Page(j, channels, PageDimensions{})
+    {
+    }
+
+    Page(const nlohmann::json& j, const data::ChannelProvider& channels, PageDimensions dims);
 
     // noexcept move so this can go inside a vector
     Page(Page&&) noexcept = default;
