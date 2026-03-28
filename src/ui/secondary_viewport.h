@@ -73,9 +73,6 @@ private:
     Page page_;
     int pipeFd_{-1}; // owned exclusively by write thread after construction
 
-    std::chrono::nanoseconds frameInterval_{0};             // 0 = no rate limit
-    std::chrono::steady_clock::time_point lastFrameTime_{}; // time of last readback
-
     std::vector<uint8_t> pixelBuf_;    // main thread: GPU readback target
     std::vector<uint8_t> frameBuffer_; // shared: protected by frameMutex_
     std::mutex frameMutex_;

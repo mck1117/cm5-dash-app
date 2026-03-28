@@ -30,12 +30,6 @@ SecondaryViewport::SecondaryViewport(const nlohmann::json& cfg, const data::Chan
         std::cerr << "overlay: mkfifo(" << pipePath_ << "): " << std::strerror(errno) << "\n";
     }
 
-    int overlayRate = cfg.value("rate", 0);
-    if (overlayRate > 0)
-    {
-        frameInterval_ = std::chrono::nanoseconds(1'000'000'000LL / overlayRate);
-    }
-
     // Start write thread last, after all members are initialised.
     writeThread_ = std::thread([this] { writeThreadFunc(); });
 }
@@ -98,11 +92,6 @@ void SecondaryViewport::writeThreadFunc()
     std::vector<uint8_t> localBuf;
     localBuf.resize(static_cast<size_t>(width_) * static_cast<size_t>(height_) * 4);
 
-    // nextWriteTime gates how fast we write to the pipe, independently of how
-    // fast ffmpeg reads. Initialised on the first frame so there is no delay.
-    std::chrono::steady_clock::time_point nextWriteTime{};
-    bool firstFrame = true;
-
     while (true)
     {
         {
@@ -114,27 +103,6 @@ void SecondaryViewport::writeThreadFunc()
             }
             frameReady_ = false;
             std::swap(localBuf, frameBuffer_); // take ownership; release lock while writing
-        }
-
-        // Pace writes to the configured overlay rate so ffmpeg receives frames
-        // at a steady interval regardless of how eagerly it reads from the pipe.
-        if (frameInterval_.count() > 0)
-        {
-            if (firstFrame)
-            {
-                nextWriteTime = std::chrono::steady_clock::now();
-                firstFrame = false;
-            }
-            else
-            {
-                std::this_thread::sleep_until(nextWriteTime);
-                if (stopThread_.load())
-                {
-                    break;
-                }
-            }
-            // Clamp so we don't accumulate debt if we fall behind.
-            nextWriteTime = std::max(nextWriteTime, std::chrono::steady_clock::now()) + frameInterval_;
         }
 
         if (pipeFd_ == -1)
@@ -200,17 +168,6 @@ void SecondaryViewport::writeThreadFunc()
 
 void SecondaryViewport::draw()
 {
-    // Rate limiting: skip render and readback entirely if too soon.
-    if (frameInterval_.count() > 0)
-    {
-        auto now = std::chrono::steady_clock::now();
-        if (now - lastFrameTime_ < frameInterval_)
-        {
-            return;
-        }
-        lastFrameTime_ = now;
-    }
-
     BeginTextureMode(renderTex_);
     ClearBackground(BLANK);
     page_.draw();
