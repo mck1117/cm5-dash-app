@@ -15,13 +15,12 @@
 namespace ui
 {
 
-SecondaryViewport::SecondaryViewport(
-    const nlohmann::json& cfg, const data::ChannelProvider& channels, int inheritedFd)
+SecondaryViewport::SecondaryViewport(const nlohmann::json& cfg, const data::ChannelProvider& channels, int inheritedFd)
     : width_(cfg.value("width", 1280))
     , height_(cfg.value("height", 720))
     , pipePath_(cfg.value("pipe", "/tmp/raydash_overlay"))
     , renderTex_(LoadRenderTexture(width_, height_))
-    , page_(cfg, channels, PageDimensions{ static_cast<float>(width_), static_cast<float>(height_) })
+    , page_(cfg, channels, PageDimensions{static_cast<float>(width_), static_cast<float>(height_)})
     , pipeFd_(inheritedFd)
     , pixelBuf_(static_cast<size_t>(width_) * static_cast<size_t>(height_) * 4)
     , frameBuffer_(static_cast<size_t>(width_) * static_cast<size_t>(height_) * 4)
@@ -153,7 +152,7 @@ void SecondaryViewport::writeThreadFunc()
         size_t remaining = localBuf.size();
         while (remaining > 0 && !stopThread_.load())
         {
-            struct pollfd pfd{ pipeFd_, POLLOUT, 0 };
+            struct pollfd pfd{pipeFd_, POLLOUT, 0};
             int ret = poll(&pfd, 1, 50); // 50 ms timeout
             if (stopThread_.load())
             {

@@ -63,7 +63,7 @@ public:
     int releasePipe();
 
 private:
-    void tryOpenPipe();   // called only from write thread
+    void tryOpenPipe(); // called only from write thread
     void writeThreadFunc();
 
     int width_;
@@ -71,17 +71,17 @@ private:
     std::string pipePath_;
     RenderTexture2D renderTex_{};
     Page page_;
-    int pipeFd_{ -1 };     // owned exclusively by write thread after construction
+    int pipeFd_{-1}; // owned exclusively by write thread after construction
 
-    std::chrono::nanoseconds frameInterval_{ 0 };          // 0 = no rate limit
+    std::chrono::nanoseconds frameInterval_{0};             // 0 = no rate limit
     std::chrono::steady_clock::time_point lastFrameTime_{}; // time of last readback
 
-    std::vector<uint8_t> pixelBuf_;   // main thread: GPU readback target
+    std::vector<uint8_t> pixelBuf_;    // main thread: GPU readback target
     std::vector<uint8_t> frameBuffer_; // shared: protected by frameMutex_
     std::mutex frameMutex_;
     std::condition_variable frameCV_;
-    bool frameReady_{ false };
-    std::atomic<bool> stopThread_{ false };
+    bool frameReady_{false};
+    std::atomic<bool> stopThread_{false};
     std::thread writeThread_;
 };
 
