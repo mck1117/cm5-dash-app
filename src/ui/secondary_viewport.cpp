@@ -86,8 +86,10 @@ void SecondaryViewport::tryOpenPipe()
     int flags = fcntl(fd, F_GETFL);
     fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
 
-    // Request a larger pipe buffer to reduce kernel round-trips.
-    fcntl(fd, F_SETPIPE_SZ, 1 << 20); // 1 MiB; kernel grants what it can
+    // Set pipe buffer to exactly one frame so the write thread blocks after
+    // each frame until ffmpeg consumes it, preventing burst writes.
+    long frameBytes = static_cast<long>(width_) * static_cast<long>(height_) * 4;
+    fcntl(fd, F_SETPIPE_SZ, frameBytes);
 
     pipeFd_ = fd;
 }
