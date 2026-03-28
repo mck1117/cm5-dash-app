@@ -193,7 +193,7 @@ ReloadResult reload(const std::string& configPath)
         rcUploader.emplace(*channelManager, std::move(rcHost), rcPort, std::move(rcDeviceId), rcRate);
     }
 
-    return { std::filesystem::last_write_time(configPath), config };
+    return {std::filesystem::last_write_time(configPath), config};
 }
 } // anonymous namespace
 

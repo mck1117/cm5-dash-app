@@ -9,10 +9,8 @@
 class TestChannelProvider : public data::ChannelProviderBase
 {
 public:
-    data::TimeoutChannel* addChannel(const std::string& name,
-                                     const std::string& unit = "",
-                                     int timeoutMs = 60000,
-                                     size_t digits = 0)
+    data::TimeoutChannel*
+    addChannel(const std::string& name, const std::string& unit = "", int timeoutMs = 60000, size_t digits = 0)
     {
         auto channel = std::make_unique<data::TimeoutChannel>(name, unit, timeoutMs, digits);
         data::TimeoutChannel* ptr = channel.get();

@@ -13,9 +13,7 @@ namespace ui
 class Pager
 {
 public:
-    Pager(const nlohmann::json& pagesJson,
-          const nlohmann::json& pagerConfig,
-          const data::ChannelProvider& channels);
+    Pager(const nlohmann::json& pagesJson, const nlohmann::json& pagerConfig, const data::ChannelProvider& channels);
 
     Pager(const Pager&) = delete;
     Pager& operator=(const Pager&) = delete;

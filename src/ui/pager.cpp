@@ -6,9 +6,7 @@
 namespace ui
 {
 
-Pager::Pager(const nlohmann::json& pagesJson,
-             const nlohmann::json& pagerConfig,
-             const data::ChannelProvider& channels)
+Pager::Pager(const nlohmann::json& pagesJson, const nlohmann::json& pagerConfig, const data::ChannelProvider& channels)
 {
     pages_.reserve(pagesJson.size());
 
