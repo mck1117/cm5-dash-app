@@ -16,7 +16,7 @@
 
 namespace data
 {
-class ChannelProvider;
+struct ChannelProvider;
 }
 
 namespace ui
