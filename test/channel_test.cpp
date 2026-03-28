@@ -201,7 +201,6 @@ TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites)
 // ChannelProviderBase tests
 // =============================================================================
 
-
 TEST(ChannelProviderBaseTest, EmptyProviderReturnsNullptr)
 {
     TestChannelProvider provider;
