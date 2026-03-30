@@ -212,8 +212,6 @@ int main(int argc, char** argv)
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
 
 #ifdef ROTATE_DISPLAY
-    // Camera2D cam = {0};
-
     // Physical screen is portrait
     int screenW = DISPLAY_HEIGHT;
     int screenH = DISPLAY_WIDTH;
