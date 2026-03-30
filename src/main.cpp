@@ -309,11 +309,12 @@ int main(int argc, char** argv)
         EndDrawing();
     }
 
+    secondaryViewport.reset();
+    pager.reset();
+
     CloseWindow();
 
     rcUploader.reset();
     logger.reset();
-    secondaryViewport.reset();
-    pager.reset();
     channelManager.reset();
 }
