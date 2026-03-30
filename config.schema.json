@@ -1,0 +1,476 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "raydash config",
+  "description": "Configuration for the raydash dashboard application",
+  "type": "object",
+  "required": [
+    "providers",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "providers": {
+      "description": "Data sources that supply telemetry channels",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "can": {
+          "description": "CAN bus interfaces to read from. Each entry configures one interface.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "messages"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "interface": {
+                "description": "CAN network interface name",
+                "type": "string",
+                "default": "can0"
+              },
+              "messages": {
+                "description": "CAN messages to decode on this interface",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "channels"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "description": "CAN message ID (decimal or hex integer)",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 536870911
+                    },
+                    "timeoutMs": {
+                      "description": "Milliseconds before channels from this message are considered stale",
+                      "type": "integer",
+                      "default": 1000,
+                      "minimum": 0
+                    },
+                    "channels": {
+                      "description": "Fields to extract from this CAN message",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "bitpos",
+                          "length"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "description": "Channel name used to reference this value in gauges and logger",
+                            "type": "string"
+                          },
+                          "bitpos": {
+                            "description": "Starting bit position within the 64-bit CAN frame (0-63)",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 63
+                          },
+                          "length": {
+                            "description": "Number of bits to extract",
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 32
+                          },
+                          "type": {
+                            "description": "How to interpret the raw bits",
+                            "type": "string",
+                            "enum": [
+                              "unsigned",
+                              "signed",
+                              "float"
+                            ],
+                            "default": "unsigned"
+                          },
+                          "big_endian": {
+                            "description": "Byte order of the field in the CAN frame",
+                            "type": "boolean",
+                            "default": true
+                          },
+                          "factor": {
+                            "description": "Scaling factor: value = raw * factor + offset",
+                            "type": "number",
+                            "default": 1.0
+                          },
+                          "offset": {
+                            "description": "Offset after scaling: value = raw * factor + offset",
+                            "type": "number",
+                            "default": 0.0
+                          },
+                          "unit": {
+                            "description": "Unit of measurement displayed on gauges (e.g. \"C\", \"kph\", \"rpm\")",
+                            "type": "string",
+                            "default": ""
+                          },
+                          "digits": {
+                            "description": "Default decimal places for display and logging",
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "lm-sensors": {
+          "description": "System hardware sensors via libsensors. Each entry maps one sensor feature to a channel.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "chip",
+              "feature"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "Channel name used to reference this value in gauges and logger",
+                "type": "string"
+              },
+              "chip": {
+                "description": "libsensors chip identifier (e.g. \"cpu_thermal-virtual-0\")",
+                "type": "string"
+              },
+              "feature": {
+                "description": "libsensors feature name on the chip (e.g. \"temp1\")",
+                "type": "string"
+              },
+              "digits": {
+                "description": "Default decimal places for display and logging",
+                "type": "number",
+                "minimum": 0,
+                "default": 0
+              }
+            }
+          }
+        },
+        "gpsd": {
+          "description": "GPS data via gpsd. Provides latitude, longitude, altitude, speed, heading, gps.satellites, gps.eph, gps.mode channels.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "host": {
+              "description": "gpsd host address",
+              "type": "string",
+              "default": "localhost"
+            },
+            "port": {
+              "description": "gpsd port number",
+              "type": "string",
+              "default": "2947"
+            }
+          }
+        },
+        "csv": {
+          "description": "CSV file playback provider for testing/development without live CAN data. Each column header becomes a channel name.",
+          "type": "object",
+          "required": [
+            "file"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "description": "Path to the CSV file to replay",
+              "type": "string"
+            },
+            "skip": {
+              "description": "Skip the first N seconds of data",
+              "type": "number",
+              "default": 0.0,
+              "minimum": 0
+            },
+            "rate": {
+              "description": "Playback rate multiplier (1.0 = real-time, 2.0 = double speed)",
+              "type": "number",
+              "default": 1.0,
+              "exclusiveMinimum": 0
+            },
+            "skipFields": {
+              "description": "Column names to exclude from channel creation",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "pages": {
+      "description": "Display pages. The app shows one page at a time; use pager to switch between them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Page name (informational only)",
+            "type": "string"
+          },
+          "gauges": {
+            "description": "Gauges to display on this page",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/gauge"
+            }
+          }
+        }
+      }
+    },
+    "pager": {
+      "description": "Controls how the user switches between pages. Omit to show only the first page.",
+      "type": "object",
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "\"selector\": a channel value selects the page index directly. \"next_prev\": two momentary channels advance/retreat.",
+          "type": "string",
+          "enum": [
+            "selector",
+            "next_prev"
+          ]
+        },
+        "channel": {
+          "description": "[selector mode] Channel whose rounded value is used as the page index (0-based)",
+          "type": "string"
+        },
+        "next": {
+          "description": "[next_prev mode] Channel name; a rising edge (0→>0) advances to the next page",
+          "type": "string"
+        },
+        "prev": {
+          "description": "[next_prev mode] Channel name; a rising edge (0→>0) goes to the previous page",
+          "type": "string"
+        },
+        "wrap": {
+          "description": "[next_prev mode] Whether advancing past the last page wraps to the first",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "lap_timer": {
+      "description": "Lap timing using GPS position against a spline-based track model. Provides lap.* channels.",
+      "type": "object",
+      "required": [
+        "trackPath"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "trackPath": {
+          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line",
+          "type": "string"
+        },
+        "latitudeChannel": {
+          "description": "Channel name for GPS latitude",
+          "type": "string",
+          "default": "latitude"
+        },
+        "longitudeChannel": {
+          "description": "Channel name for GPS longitude",
+          "type": "string",
+          "default": "longitude"
+        },
+        "distanceIntervalM": {
+          "description": "Distance between lap profile sample points in metres. Smaller = more resolution, more memory.",
+          "type": "number",
+          "default": 10.0,
+          "exclusiveMinimum": 0
+        },
+        "filterTimeConstant": {
+          "description": "EMA filter time constant (seconds) applied to predicted lap time and delta channels",
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0
+        }
+      }
+    },
+    "log": {
+      "description": "Background CSV logger that records all channels to a timestamped file",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dir": {
+          "description": "Directory for log files. Files are named YYYY-MM-DDTHH-MM-SSZ.log",
+          "type": "string",
+          "default": "."
+        },
+        "rate": {
+          "description": "Logging frequency in Hz",
+          "type": "number",
+          "default": 10,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "racecapture": {
+      "description": "Live telemetry upload to RaceCapture / Podium Live",
+      "type": "object",
+      "required": [
+        "deviceId"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "description": "RaceCapture telemetry server host",
+          "type": "string",
+          "default": "telemetry.podium.live"
+        },
+        "port": {
+          "description": "RaceCapture telemetry server port",
+          "type": "integer",
+          "default": 8080
+        },
+        "deviceId": {
+          "description": "Unique device identifier registered with RaceCapture",
+          "type": "string"
+        },
+        "rate": {
+          "description": "Upload frequency in Hz",
+          "type": "number",
+          "default": 10,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "overlay": {
+      "description": "Secondary viewport that renders a gauge layer to a named pipe as raw RGBA frames (for ffmpeg compositing)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "description": "Overlay frame width in pixels",
+          "type": "integer",
+          "default": 1280,
+          "minimum": 1
+        },
+        "height": {
+          "description": "Overlay frame height in pixels",
+          "type": "integer",
+          "default": 720,
+          "minimum": 1
+        },
+        "pipe": {
+          "description": "Named pipe path. Read with: ffmpeg -f rawvideo -pixel_format rgba -video_size WxH -framerate 30 -i <pipe> -vf vflip out.mp4",
+          "type": "string",
+          "default": "/tmp/raydash_overlay"
+        },
+        "gauges": {
+          "description": "Gauges to render into the overlay (same format as pages[].gauges)",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/gauge"
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "gauge": {
+      "description": "A single gauge widget placed on a page or overlay",
+      "type": "object",
+      "required": [
+        "channel",
+        "center_x",
+        "center_y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "type": {
+          "description": "Gauge widget type",
+          "type": "string",
+          "enum": [
+            "digital_gauge",
+            "bargraph"
+          ],
+          "default": "digital_gauge"
+        },
+        "channel": {
+          "description": "Name of the channel to display",
+          "type": "string"
+        },
+        "label": {
+          "description": "Text label shown below/above the value. Defaults to the channel name.",
+          "type": "string"
+        },
+        "center_x": {
+          "description": "Horizontal centre of the gauge in normalised display coordinates (0.0 = left edge, 1.0 = right edge)",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "center_y": {
+          "description": "Vertical centre of the gauge in normalised display coordinates (0.0 = bottom edge, 1.0 = top edge)",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "width": {
+          "description": "Gauge width as a fraction of the display width",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0
+        },
+        "height": {
+          "description": "Gauge height as a fraction of the display height",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0
+        },
+        "format": {
+          "description": "Overrides how the channel value is formatted. Omit to use the channel's default digit count.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "description": "\"\" or omit for numeric; \"time\" formats seconds as M:SS.f",
+              "type": "string",
+              "enum": [
+                "",
+                "time"
+              ],
+              "default": ""
+            },
+            "digits": {
+              "description": "Decimal places (numeric) or fractional seconds digits (time)",
+              "type": "integer",
+              "minimum": 0,
+              "default": 1
+            }
+          }
+        },
+        "min": {
+          "description": "[bargraph only] Value mapped to the empty end of the bar",
+          "type": "number",
+          "default": 0.0
+        },
+        "max": {
+          "description": "[bargraph only] Value mapped to the full end of the bar",
+          "type": "number",
+          "default": 100.0
+        }
+      }
+    }
+  }
+}

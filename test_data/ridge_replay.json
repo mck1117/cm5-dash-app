@@ -1,4 +1,5 @@
 {
+    "$schema": "../config.schema.json",
     "log": {
         "rate": 50
     },
