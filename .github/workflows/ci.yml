@@ -61,5 +61,5 @@ jobs:
         run: cmake --build build -j$(nproc)
 
       - name: Run tests
-        run: ./build/test/raydash_test
+        run: ./test/raydash_test
         working-directory: ./build
