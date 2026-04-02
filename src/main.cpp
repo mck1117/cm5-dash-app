@@ -20,11 +20,6 @@
 #include <nlohmann/json.hpp>
 #include <raylib.h>
 
-#define DISPLAY_WIDTH 1280
-#define DISPLAY_HEIGHT 720
-
-#define ROTATE_DISPLAY
-
 // Async-signal-safe crash handler
 static void crashHandler(int sig)
 {
@@ -210,28 +205,24 @@ int main(int argc, char** argv)
     auto [lastConfigTime, lastConfig] = reload(filename);
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
+    InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
 
-#ifdef ROTATE_DISPLAY
-    // Physical screen is portrait
-    int screenW = DISPLAY_HEIGHT;
-    int screenH = DISPLAY_WIDTH;
+    int screenW = GetScreenWidth();
+    int screenH = GetScreenHeight();
+    bool rotateDisplay = screenH > screenW;
 
-    // Logical space you WANT: 1280x720 (landscape)
-    int logicalW = DISPLAY_WIDTH;
-    int logicalH = DISPLAY_HEIGHT;
+    // Logical space: always landscape (wider than tall)
+    int logicalW = rotateDisplay ? screenH : screenW;
+    int logicalH = rotateDisplay ? screenW : screenH;
 
     Camera2D cam{};
-
-    // Rotate 90 degrees clockwise around the screen center
-    cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
-    cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
-    cam.rotation = 90.0f; // rotate to landscape
-    cam.zoom = 1.0f;
-
-    InitWindow(DISPLAY_HEIGHT, DISPLAY_WIDTH, "dash");
-#else
-    InitWindow(DISPLAY_WIDTH, DISPLAY_HEIGHT, "dash");
-#endif
+    if (rotateDisplay)
+    {
+        cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
+        cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
+        cam.rotation = 90.0f;
+        cam.zoom = 1.0f;
+    }
 
     if (lastConfig.contains("overlay"))
     {
@@ -292,17 +283,19 @@ int main(int argc, char** argv)
             secondaryViewport->draw();
         }
 
-#ifdef ROTATE_DISPLAY
-        BeginMode2D(cam);
-#endif
+        if (rotateDisplay)
+        {
+            BeginMode2D(cam);
+        }
 
         ClearBackground(BLACK);
 
         pager->draw();
 
-#ifdef ROTATE_DISPLAY
-        EndMode2D();
-#endif
+        if (rotateDisplay)
+        {
+            EndMode2D();
+        }
 
         EndDrawing();
     }

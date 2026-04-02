@@ -125,7 +125,7 @@ Channels provided by LapTimer:
 - **Thread Safety**: CAN provider runs in background thread; TimeoutChannel uses mutex for thread-safe read/write
 - **No RTTI**: Project compiles with `-fno-rtti`, avoid dynamic_cast
 - **Address Sanitizer Enabled**: Built with `-fsanitize=address,undefined` for debug builds
-- **Display Rotation**: `ROTATE_DISPLAY` define in main.cpp rotates 1280x720 logical landscape space to fit 720x1280 physical portrait screen
+- **Display Rotation**: At startup, native resolution is detected via `GetScreenWidth()`/`GetScreenHeight()` after `InitWindow(0, 0, ...)`. If the screen is taller than wide, a 90° Camera2D rotation is applied so the logical space is always landscape (width × height).
 - **Strict Compiler Flags**: `-Werror -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor`
 
 ### Key Ownership Patterns
