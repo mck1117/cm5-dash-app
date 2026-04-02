@@ -39,3 +39,5 @@ AlignOperands: Align
 
 BinPackArguments: false
 BinPackParameters: false
+
+InsertBraces: true
