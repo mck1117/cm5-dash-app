@@ -418,7 +418,9 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
     {
         std::cout << "    [" << trackPoints[i].x << ", " << trackPoints[i].y << "]";
         if (i < trackPoints.size() - 1)
+        {
             std::cout << ",";
+        }
         std::cout << "\n";
     }
     std::cout << "  ],\n";
@@ -432,7 +434,9 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
             double t = static_cast<double>(i) / pointsPerSegment;
             Vector2 p = segment.evaluate(t);
             if (!first)
+            {
                 std::cout << ",\n";
+            }
             first = false;
             std::cout << "    [" << p.x << ", " << p.y << "]";
         }
@@ -453,7 +457,9 @@ void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegmen
         std::cout << "      \"startDistance\": " << seg.startDistance << "\n";
         std::cout << "    }";
         if (i < segments.size() - 1)
+        {
             std::cout << ",";
+        }
         std::cout << "\n";
     }
     std::cout << "  ],\n";

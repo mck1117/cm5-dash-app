@@ -310,7 +310,9 @@ TEST_F(LoggerTest, LogsAtApproximateRate)
     for (size_t i = 2; i < lines.size(); ++i)
     {
         if (!lines[i].empty())
+        {
             dataLines++;
+        }
     }
 
     // Expected: durationMs / (1000/logRateHz) = 200 / 50 = 4 lines
