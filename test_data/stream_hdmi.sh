@@ -1,6 +1,6 @@
 #!/bin/bash
 
-MAIN_CAM=/dev/video3
+MAIN_CAM=/dev/video2
 REAR_CAM=/dev/video0
 
 OVERLAY_FPS=30
@@ -11,7 +11,7 @@ ffmpeg \
   -f v4l2 -input_format mjpeg -framerate 30 -video_size 1280x720 -thread_queue_size 4 -i $MAIN_CAM \
   -f rawvideo -pixel_format rgba -video_size 1280x$OVERLAY_HEIGHT -framerate $OVERLAY_FPS \
   -thread_queue_size 8 -i /tmp/stream_overlay \
-  -f v4l2 -input_format mjpeg -framerate 30 -thread_queue_size 4 -i $REAR_CAM \
+  -f v4l2 -input_format mjpeg -framerate 30 -video_size 1280x720 -thread_queue_size 4 -i $REAR_CAM \
   -filter_complex "
     [0:v]fps=30[cam];
     [1:v]vflip[overlay];
