@@ -355,7 +355,8 @@
                 "chip": "nvme-pci-1010",
                 "feature": "temp1"
             }
-        ]
+        ],
+        "gpsd": {}
     },
     "pages": [
         {
