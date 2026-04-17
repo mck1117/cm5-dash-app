@@ -12,4 +12,4 @@ mkdir -p "$LOGDIR"
 echo "Logging $IFACE to $LOGDIR/$FILENAME"
 echo "Press Ctrl+C to stop."
 
-candump -t a -n 0 "$IFACE" > "$LOGDIR/$FILENAME"
+candump -t a "$IFACE" > "$LOGDIR/$FILENAME"
