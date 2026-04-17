@@ -1,7 +1,8 @@
 {
     "$schema": "config.schema.json",
     "log": {
-        "rate": 50
+        "rate": 50,
+        "dir": "/home/pi/logs"
     },
     "providers": {
         "can": [
