@@ -76,7 +76,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
             int digits = chCfg.value("digits", 0);
             float factor = chCfg.value("factor", 1.0f);
             float offset = chCfg.value("offset", 0.0f);
-            bool bigEndian = chCfg.value("big_endian", true);
+            bool bigEndian = chCfg.value("big_endian", false);
             DataType type = makeDataType(chCfg.value("type", "unsigned"));
 
             auto channel = std::make_unique<CanChannel>(name, unit, timeoutMs, digits);
