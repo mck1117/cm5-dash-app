@@ -364,8 +364,8 @@
         "filterTimeConstant": 1
     },
     "overlay": {
-        "width": 1280,
-        "height": 100,
+        "width": 1920,
+        "height": 150,
         "pipe": "/tmp/stream_overlay",
         "gauges": [
             {

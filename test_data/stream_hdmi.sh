@@ -4,19 +4,19 @@ MAIN_CAM=/dev/video2
 REAR_CAM=/dev/video0
 
 OVERLAY_FPS=30
-OVERLAY_HEIGHT=100
-REAR_CAM_HEIGHT=150
+OVERLAY_HEIGHT=150
+REAR_CAM_HEIGHT=220
 
 ffmpeg \
-  -f v4l2 -input_format mjpeg -framerate 30 -video_size 1280x720 -thread_queue_size 4 -i $MAIN_CAM \
-  -f rawvideo -pixel_format rgba -video_size 1280x$OVERLAY_HEIGHT -framerate $OVERLAY_FPS \
+  -f v4l2 -input_format mjpeg -framerate 30 -video_size 1920x1080 -thread_queue_size 4 -i $MAIN_CAM \
+  -f rawvideo -pixel_format rgba -video_size 1920x$OVERLAY_HEIGHT -framerate $OVERLAY_FPS \
   -thread_queue_size 8 -i /tmp/stream_overlay \
-  -f v4l2 -input_format mjpeg -framerate 30 -video_size 1280x720 -thread_queue_size 4 -i $REAR_CAM \
+  -f v4l2 -input_format mjpeg -framerate 30 -video_size 1920x1080 -thread_queue_size 4 -i $REAR_CAM \
   -filter_complex "
     [0:v]fps=30[cam];
     [1:v]vflip[overlay];
     [cam][overlay]overlay=0:H-$OVERLAY_HEIGHT[base];
-    [2:v]fps=30,crop=1280:$REAR_CAM_HEIGHT:(iw-1280)/2:(ih-$REAR_CAM_HEIGHT)/2,hflip[rear];
+    [2:v]fps=30,crop=1920:$REAR_CAM_HEIGHT:(iw-1920)/2:(ih-$REAR_CAM_HEIGHT)/2,hflip[rear];
     [base][rear]overlay=0:0[out]" \
   -map "[out]" \
   -pix_fmt rgb565le -f fbdev /dev/fb0
