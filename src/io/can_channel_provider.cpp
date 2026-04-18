@@ -280,21 +280,22 @@ void CanChannelProvider::Decoder::decode(const CanFrame& frame)
 
 uint32_t CanChannelProvider::Decoder::extractBits(uint64_t data) const
 {
-    uint64_t mask = (1ULL << length_) - 1;
-
-    uint8_t shift;
+    const uint64_t mask = (1ULL << length_) - 1;
+    size_t shift;
 
     if (bigEndian_)
     {
+        // DBC/Motorola: bitpos names the signal's MSB in sawtooth numbering
+        // (bit 7 = byte 0 MSB, bit 15 = byte 1 MSB, ...). Byte-swapping the
+        // frame lays bits out MSB-first, which makes the signal contiguous;
+        // the signal's MSB then sits at msbPos, and its LSB length-1 below.
         data = swap_uint64_t(data);
-
-        // I don't love this, but it works!?
-        const int8_t shiftCorrection[8] = {-7, -5, -3, -1, 1, 3, 5, 7};
-        shift = 64 - bitpos_ - length_ + shiftCorrection[bitpos_ % 8];
+        const size_t msbPos = (7 - bitpos_ / 8) * 8 + (bitpos_ % 8);
+        shift = msbPos - length_ + 1;
     }
     else
     {
-        // Little endian is easy, just shift by bitpos
+        // Intel: bitpos names the signal's LSB directly in native layout.
         shift = bitpos_;
     }
 
