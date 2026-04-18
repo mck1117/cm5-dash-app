@@ -15,14 +15,14 @@
                             {
                                 "name": "EngineSpeed",
                                 "unit": "rpm",
-                                "bitpos": 16,
+                                "bitpos": 15,
                                 "length": 16,
                                 "factor": 0.25
                             },
                             {
                                 "name": "AccelPedal",
                                 "unit": "%",
-                                "bitpos": 32,
+                                "bitpos": 39,
                                 "length": 8,
                                 "factor": 0.392157
                             }
@@ -34,7 +34,7 @@
                             {
                                 "name": "TransmissionOutputSpeed",
                                 "unit": "rpm",
-                                "bitpos": 32,
+                                "bitpos": 31,
                                 "length": 16,
                                 "factor": 0.25
                             }
@@ -46,7 +46,7 @@
                             {
                                 "name": "EngineTorqueActual",
                                 "unit": "Nm",
-                                "bitpos": 8,
+                                "bitpos": 3,
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
@@ -55,7 +55,7 @@
                             {
                                 "name": "EngineTorqueDriverRequested",
                                 "unit": "Nm",
-                                "bitpos": 24,
+                                "bitpos": 19,
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
@@ -74,7 +74,7 @@
                             {
                                 "name": "InstantaneousFuelFlow",
                                 "unit": "g/s",
-                                "bitpos": 24,
+                                "bitpos": 23,
                                 "length": 16,
                                 "factor": 0.000976562
                             }
@@ -86,7 +86,7 @@
                             {
                                 "name": "MassAirFlow",
                                 "unit": "g/s",
-                                "bitpos": 8,
+                                "bitpos": 23,
                                 "length": 16,
                                 "factor": 0.01
                             }
@@ -98,13 +98,13 @@
                             {
                                 "name": "ClutchPedalPosition",
                                 "unit": "%",
-                                "bitpos": 56,
+                                "bitpos": 63,
                                 "length": 8,
                                 "factor": 0.392157
                             },
                             {
                                 "name": "TransmissionGear",
-                                "bitpos": 0,
+                                "bitpos": 3,
                                 "length": 4
                             }
                         ]
@@ -115,7 +115,7 @@
                             {
                                 "name": "EngineTorqueMinimum",
                                 "unit": "Nm",
-                                "bitpos": 24,
+                                "bitpos": 19,
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
@@ -124,7 +124,7 @@
                             {
                                 "name": "EngineTorqueMaximum",
                                 "unit": "Nm",
-                                "bitpos": 8,
+                                "bitpos": 3,
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848,
@@ -133,7 +133,7 @@
                             {
                                 "name": "ManifoldAbsolutePressure",
                                 "unit": "kPa",
-                                "bitpos": 48,
+                                "bitpos": 55,
                                 "length": 8,
                                 "factor": 0.5
                             }
@@ -145,7 +145,7 @@
                             {
                                 "name": "ThrottlePosition",
                                 "unit": "%",
-                                "bitpos": 8,
+                                "bitpos": 15,
                                 "length": 8,
                                 "factor": 0.392157
                             },
@@ -156,7 +156,7 @@
                             },
                             {
                                 "name": "MalfunctionIndicationRequest",
-                                "bitpos": 0,
+                                "bitpos": 2,
                                 "length": 3
                             },
                             {
@@ -172,7 +172,7 @@
                             {
                                 "name": "FuelConsumptionRate",
                                 "unit": "L/hr",
-                                "bitpos": 40,
+                                "bitpos": 35,
                                 "length": 12,
                                 "factor": 0.025
                             }
@@ -184,19 +184,19 @@
                             {
                                 "name": "VehicleSpeed",
                                 "unit": "kph",
-                                "bitpos": 8,
+                                "bitpos": 6,
                                 "length": 15,
                                 "factor": 0.015625
                             }
                         ]
                     },
                     {
-                        "id": 1001,
+                        "id": 1017,
                         "channels": [
                             {
                                 "name": "FuelInjectedRollingCount",
                                 "unit": "L",
-                                "bitpos": 16,
+                                "bitpos": 15,
                                 "length": 16,
                                 "factor": 3.05176e-05
                             }
@@ -207,7 +207,7 @@
                         "channels": [
                             {
                                 "name": "EngineFuelControlState",
-                                "bitpos": 0,
+                                "bitpos": 1,
                                 "length": 2
                             }
                         ]
@@ -218,26 +218,26 @@
                             {
                                 "name": "CoolantTemp",
                                 "unit": "C",
-                                "bitpos": 16,
+                                "bitpos": 23,
                                 "length": 8,
                                 "offset": -40
                             },
                             {
                                 "name": "IntakeTemp",
                                 "unit": "C",
-                                "bitpos": 24,
+                                "bitpos": 31,
                                 "length": 8,
                                 "offset": -40
                             }
                         ]
                     },
                     {
-                        "id": 1233,
+                        "id": 1225,
                         "channels": [
                             {
                                 "name": "TransTemp",
                                 "unit": "C",
-                                "bitpos": 16,
+                                "bitpos": 15,
                                 "length": 8,
                                 "factor": 0.04
                             }
@@ -250,7 +250,7 @@
                                 "name": "OilPress",
                                 "unit": "bar",
                                 "digits": 1,
-                                "bitpos": 16,
+                                "bitpos": 23,
                                 "length": 8,
                                 "factor": 0.04
                             }
@@ -262,11 +262,13 @@
                             {
                                 "name": "Brake Pressure (Input)",
                                 "unit": "bar",
+                                "big_endian": false,
                                 "bitpos": 48,
                                 "length": 8
                             },
                             {
                                 "name": "ST_CLCTR",
+                                "big_endian": false,
                                 "bitpos": 0,
                                 "length": 8
                             },
@@ -283,24 +285,28 @@
                             {
                                 "name": "Brake Pressure (LF)",
                                 "unit": "bar",
+                                "big_endian": false,
                                 "bitpos": 0,
                                 "length": 8
                             },
                             {
                                 "name": "Brake Pressure (RF)",
                                 "unit": "bar",
+                                "big_endian": false,
                                 "bitpos": 8,
                                 "length": 8
                             },
                             {
                                 "name": "Brake Pressure (LR)",
                                 "unit": "bar",
+                                "big_endian": false,
                                 "bitpos": 16,
                                 "length": 8
                             },
                             {
                                 "name": "Brake Pressure (RR)",
                                 "unit": "bar",
+                                "big_endian": false,
                                 "bitpos": 24,
                                 "length": 8
                             }
@@ -313,6 +319,7 @@
                             {
                                 "name": "Wheel Speed (LF)",
                                 "unit": "kph",
+                                "big_endian": false,
                                 "bitpos": 0,
                                 "length": 16,
                                 "factor": 0.0625,
@@ -321,6 +328,7 @@
                             {
                                 "name": "Wheel Speed (RF)",
                                 "unit": "kph",
+                                "big_endian": false,
                                 "bitpos": 16,
                                 "length": 16,
                                 "factor": 0.0625,
@@ -329,6 +337,7 @@
                             {
                                 "name": "Wheel Speed (LR)",
                                 "unit": "kph",
+                                "big_endian": false,
                                 "bitpos": 32,
                                 "length": 16,
                                 "factor": 0.0625,
@@ -337,6 +346,7 @@
                             {
                                 "name": "Wheel Speed (RR)",
                                 "unit": "kph",
+                                "big_endian": false,
                                 "bitpos": 48,
                                 "length": 16,
                                 "factor": 0.0625,
