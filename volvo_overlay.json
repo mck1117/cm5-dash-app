@@ -372,6 +372,35 @@
                                 "type": "signed"
                             }
                         ]
+                    },
+                    {
+                        "id": 1856,
+                        "channels": [
+                            {
+                                "name": "PmuVoltage",
+                                "bitpos": 7,
+                                "length": 8,
+                                "factor": 0.1
+                            },
+                            {
+                                "name": "PmuTotalCurrent",
+                                "bitpos": 15,
+                                "length": 8,
+                                "unit": "A"
+                            },
+                            {
+                                "name": "PmuLiftPumpCurrent",
+                                "bitpos": 39,
+                                "length": 8,
+                                "unit": "A",
+                                "factor": 0.1
+                            },
+                            {
+                                "name": "FuelResetButton",
+                                "bitpos": 40,
+                                "length": 1
+                            }
+                        ]
                     }
                 ]
             }
@@ -390,7 +419,8 @@
         "latitudeChannel": "Latitude",
         "longitudeChannel": "Longitude",
         "distanceIntervalM": 5,
-        "filterTimeConstant": 1
+        "filterTimeConstant": 1,
+        "resetChannel": "FuelResetButton"
     },
     "overlay": {
         "width": 1920,
