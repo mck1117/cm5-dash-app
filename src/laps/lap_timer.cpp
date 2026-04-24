@@ -37,12 +37,12 @@ namespace lap_timer
 static constexpr int kNoExpire = 24 * 60 * 60 * 1000;
 
 LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
-                   TrackPositionFinder tpf,
+                   std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                    double distanceIntervalM,
                    double filterTimeConstant,
                    data::Channel* resetChannel)
     : getPosition_(std::move(getPosition))
-    , tpf_(std::move(tpf))
+    , findPosition_(std::move(findPosition))
     , distanceIntervalM_(distanceIntervalM)
     , resetChannel_(resetChannel)
     , predictedFilter_(filterTimeConstant)
@@ -296,7 +296,7 @@ std::optional<FindPositionResult> LapTimer::updatePosition()
     positionXChannel_.set(position->x);
     positionYChannel_.set(position->y);
 
-    auto trackPosition = tpf_.findPosition(position.value());
+    auto trackPosition = findPosition_(position.value());
     if (!trackPosition)
     {
         // Vehicle position is valid, but position on track is not (maybe you're in the pits?)
@@ -406,7 +406,10 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
 
             return result;
         },
-        std::move(finder),
+        [finder = std::move(finder)](Vector2 p) mutable -> std::optional<FindPositionResult>
+        {
+            return finder.findPosition(p);
+        },
         distanceIntervalM,
         filterTimeConstant,
         resetChannel);

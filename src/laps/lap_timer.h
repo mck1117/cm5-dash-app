@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -27,7 +28,7 @@ class LapTimer : public data::ChannelProviderBase
 {
 public:
     explicit LapTimer(std::function<std::optional<Vector2>()> getPosition,
-                      TrackPositionFinder tpf,
+                      std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                       double distanceIntervalM,
                       double filterTimeConstant,
                       data::Channel* resetChannel = nullptr);
@@ -53,7 +54,7 @@ private:
     static std::optional<LapSample> interpolateAtDistance(const LapProfile& profile, double distance, double intervalM);
 
     const std::function<std::optional<Vector2>()> getPosition_;
-    TrackPositionFinder tpf_;
+    std::function<std::optional<FindPositionResult>(Vector2)> findPosition_;
 
     // Configuration
     const double distanceIntervalM_;

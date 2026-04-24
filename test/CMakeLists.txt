@@ -5,6 +5,7 @@ target_sources(raydash_test
         can_channel_provider_test.cpp
         channel_test.cpp
         csv_channel_provider_test.cpp
+        lap_timer_test.cpp
         logger_test.cpp
         pager_test.cpp
     )
