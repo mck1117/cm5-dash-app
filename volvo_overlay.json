@@ -10,6 +10,25 @@
                 "interface": "can0",
                 "messages": [
                     {
+                        "id": 100,
+                        "channels": [
+                            {
+                                "name": "Latitude",
+                                "bitpos": 0,
+                                "length": 32,
+                                "factor": 1e-7,
+                                "type": "signed"
+                            },
+                            {
+                                "name": "Longitude",
+                                "bitpos": 32,
+                                "length": 32,
+                                "factor": 1e-7,
+                                "type": "signed"
+                            }
+                        ]
+                    },
+                    {
                         "id": 201,
                         "channels": [
                             {
@@ -379,8 +398,20 @@
         "pipe": "/tmp/stream_overlay",
         "gauges": [
             {
-                "center_x": 0.622,
+                "center_x": 0.134,
                 "center_y": 0.775,
+                "channel": "lap.lastTime",
+                "label": "Last Lap",
+                "width": 0.22,
+                "height": 0.45,
+                "format": {
+                    "type": "time",
+                    "digits": 1
+                }
+            },
+            {
+                "center_x": 0.134,
+                "center_y": 0.225,
                 "channel": "lap.bestTime",
                 "label": "Best Lap",
                 "width": 0.22,
@@ -391,8 +422,8 @@
                 }
             },
             {
-                "center_x": 0.622,
-                "center_y": 0.225,
+                "center_x": 0.378,
+                "center_y": 0.775,
                 "channel": "lap.predictedTime",
                 "label": "Pred Lap",
                 "width": 0.22,
@@ -401,6 +432,37 @@
                     "type": "time",
                     "digits": 1
                 }
+            },
+            {
+                "center_x": 0.378,
+                "center_y": 0.225,
+                "channel": "lap.deltaFromBest",
+                "label": "Delta",
+                "width": 0.22,
+                "height": 0.45,
+                "format": {
+                    "type": "time",
+                    "digits": 1
+                }
+            },
+            {
+                "center_x": 0.622,
+                "center_y": 0.775,
+                "channel": "AccelPedal",
+                "label": "Accel",
+                "width": 0.22,
+                "height": 0.45,
+                "format": {
+                    "digits": 0
+                }
+            },
+            {
+                "center_x": 0.622,
+                "center_y": 0.225,
+                "channel": "Brake Pressure (Input)",
+                "label": "Brk",
+                "width": 0.22,
+                "height": 0.45
             },
             {
                 "center_x": 0.866,
