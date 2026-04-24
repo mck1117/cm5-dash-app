@@ -29,12 +29,14 @@ public:
     explicit LapTimer(std::function<std::optional<Vector2>()> getPosition,
                       TrackPositionFinder tpf,
                       double distanceIntervalM,
-                      double filterTimeConstant);
+                      double filterTimeConstant,
+                      data::Channel* resetChannel = nullptr);
     void update();
     void update(std::chrono::steady_clock::time_point now);
 
 private:
     std::optional<FindPositionResult> updatePosition();
+    void resetBests();
 
     // Sample elapsed time and cross-track at distance intervals during the current lap
     void sampleDistanceIntervals(double currentDistance,
@@ -55,6 +57,8 @@ private:
 
     // Configuration
     const double distanceIntervalM_;
+    data::Channel* resetChannel_;
+    bool lastResetActive_{false};
 
     // EMA filters for predicted time and delta
     EmaFilter predictedFilter_;

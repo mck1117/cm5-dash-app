@@ -67,6 +67,12 @@ public:
         value_ = value;
     }
 
+    void clear()
+    {
+        std::scoped_lock lock(mutex_);
+        expirationTime_ = {};
+    }
+
 private:
     const std::chrono::milliseconds timeoutDuration_;
 

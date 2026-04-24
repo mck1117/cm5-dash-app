@@ -39,10 +39,12 @@ static constexpr int kNoExpire = 24 * 60 * 60 * 1000;
 LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
                    TrackPositionFinder tpf,
                    double distanceIntervalM,
-                   double filterTimeConstant)
+                   double filterTimeConstant,
+                   data::Channel* resetChannel)
     : getPosition_(std::move(getPosition))
     , tpf_(std::move(tpf))
     , distanceIntervalM_(distanceIntervalM)
+    , resetChannel_(resetChannel)
     , predictedFilter_(filterTimeConstant)
     , deltaFilter_(filterTimeConstant)
     // Track position channels
@@ -157,6 +159,27 @@ void LapTimer::updatePredictedTime(double currentDistance,
     crossTrackDeltaChannel_.set(crossTrackDelta);
 }
 
+void LapTimer::resetBests()
+{
+    lapCount_ = 0;
+    lapStartTime_ = std::nullopt;
+    lastLapFraction_ = 0;
+    lastDistanceFromStart_ = 0;
+    lastCrossTrack_ = 0;
+    lastLapTime_ = 0;
+    bestLapTime_ = 0;
+    currentLapProfile_.clear();
+    referenceLapProfile_.clear();
+    referenceLapTotalTime_ = 0;
+    predictedFilter_.reset();
+    deltaFilter_.reset();
+
+    lapNumberChannel_.clear();
+    lastTimeChannel_.clear();
+    bestTimeChannel_.clear();
+    predictedTimeChannel_.clear();
+}
+
 void LapTimer::update()
 {
     update(steady_clock::now());
@@ -164,6 +187,17 @@ void LapTimer::update()
 
 void LapTimer::update(steady_clock::time_point currentTime)
 {
+    if (resetChannel_)
+    {
+        auto resetVal = resetChannel_->get();
+        bool resetActive = resetVal && *resetVal != 0.0;
+        if (resetActive && !lastResetActive_)
+        {
+            resetBests();
+        }
+        lastResetActive_ = resetActive;
+    }
+
     auto trackPosition = updatePosition();
     if (!trackPosition)
     {
@@ -341,6 +375,16 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
     double distanceIntervalM = j.value("distanceIntervalM", 10.0);
     double filterTimeConstant = j.value("filterTimeConstant", 0.2);
 
+    data::Channel* resetChannel = nullptr;
+    if (j.contains("resetChannel"))
+    {
+        resetChannel = channels.getChannel(j.at("resetChannel").get<std::string>());
+        if (!resetChannel)
+        {
+            std::cerr << "Couldn't find lap timer reset channel: " << j.at("resetChannel") << std::endl;
+        }
+    }
+
     return std::make_unique<LapTimer>(
         [converter, lat, lon]() -> std::optional<Vector2>
         {
@@ -364,7 +408,8 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         },
         std::move(finder),
         distanceIntervalM,
-        filterTimeConstant);
+        filterTimeConstant,
+        resetChannel);
 }
 
 } // namespace lap_timer
