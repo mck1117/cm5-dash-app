@@ -119,6 +119,17 @@ TEST(CanDecodeBigEndian, Signed12BitNegative)
     EXPECT_DOUBLE_EQ(decode(cfg, frame), -0.5);
 }
 
+// 12-bit signal: high 4 bits in low nibble of byte 0, low 8 bits in byte 1.
+// MSB is byte 0 bit 3 → bitpos 3, length 12.
+// raw 0xA5C (2652): byte 0 low nib = 0xA, byte 1 = 0x5C.
+TEST(CanDecodeBigEndian, TwelveBitHighNibInLowNibOfByte0)
+{
+    auto frame = frameFromBytes({0xFA, 0x5C, 0, 0, 0, 0, 0, 0});
+    json cfg = {{"bitpos", 3}, {"length", 12}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 0xA5C);
+}
+
 // Single bit signal (endianness irrelevant).
 TEST(CanDecodeBigEndian, SingleBit)
 {
