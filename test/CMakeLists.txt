@@ -2,6 +2,7 @@ add_executable(raydash_test)
 
 target_sources(raydash_test
     PRIVATE
+        can_channel_provider_test.cpp
         channel_test.cpp
         csv_channel_provider_test.cpp
         logger_test.cpp

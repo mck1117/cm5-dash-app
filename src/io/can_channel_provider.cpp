@@ -241,7 +241,12 @@ void CanChannelProvider::Message::decode(const CanFrame& frame)
 
 void CanChannelProvider::Decoder::decode(const CanFrame& frame)
 {
-    uint32_t bits = extractBits(frame.data64);
+    channel_->set(computeValue(frame.data64));
+}
+
+double CanChannelProvider::Decoder::computeValue(uint64_t data64) const
+{
+    uint32_t bits = extractBits(data64);
 
     float unscaledValue;
 
@@ -275,7 +280,20 @@ void CanChannelProvider::Decoder::decode(const CanFrame& frame)
         unscaledValue = bits;
     }
 
-    channel_->set(static_cast<double>(unscaledValue * factor_ + offset_));
+    return static_cast<double>(unscaledValue * factor_ + offset_);
+}
+
+double CanChannelProvider::decodeSingleChannel(const nlohmann::json& chCfg, const CanFrame& frame)
+{
+    size_t bitpos = chCfg.at("bitpos").get<size_t>();
+    size_t length = chCfg.at("length").get<size_t>();
+    bool bigEndian = chCfg.value("big_endian", true);
+    DataType type = makeDataType(chCfg.value("type", "unsigned"));
+    float factor = chCfg.value("factor", 1.0f);
+    float offset = chCfg.value("offset", 0.0f);
+
+    Decoder decoder(bitpos, length, bigEndian, type, factor, offset, nullptr);
+    return decoder.computeValue(frame.data64);
 }
 
 uint32_t CanChannelProvider::Decoder::extractBits(uint64_t data) const

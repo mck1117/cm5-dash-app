@@ -19,6 +19,11 @@ public:
     CanChannelProvider(const nlohmann::json& config);
     ~CanChannelProvider() override;
 
+    // Decode a single channel config against a CAN frame, returning the scaled
+    // value. Intended for unit tests; accepts the same JSON shape as the
+    // per-channel entries inside `messages[*].channels[*]` in config.json.
+    static double decodeSingleChannel(const nlohmann::json& channelCfg, const CanFrame& frame);
+
 private:
     bool openDevice(const std::string& device);
     void readLoop();
@@ -59,6 +64,7 @@ private:
         }
 
         void decode(const CanFrame& frame);
+        double computeValue(uint64_t data64) const;
 
     private:
         const size_t bitpos_;
