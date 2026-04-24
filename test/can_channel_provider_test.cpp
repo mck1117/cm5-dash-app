@@ -130,6 +130,59 @@ TEST(CanDecodeBigEndian, TwelveBitHighNibInLowNibOfByte0)
     EXPECT_DOUBLE_EQ(decode(cfg, frame), 0xA5C);
 }
 
+// 12-bit signed with factor+offset: MSB in low nibble of byte 2, low 8 bits in byte 3.
+// bitpos 19 → byte 2 bit 3. Models EngineTorqueDriverRequested (offset -848, factor 0.5).
+// raw 0x700 (1792, positive signed 12-bit) → 1792 * 0.5 + (−848) = 48 Nm.
+TEST(CanDecodeBigEndian, TwelveBitSigned_BitPos19_WithOffset)
+{
+    auto frame = frameFromBytes({0, 0, 0x07, 0x00, 0, 0, 0, 0});
+    json cfg = {{"bitpos", 19}, {"length", 12}, {"type", "signed"}, {"factor", 0.5}, {"offset", -848.0}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 48.0);
+}
+
+// 15-bit signal: 7 bits from byte 0 (bits 6..0) + all 8 bits of byte 1.
+// Models VehicleSpeed (bitpos 6, factor 0.015625).
+// raw 6400 (0x1900) → 100 kph. byte 0 = 0x19 (bit 7 noise=0), byte 1 = 0x00.
+TEST(CanDecodeBigEndian, FifteenBitAtBitPos6)
+{
+    auto frame = frameFromBytes({0x19, 0x00, 0, 0, 0, 0, 0, 0});
+    json cfg = {{"bitpos", 6}, {"length", 15}, {"factor", 0.015625}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 100.0);
+}
+
+// Unsigned byte with negative offset (no type=signed). Models CoolantTemp/IntakeTemp.
+// bitpos 23 → byte 2. raw 100 + offset −40 = 60 °C.
+TEST(CanDecodeBigEndian, UnsignedByteWithNegativeOffset)
+{
+    auto frame = frameFromBytes({0, 0, 0x64, 0, 0, 0, 0, 0});
+    json cfg = {{"bitpos", 23}, {"length", 8}, {"offset", -40.0}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 60.0);
+}
+
+// 8-bit signal at the last byte of the frame (bitpos 63 → byte 7 bit 7).
+// Models ClutchPedalPosition placement; raw 0xAB with no scaling.
+TEST(CanDecodeBigEndian, SingleByteAtLastByte)
+{
+    auto frame = frameFromBytes({0, 0, 0, 0, 0, 0, 0, 0xAB});
+    json cfg = {{"bitpos", 63}, {"length", 8}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 0xAB);
+}
+
+// 2-bit sub-byte field at the lowest bit positions of byte 0 (bitpos 1, length 2).
+// Models EngineFuelControlState. byte 0 = 0x03 → bits 1..0 = 0b11 = 3.
+// High bits of byte 0 are noise and must not bleed into the result.
+TEST(CanDecodeBigEndian, TwoBitAtLowBitPos)
+{
+    auto frame = frameFromBytes({0x03, 0, 0, 0, 0, 0, 0, 0});
+    json cfg = {{"bitpos", 1}, {"length", 2}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 3.0);
+}
+
 // Single bit signal (endianness irrelevant).
 TEST(CanDecodeBigEndian, SingleBit)
 {
@@ -171,6 +224,17 @@ TEST(CanDecodeLittleEndian, Signed16BitNegative)
     json cfg = {{"bitpos", 0}, {"length", 16}, {"big_endian", false}, {"type", "signed"}};
 
     EXPECT_DOUBLE_EQ(decode(cfg, frame), -1.0);
+}
+
+// Little-endian signed 16-bit at a non-zero byte offset.
+// Models Wheel Speed RF (bitpos 16, factor 0.0625): bytes 2-3, LSB first.
+// raw 0x0320 = 800 → 50 kph.
+TEST(CanDecodeLittleEndian, Signed16BitAtNonZeroByte)
+{
+    auto frame = frameFromBytes({0, 0, 0x20, 0x03, 0, 0, 0, 0});
+    json cfg = {{"bitpos", 16}, {"length", 16}, {"big_endian", false}, {"type", "signed"}, {"factor", 0.0625}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 50.0);
 }
 
 // =============================================================================
