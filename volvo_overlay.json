@@ -511,10 +511,7 @@
                 "channel": "OilPress",
                 "label": "Oil P",
                 "width": 0.22,
-                "height": 0.45,
-                "format": {
-                    "digits": 0
-                }
+                "height": 0.45
             }
         ]
     }
