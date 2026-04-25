@@ -17,14 +17,18 @@
                                 "bitpos": 0,
                                 "length": 32,
                                 "factor": 1e-7,
-                                "type": "signed"
+                                "type": "signed",
+                                "big_endian": false,
+                                "digits": 8
                             },
                             {
                                 "name": "Longitude",
                                 "bitpos": 32,
                                 "length": 32,
-                                "factor": 1e-7,
-                                "type": "signed"
+                                "factor": -1e-7,
+                                "type": "signed",
+                                "big_endian": false,
+                                "digits": 8
                             }
                         ]
                     },
