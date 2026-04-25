@@ -4,8 +4,11 @@ MAIN_CAM=/dev/video2
 REAR_CAM=/dev/video0
 
 OVERLAY_FPS=30
-OVERLAY_HEIGHT=150
-REAR_CAM_HEIGHT=220
+OVERLAY_HEIGHT=200
+REAR_CAM_HEIGHT=250
+
+v4l2-ctl -d $MAIN_CAM --set-ctrl=auto_exposure=1
+v4l2-ctl -d $MAIN_CAM --set-ctrl=exposure_time_absolute=5
 
 ffmpeg \
   -f v4l2 -input_format mjpeg -framerate 30 -video_size 1920x1080 -thread_queue_size 4 -i $MAIN_CAM \

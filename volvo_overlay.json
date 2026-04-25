@@ -424,7 +424,7 @@
     },
     "overlay": {
         "width": 1920,
-        "height": 150,
+        "height": 200,
         "pipe": "/tmp/stream_overlay",
         "gauges": [
             {
