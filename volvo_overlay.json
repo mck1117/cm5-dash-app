@@ -455,7 +455,7 @@
                 "center_x": 0.378,
                 "center_y": 0.775,
                 "channel": "lap.predictedTime",
-                "label": "Pred Lap",
+                "label": "Predicted Lap",
                 "width": 0.22,
                 "height": 0.45,
                 "format": {
@@ -467,7 +467,7 @@
                 "center_x": 0.378,
                 "center_y": 0.225,
                 "channel": "lap.deltaFromBest",
-                "label": "Delta",
+                "label": "Delta to Best",
                 "width": 0.22,
                 "height": 0.45,
                 "format": {
@@ -479,7 +479,7 @@
                 "center_x": 0.622,
                 "center_y": 0.775,
                 "channel": "AccelPedal",
-                "label": "Accel",
+                "label": "Accel Pedal",
                 "width": 0.22,
                 "height": 0.45,
                 "format": {
@@ -490,7 +490,7 @@
                 "center_x": 0.622,
                 "center_y": 0.225,
                 "channel": "Brake Pressure (Input)",
-                "label": "Brk",
+                "label": "Brake Pressure",
                 "width": 0.22,
                 "height": 0.45
             },
