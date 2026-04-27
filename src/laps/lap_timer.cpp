@@ -407,9 +407,7 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
             return result;
         },
         [finder = std::move(finder)](Vector2 p) mutable -> std::optional<FindPositionResult>
-        {
-            return finder.findPosition(p);
-        },
+        { return finder.findPosition(p); },
         distanceIntervalM,
         filterTimeConstant,
         resetChannel);
