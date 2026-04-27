@@ -70,13 +70,17 @@ protected:
             [this]() -> std::optional<Vector2>
             {
                 if (!gpsValid_)
+                {
                     return std::nullopt;
+                }
                 return Vector2{0, 0};
             },
             [this](Vector2) -> std::optional<FindPositionResult>
             {
                 if (!onTrack_)
+                {
                     return std::nullopt;
+                }
                 return mockPos_;
             },
             10.0,
@@ -295,8 +299,8 @@ TEST_F(LapTimerTest, FasterLap_UpdatesBestTime)
 
     double firstBest = get(*timer, "lap.bestTime").value();
 
-    driveOneLap(*timer);          // Start third lap
-    driveOneLap(*timer, 30ms);    // Third crossing → new best (3× faster)
+    driveOneLap(*timer);       // Start third lap
+    driveOneLap(*timer, 30ms); // Third crossing → new best (3× faster)
 
     EXPECT_LT(get(*timer, "lap.bestTime").value(), firstBest);
 }
@@ -308,8 +312,8 @@ TEST_F(LapTimerTest, SlowerLap_PreservesExistingBest)
 
     double firstBest = get(*timer, "lap.bestTime").value();
 
-    driveOneLap(*timer);          // Start third lap
-    driveOneLap(*timer, 300ms);   // Third crossing → much slower, best unchanged
+    driveOneLap(*timer);        // Start third lap
+    driveOneLap(*timer, 300ms); // Third crossing → much slower, best unchanged
 
     EXPECT_DOUBLE_EQ(get(*timer, "lap.bestTime").value(), firstBest);
 }
@@ -496,7 +500,7 @@ TEST_F(LapTimerTest, BestLap_IsPreservedAsTheFastestOverMultipleLaps)
     driveOneLap(*timer, 200ms); // Lap 1 recorded
     double lapAfterSlow = get(*timer, "lap.bestTime").value();
 
-    driveOneLap(*timer, 50ms);  // Lap 2 recorded (faster — new best)
+    driveOneLap(*timer, 50ms); // Lap 2 recorded (faster — new best)
     double bestAfterFast = get(*timer, "lap.bestTime").value();
     EXPECT_LT(bestAfterFast, lapAfterSlow);
 
