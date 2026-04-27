@@ -72,8 +72,7 @@
                                 "bitpos": 3,
                                 "length": 12,
                                 "factor": 0.5,
-                                "offset": -848,
-                                "type": "signed"
+                                "offset": -848
                             },
                             {
                                 "name": "EngineTorqueDriverRequested",
@@ -81,8 +80,7 @@
                                 "bitpos": 19,
                                 "length": 12,
                                 "factor": 0.5,
-                                "offset": -848,
-                                "type": "signed"
+                                "offset": -848
                             }
                         ]
                     },
@@ -141,8 +139,7 @@
                                 "bitpos": 19,
                                 "length": 12,
                                 "factor": 0.5,
-                                "offset": -848,
-                                "type": "signed"
+                                "offset": -848
                             },
                             {
                                 "name": "EngineTorqueMaximum",
@@ -150,8 +147,7 @@
                                 "bitpos": 3,
                                 "length": 12,
                                 "factor": 0.5,
-                                "offset": -848,
-                                "type": "signed"
+                                "offset": -848
                             },
                             {
                                 "name": "ManifoldAbsolutePressure",
