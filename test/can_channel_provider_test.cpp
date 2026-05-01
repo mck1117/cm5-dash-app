@@ -258,3 +258,56 @@ TEST(CanDecodeFloat, LittleEndian32BitFloat)
 
     EXPECT_FLOAT_EQ(static_cast<float>(decode(cfg, frame)), -2.5f);
 }
+
+// =============================================================================
+// Digit inference from factor
+// =============================================================================
+
+namespace
+{
+
+// Build a minimal CanChannelProvider config with one message and one channel,
+// then return the inferred digits for that channel.
+size_t digitsForFactor(float factor, std::optional<int> explicitDigits = std::nullopt)
+{
+    json chCfg = {{"name", "TestCh"}, {"bitpos", 0}, {"length", 8}, {"factor", factor}};
+    if (explicitDigits.has_value())
+    {
+        chCfg["digits"] = *explicitDigits;
+    }
+    json providerCfg = {{"interface", "vcan0"}, {"messages", {{{"id", 1}, {"channels", {chCfg}}}}}};
+    CanChannelProvider provider(providerCfg);
+    return provider.getChannel("TestCh")->digits();
+}
+
+} // namespace
+
+TEST(CanDigitInference, FactorGteOne_ZeroDigits)
+{
+    EXPECT_EQ(digitsForFactor(1.0f), 0u);
+    EXPECT_EQ(digitsForFactor(2.0f), 0u);
+    EXPECT_EQ(digitsForFactor(10.0f), 0u);
+}
+
+TEST(CanDigitInference, FactorOneTenth_OneDigit)
+{
+    EXPECT_EQ(digitsForFactor(0.1f), 1u);
+}
+
+TEST(CanDigitInference, FactorOneHundredth_TwoDigits)
+{
+    EXPECT_EQ(digitsForFactor(0.01f), 2u);
+}
+
+TEST(CanDigitInference, FactorFiveHundredths_TwoDigits)
+{
+    EXPECT_EQ(digitsForFactor(0.05f), 2u);
+}
+
+TEST(CanDigitInference, ExplicitDigitsOverrideInference)
+{
+    // factor 0.01 would infer 2 digits, but explicit 0 should win
+    EXPECT_EQ(digitsForFactor(0.01f, 0), 0u);
+    // factor 1.0 would infer 0 digits, but explicit 3 should win
+    EXPECT_EQ(digitsForFactor(1.0f, 3), 3u);
+}

@@ -1,6 +1,7 @@
 #include "can_channel_provider.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <cstring>
 #include <unistd.h>
@@ -73,8 +74,9 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
 
             // optional
             std::string unit = chCfg.value("unit", "");
-            int digits = chCfg.value("digits", 0);
             float factor = chCfg.value("factor", 1.0f);
+            int inferredDigits = (factor >= 1.0f) ? 0 : static_cast<int>(std::ceil(-std::log10(factor)));
+            int digits = chCfg.value("digits", inferredDigits);
             float offset = chCfg.value("offset", 0.0f);
             bool bigEndian = chCfg.value("big_endian", false);
             DataType type = makeDataType(chCfg.value("type", "unsigned"));
