@@ -6,6 +6,7 @@
 #include "gauges/bargraph.h"
 #include "gauges/digital_gauge.h"
 
+#include <cmath>
 #include <iostream>
 
 namespace
@@ -38,7 +39,12 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
 
         double seconds = val.value();
 
-        duration<double> d{seconds};
+        // Extract the sign up front so it only ever appears once, in front of the
+        // minutes field. Decomposing a negative duration directly would leave the
+        // sign on the seconds field (e.g. "0:-01.20") or duplicate it ("-1:-05.00").
+        const char* sign = seconds < 0 ? "-" : "";
+
+        duration<double> d{std::abs(seconds)};
 
         auto mins = duration_cast<minutes>(d);
         auto secs = d - mins;
@@ -47,11 +53,11 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
         {
             int width = 3 + digits; // SS.f.....
 
-            return std::format("{}:{:0{}.{}f}", mins.count(), secs.count(), width, digits);
+            return std::format("{}{}:{:0{}.{}f}", sign, mins.count(), secs.count(), width, digits);
         }
         else
         {
-            return std::format("{}:{:02.0f}", mins.count(), secs.count());
+            return std::format("{}{}:{:02.0f}", sign, mins.count(), secs.count());
         }
     }
     else
