@@ -397,6 +397,138 @@ TEST(ChannelAnnunciatorTest, LatchStaysActiveForever)
     EXPECT_EQ(out.size(), 1u);
 }
 
+TEST(ChannelAnnunciatorTest, AckClearsLatchOnceConditionEnds)
+{
+    ControllableChannelProvider channels;
+    auto* fault = channels.addChannel("EpasFault");
+
+    json config = {{"channels", {{{"channel", "EpasFault"}, {"text", "EPAS FAIL"}, {"equals", 1}, {"latch", true}}}}};
+
+    Annunciator a;
+    a.add(std::make_unique<ChannelAnnunciatorProvider>(config, channels));
+
+    fault->set(1);
+    a.update(t0);
+    ASSERT_EQ(a.active().size(), 1u);
+    EXPECT_FALSE(a.active()[0].acknowledged);
+
+    // Acknowledge while still active: stays up, but now marked acknowledged.
+    a.ack();
+    a.update(t0 + 1ms);
+    ASSERT_EQ(a.active().size(), 1u);
+    EXPECT_TRUE(a.active()[0].acknowledged);
+
+    // A second ack is a no-op since it's already acknowledged.
+    a.ack();
+    a.update(t0 + 2ms);
+    ASSERT_EQ(a.active().size(), 1u);
+    EXPECT_TRUE(a.active()[0].acknowledged);
+
+    // Once the condition clears, the acked latch does not stay up forever.
+    fault->set(0);
+    a.update(t0 + 3ms);
+    EXPECT_TRUE(a.active().empty());
+
+    // A fresh trigger is a brand new, unacknowledged occurrence.
+    fault->set(1);
+    a.update(t0 + 4ms);
+    ASSERT_EQ(a.active().size(), 1u);
+    EXPECT_FALSE(a.active()[0].acknowledged);
+}
+
+TEST(ChannelAnnunciatorTest, AckWithoutPriorLatchLeavesUnlatchedEntryAlone)
+{
+    ControllableChannelProvider channels;
+    auto* fault = channels.addChannel("EpasFault");
+
+    json config = {{"channels", {{{"channel", "EpasFault"}, {"text", "EPAS FAIL"}, {"equals", 1}}}}};
+
+    Annunciator a;
+    a.add(std::make_unique<ChannelAnnunciatorProvider>(config, channels));
+
+    fault->set(1);
+    a.update(t0);
+    ASSERT_EQ(a.active().size(), 1u);
+
+    a.ack();
+    a.update(t0 + 1ms);
+    ASSERT_EQ(a.active().size(), 1u);
+    EXPECT_TRUE(a.active()[0].acknowledged);
+
+    // No latch involved, so once the condition clears it simply disappears.
+    fault->set(0);
+    a.update(t0 + 2ms);
+    EXPECT_TRUE(a.active().empty());
+}
+
+TEST(AnnunciatorTest, AckAcknowledgesOnlyTopUnacknowledged)
+{
+    Annunciator a;
+
+    bool ackedCrit = false;
+    bool ackedWarn = false;
+
+    Annunciation crit{"CRIT", Level::Critical, 0};
+    crit.onAcknowledge = [&]
+    {
+        ackedCrit = true;
+    };
+
+    Annunciation warn{"WARN", Level::Warn, 0};
+    warn.onAcknowledge = [&]
+    {
+        ackedWarn = true;
+    };
+
+    a.add(std::make_unique<FixedProvider>(std::vector<Annunciation>{crit, warn}));
+
+    a.update(t0);
+    a.ack();
+
+    EXPECT_TRUE(ackedCrit);
+    EXPECT_FALSE(ackedWarn);
+    EXPECT_TRUE(a.active()[0].acknowledged);
+    EXPECT_FALSE(a.active()[1].acknowledged);
+
+    // Second ack moves on to the next unacknowledged one.
+    a.ack();
+    EXPECT_TRUE(ackedWarn);
+    EXPECT_TRUE(a.active()[1].acknowledged);
+}
+
+TEST(ChannelAnnunciatorTest, AckChannelRisingEdgeTriggersAck)
+{
+    ControllableChannelProvider channels;
+    auto* fault = channels.addChannel("EpasFault");
+    auto* ackBtn = channels.addChannel("AckButton");
+
+    json config = {{"channels", {{{"channel", "EpasFault"}, {"text", "EPAS FAIL"}, {"equals", 1}, {"latch", true}}}}};
+
+    Annunciator a;
+    a.add(std::make_unique<ChannelAnnunciatorProvider>(config, channels));
+    a.setAckChannel(ackBtn);
+
+    fault->set(1);
+    ackBtn->set(0);
+    a.update(t0);
+    ASSERT_EQ(a.active().size(), 1u);
+    EXPECT_FALSE(a.active()[0].acknowledged);
+
+    // Rising edge acknowledges the latched entry.
+    ackBtn->set(1);
+    a.update(t0 + 1ms);
+    EXPECT_TRUE(a.active()[0].acknowledged);
+
+    // Holding the button down does not re-trigger the ack (no-op, already acked).
+    a.update(t0 + 2ms);
+    EXPECT_TRUE(a.active()[0].acknowledged);
+
+    // Since it was acked, clearing the condition now clears the latch too.
+    fault->set(0);
+    a.update(t0 + 3ms);
+    EXPECT_TRUE(a.active().empty());
+}
+
 TEST(ChannelAnnunciatorTest, MultipleEntriesFlowThroughAnnunciator)
 {
     ControllableChannelProvider channels;

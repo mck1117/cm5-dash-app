@@ -1,5 +1,7 @@
 #include "annunciator.h"
 
+#include "data/channel.h"
+
 #include <algorithm>
 #include <tuple>
 
@@ -42,6 +44,15 @@ void Annunciator::add(std::unique_ptr<Provider> provider)
 
 void Annunciator::update(std::chrono::steady_clock::time_point now)
 {
+    bool ackPressed = false;
+    if (ackChannel_)
+    {
+        auto val = ackChannel_->get();
+        bool active = val.has_value() && val.value() > 0;
+        ackPressed = active && !ackChannelWasActive_;
+        ackChannelWasActive_ = active;
+    }
+
     active_.clear();
 
     for (const auto& provider : providers_)
@@ -57,6 +68,29 @@ void Annunciator::update(std::chrono::steady_clock::time_point now)
                   // so the ordering is stable frame to frame.
                   return std::tie(b.level, a.priority, a.text) < std::tie(a.level, b.priority, b.text);
               });
+
+    if (ackPressed)
+    {
+        ack();
+    }
+}
+
+void Annunciator::ack()
+{
+    for (auto& annunciation : active_)
+    {
+        if (annunciation.acknowledged)
+        {
+            continue;
+        }
+
+        if (annunciation.onAcknowledge)
+        {
+            annunciation.onAcknowledge();
+        }
+        annunciation.acknowledged = true;
+        break;
+    }
 }
 
 } // namespace annunciator

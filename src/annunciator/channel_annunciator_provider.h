@@ -19,7 +19,8 @@ namespace annunciator
 // Timing:
 //   delayMs - the condition must hold continuously this long before annunciating
 //   holdMs  - keep annunciating this long after the condition clears
-//   latch   - once triggered, stay active until the app (or config) is reloaded
+//   latch   - once triggered, stay active until acknowledged via the
+//             annunciator's ack channel (see Annunciator::setAckChannel)
 class ChannelAnnunciatorProvider : public Provider
 {
 public:
@@ -44,6 +45,8 @@ public:
 
         // Runtime state
         bool latched = false;
+        bool wasDebounced = false;
+        bool acked = false;
         std::optional<std::chrono::steady_clock::time_point> conditionSince;
         std::optional<std::chrono::steady_clock::time_point> holdUntil;
     };

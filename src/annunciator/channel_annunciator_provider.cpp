@@ -111,16 +111,36 @@ void ChannelAnnunciatorProvider::poll(std::vector<Annunciation>& out, std::chron
 
         if (debounced)
         {
-            entry.latched = entry.latch;
+            // Only (re)latch and clear any prior ack on the rising edge, so
+            // acknowledging a still-active annunciation doesn't get
+            // immediately re-latched on the very next poll.
+            if (!entry.wasDebounced)
+            {
+                entry.latched = entry.latch;
+                entry.acked = false;
+            }
             entry.holdUntil = now + entry.hold;
         }
+        entry.wasDebounced = debounced;
 
         const bool holding = entry.holdUntil && now < entry.holdUntil.value();
+        const bool active = debounced || holding || entry.latched;
 
-        if (debounced || holding || entry.latched)
+        if (!active)
         {
-            out.push_back(entry.annunciation);
+            // Fully cleared - the next trigger is a fresh, unacknowledged occurrence.
+            entry.acked = false;
+            continue;
         }
+
+        Annunciation annunciation = entry.annunciation;
+        annunciation.acknowledged = entry.acked;
+        annunciation.onAcknowledge = [&entry]()
+        {
+            entry.acked = true;
+            entry.latched = false;
+        };
+        out.push_back(std::move(annunciation));
     }
 }
 

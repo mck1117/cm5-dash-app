@@ -177,6 +177,20 @@ ReloadResult reload(const std::string& configPath)
         annunciatorSystem = std::make_unique<annunciator::Annunciator>();
         annunciatorSystem->add(
             std::make_unique<annunciator::ChannelAnnunciatorProvider>(annunciatorConfig, *channelManager));
+
+        if (annunciatorConfig.contains("ackChannel"))
+        {
+            std::string ackChannelName = annunciatorConfig.at("ackChannel").get<std::string>();
+            data::Channel* ackChannel = channelManager->getChannel(ackChannelName);
+            if (ackChannel)
+            {
+                annunciatorSystem->setAckChannel(ackChannel);
+            }
+            else
+            {
+                std::cerr << "annunciator: ack channel not found: " << ackChannelName << "\n";
+            }
+        }
     }
 
     pager.emplace(

@@ -111,7 +111,8 @@ void AnnunciatorPanel::draw() const
             colors.background = Color{60, 10, 10, 255};
         }
 
-        drawCell(i, annunciation.text.c_str(), colors.background, colors.foreground);
+        const std::string text = annunciation.acknowledged ? annunciation.text + " (acknowledged)" : annunciation.text;
+        drawCell(i, text.c_str(), colors.background, colors.foreground);
     }
 
     if (overflow)
