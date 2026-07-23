@@ -2,6 +2,9 @@ add_library(libraydash STATIC)
 
 target_sources(libraydash
     PRIVATE
+        annunciator/annunciator.cpp
+        annunciator/channel_annunciator_provider.cpp
+
         data/builtin_channels.cpp
 
         io/can_channel_provider.cpp
@@ -15,6 +18,7 @@ target_sources(libraydash
         ui/page.cpp
         ui/pager.cpp
         ui/secondary_viewport.cpp
+        ui/gauges/annunciator_panel.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
 

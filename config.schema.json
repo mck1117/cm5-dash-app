@@ -269,6 +269,89 @@
         }
       }
     },
+    "annunciator": {
+      "description": "Warning-light panel sources. Active annunciations are ordered most severe first, then by ascending priority. Displayed by a gauge of type \"annunciator\".",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channels": {
+          "description": "Channel-threshold annunciations",
+          "type": "array",
+          "items": {
+            "description": "One annunciation driven by a channel value. Conditions are combined with AND; at least one of above/below/equals/invalid is required.",
+            "type": "object",
+            "required": [
+              "channel"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "channel": {
+                "description": "Channel the condition is evaluated against",
+                "type": "string"
+              },
+              "text": {
+                "description": "Text shown on the panel, e.g. \"OIL P LOW\". Defaults to the channel name.",
+                "type": "string"
+              },
+              "level": {
+                "description": "Severity, controls colour and ordering",
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warn",
+                  "critical"
+                ],
+                "default": "warn"
+              },
+              "priority": {
+                "description": "Tie-breaker within a level; lower sorts closer to the top of the panel",
+                "type": "integer",
+                "default": 0
+              },
+              "above": {
+                "description": "Active while the value is strictly greater than this",
+                "type": "number"
+              },
+              "below": {
+                "description": "Active while the value is strictly less than this",
+                "type": "number"
+              },
+              "equals": {
+                "description": "Active while the value equals this, within tolerance",
+                "type": "number"
+              },
+              "tolerance": {
+                "description": "Comparison tolerance used by \"equals\"",
+                "type": "number",
+                "default": 1e-09
+              },
+              "invalid": {
+                "description": "Active while the channel has no value (stale or never received)",
+                "type": "boolean",
+                "default": false
+              },
+              "delayMs": {
+                "description": "The condition must hold continuously this long before the annunciation appears",
+                "type": "integer",
+                "minimum": 0,
+                "default": 0
+              },
+              "holdMs": {
+                "description": "Keep the annunciation up this long after the condition clears",
+                "type": "integer",
+                "minimum": 0,
+                "default": 0
+              },
+              "latch": {
+                "description": "Once triggered, stay up until the app or config is reloaded",
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      }
+    },
     "lap_timer": {
       "description": "Lap timing using GPS position against a spline-based track model. Provides lap.* channels.",
       "type": "object",
@@ -390,7 +473,6 @@
       "description": "A single gauge widget placed on a page or overlay",
       "type": "object",
       "required": [
-        "channel",
         "center_x",
         "center_y",
         "width",
@@ -398,16 +480,17 @@
       ],
       "properties": {
         "type": {
-          "description": "Gauge widget type",
+          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel.",
           "type": "string",
           "enum": [
             "digital_gauge",
-            "bargraph"
+            "bargraph",
+            "annunciator"
           ],
           "default": "digital_gauge"
         },
         "channel": {
-          "description": "Name of the channel to display",
+          "description": "Name of the channel to display. Required for every type except \"annunciator\".",
           "type": "string"
         },
         "label": {
@@ -469,8 +552,57 @@
           "description": "[bargraph only] Value mapped to the full end of the bar",
           "type": "number",
           "default": 100.0
+        },
+        "rows": {
+          "description": "[annunciator only] Number of annunciation rows in the panel",
+          "type": "integer",
+          "minimum": 1,
+          "default": 3
+        },
+        "columns": {
+          "description": "[annunciator only] Number of annunciation columns in the panel",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "blink_critical": {
+          "description": "[annunciator only] Flash cells at critical level",
+          "type": "boolean",
+          "default": true
+        },
+        "blink_ms": {
+          "description": "[annunciator only] Half-period of the critical blink, in milliseconds",
+          "type": "integer",
+          "minimum": 1,
+          "default": 500
+        },
+        "show_empty": {
+          "description": "[annunciator only] Outline cells that have no annunciation, so the panel keeps its shape",
+          "type": "boolean",
+          "default": false
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "type": {
+                  "const": "annunciator"
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "channel"
+            ]
+          }
+        }
+      ]
     }
   }
 }

@@ -8,6 +8,11 @@
 #include <memory>
 #include <vector>
 
+namespace annunciator
+{
+class Annunciator;
+}
+
 namespace ui
 {
 
@@ -20,12 +25,19 @@ struct PageDimensions
 class Page
 {
 public:
-    Page(const nlohmann::json& j, const data::ChannelProvider& channels)
-        : Page(j, channels, PageDimensions{})
+    // annunciator is optional and may be null; pages containing an annunciator
+    // panel need it, everything else ignores it.
+    Page(const nlohmann::json& j,
+         const data::ChannelProvider& channels,
+         const annunciator::Annunciator* annunciator = nullptr)
+        : Page(j, channels, PageDimensions{}, annunciator)
     {
     }
 
-    Page(const nlohmann::json& j, const data::ChannelProvider& channels, PageDimensions dims);
+    Page(const nlohmann::json& j,
+         const data::ChannelProvider& channels,
+         PageDimensions dims,
+         const annunciator::Annunciator* annunciator = nullptr);
 
     // noexcept move so this can go inside a vector
     Page(Page&&) noexcept = default;

@@ -1,3 +1,5 @@
+#include "annunciator/annunciator.h"
+#include "annunciator/channel_annunciator_provider.h"
 #include "data/builtin_channels.h"
 #include "data/channel.h"
 #include "io/can_channel_provider.h"
@@ -82,6 +84,7 @@ static io::CsvChannelProvider* csvProvider;
 static std::optional<logging::Logger> logger;
 static std::optional<logging::RaceCaptureUploader> rcUploader;
 static lap_timer::LapTimer* lapTimer;
+static std::unique_ptr<annunciator::Annunciator> annunciatorSystem;
 
 namespace
 {
@@ -98,6 +101,7 @@ ReloadResult reload(const std::string& configPath)
     rcUploader.reset();
     logger.reset();
     pager.reset();
+    annunciatorSystem.reset();
     channelManager.reset();
     builtinChannels = nullptr;
     csvProvider = nullptr;
@@ -166,7 +170,17 @@ ReloadResult reload(const std::string& configPath)
         }
     }
 
-    pager.emplace(config.at("pages"), config.value("pager", nlohmann::json::object()), *channelManager);
+    if (config.contains("annunciator"))
+    {
+        const auto& annunciatorConfig = config.at("annunciator");
+
+        annunciatorSystem = std::make_unique<annunciator::Annunciator>();
+        annunciatorSystem->add(
+            std::make_unique<annunciator::ChannelAnnunciatorProvider>(annunciatorConfig, *channelManager));
+    }
+
+    pager.emplace(
+        config.at("pages"), config.value("pager", nlohmann::json::object()), *channelManager, annunciatorSystem.get());
 
     if (config.contains("log"))
     {
@@ -274,6 +288,11 @@ int main(int argc, char** argv)
             lapTimer->update();
         }
 
+        if (annunciatorSystem)
+        {
+            annunciatorSystem->update();
+        }
+
         pager->update();
 
         BeginDrawing();
@@ -302,6 +321,7 @@ int main(int argc, char** argv)
 
     secondaryViewport.reset();
     pager.reset();
+    annunciatorSystem.reset();
 
     CloseWindow();
 

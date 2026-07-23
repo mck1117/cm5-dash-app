@@ -6,13 +6,16 @@
 namespace ui
 {
 
-Pager::Pager(const nlohmann::json& pagesJson, const nlohmann::json& pagerConfig, const data::ChannelProvider& channels)
+Pager::Pager(const nlohmann::json& pagesJson,
+             const nlohmann::json& pagerConfig,
+             const data::ChannelProvider& channels,
+             const annunciator::Annunciator* annunciator)
 {
     pages_.reserve(pagesJson.size());
 
     for (const auto& pageJson : pagesJson)
     {
-        pages_.emplace_back(pageJson, channels);
+        pages_.emplace_back(pageJson, channels, annunciator);
     }
 
     if (pagerConfig.empty())

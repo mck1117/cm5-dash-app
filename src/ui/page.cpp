@@ -3,6 +3,7 @@
 
 #include <raylib.h>
 
+#include "gauges/annunciator_panel.h"
 #include "gauges/bargraph.h"
 #include "gauges/digital_gauge.h"
 
@@ -66,9 +67,35 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
     }
 }
 
-std::unique_ptr<ui::Drawable>
-parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels, ui::PageDimensions dims)
+std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
+                                         const data::ChannelProvider& channels,
+                                         ui::PageDimensions dims,
+                                         const annunciator::Annunciator* annunciator)
 {
+    float centerX = j.at("center_x").get<float>() * dims.width;
+    float centerY = dims.height - j.at("center_y").get<float>() * dims.height;
+
+    float width = j.at("width").get<float>() * dims.width;
+    float height = j.at("height").get<float>() * dims.height;
+
+    Vector2 size = {width, height};
+    Vector2 topLeft = {centerX - (width / 2.0f), centerY - (height / 2.0f)};
+
+    std::string type = j.value<std::string>("type", "digital_gauge");
+
+    // The annunciator panel is not tied to a single channel, so it is handled
+    // before the channel lookup below.
+    if (type == "annunciator")
+    {
+        if (!annunciator)
+        {
+            std::cout << "annunciator panel configured but no annunciator section in config" << std::endl;
+            return nullptr;
+        }
+
+        return std::make_unique<ui::AnnunciatorPanel>(*annunciator, j, topLeft, size);
+    }
+
     std::string channelName = j.at("channel").get<std::string>();
     auto channel = channels.getChannel(channelName);
     if (!channel)
@@ -91,31 +118,21 @@ parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels, ui::P
     std::optional<std::string> label =
         j.contains("label") ? std::make_optional(j.at("label").get<std::string>()) : std::nullopt;
 
-    float centerX = j.at("center_x").get<float>() * dims.width;
-    float centerY = dims.height - j.at("center_y").get<float>() * dims.height;
-
-    float width = j.at("width").get<float>() * dims.width;
-    float height = j.at("height").get<float>() * dims.height;
-
-    Vector2 size = {width, height};
-
-    Vector2 topLeft = {centerX - (width / 2.0f), centerY - (height / 2.0f)};
-
     ui::Formatter formatter = defaultFormatter;
     if (j.contains("format"))
     {
         const auto& format = j.at("format");
         auto digits = format.value<size_t>("digits", 1);
 
-        auto type = format.value<std::string>("type", {});
-        if (type == "time")
+        auto formatType = format.value<std::string>("type", {});
+        if (formatType == "time")
         {
             formatter = [=](const data::Channel& ch)
             {
                 return timeFormatter(ch, digits);
             };
         }
-        else if (type == "")
+        else if (formatType == "")
         {
             // with no type, just override number of digits
             formatter = [=](const data::Channel& ch)
@@ -125,11 +142,10 @@ parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels, ui::P
         }
         else
         {
-            std::cout << std::format("Unknown formatter type {} for channel {}", type, channelName) << std::endl;
+            std::cout << std::format("Unknown formatter type {} for channel {}", formatType, channelName) << std::endl;
         }
     }
 
-    std::string type = j.value<std::string>("type", "digital_gauge");
     if (type == "digital_gauge")
     {
         return std::make_unique<ui::DigitalGauge>(*channel, label, topLeft, size, formatter);
@@ -153,7 +169,10 @@ parseGauge(const nlohmann::json& j, const data::ChannelProvider& channels, ui::P
 namespace ui
 {
 
-Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels, PageDimensions dims)
+Page::Page(const nlohmann::json& j,
+           const data::ChannelProvider& channels,
+           PageDimensions dims,
+           const annunciator::Annunciator* annunciator)
     : name_(j.value<std::string>("name", ""))
 {
     const auto& gaugeJsons = j.value<std::vector<nlohmann::json>>("gauges", {});
@@ -161,7 +180,7 @@ Page::Page(const nlohmann::json& j, const data::ChannelProvider& channels, PageD
 
     for (const auto& gaugeJson : gaugeJsons)
     {
-        auto gauge = parseGauge(gaugeJson, channels, dims);
+        auto gauge = parseGauge(gaugeJson, channels, dims, annunciator);
         if (gauge)
         {
             add(std::move(gauge));
