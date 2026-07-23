@@ -7,7 +7,7 @@
 namespace ui
 {
 
-const int labelSize = 30;
+const int labelSize = 40;
 
 void DigitalGauge::draw() const
 {
@@ -27,7 +27,7 @@ void DigitalGauge::draw() const
     if (inlineLbl)
     {
         // Short gauge: render value and label side by side
-        int fontSize = static_cast<int>(mSize.y * 0.9f);
+        int fontSize = static_cast<int>(mSize.y * 0.98f);
         int lblSize = std::min(labelSize, fontSize);
         int valueY = mPosition.y + (mSize.y - fontSize) / 2;
         int labelY = mPosition.y + (mSize.y - lblSize) / 2;
@@ -65,7 +65,7 @@ void DigitalGauge::draw() const
     {
         // Normal layout: value on top, label at bottom
         int ySpace = mSize.y - labelSize;
-        int fontSize = static_cast<int>(ySpace * 0.9f);
+        int fontSize = static_cast<int>(ySpace * 0.98f);
 
         int nameWidth = static_cast<int>(ui::text::measure(name.c_str(), static_cast<float>(labelSize)));
         ui::text::draw(

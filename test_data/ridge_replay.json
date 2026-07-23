@@ -193,6 +193,7 @@
                     "width": 0.315,
                     "height": 0.2,
                     "channel": "lap.lastTime",
+                    "label": "Last Lap",
                     "format": {
                         "type": "time",
                         "digits": 1
@@ -204,7 +205,7 @@
                     "width": 0.315,
                     "height": 0.2,
                     "channel": "lap.number",
-                    "label": "Laps"
+                    "label": "Lap #"
                 },
                 {
                     "center_x": 0.5075,
@@ -224,6 +225,7 @@
                     "width": 0.315,
                     "height": 0.2,
                     "channel": "lap.deltaFromBest",
+                    "label": "Delta to Best",
                     "format": {
                         "digits": 2
                     }
