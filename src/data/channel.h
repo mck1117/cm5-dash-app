@@ -81,4 +81,15 @@ private:
     double value_;
 };
 
+// A TimeoutChannel restricted to the values 0.0/1.0, for on/off signals such
+// as single-bit CAN fields.
+class BinaryChannel : public TimeoutChannel
+{
+public:
+    BinaryChannel(const std::string& name, int timeoutMs)
+        : TimeoutChannel(name, "", timeoutMs, 0)
+    {
+    }
+};
+
 } // namespace data

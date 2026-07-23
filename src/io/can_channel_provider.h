@@ -11,8 +11,6 @@
 namespace io
 {
 
-class CanChannel;
-
 class CanChannelProvider final : public data::ChannelProviderBase
 {
 public:
@@ -52,13 +50,15 @@ private:
                 DataType type,
                 float factor,
                 float offset,
-                CanChannel* channel)
+                bool invert,
+                data::TimeoutChannel* channel)
             : bitpos_(bitpos)
             , length_(length)
             , bigEndian_(bigEndian)
             , type_(type)
             , factor_(factor)
             , offset_(offset)
+            , invert_(invert)
             , channel_(channel)
         {
         }
@@ -73,10 +73,11 @@ private:
         const DataType type_;
         const float factor_;
         const float offset_;
+        const bool invert_;
 
         uint32_t extractBits(uint64_t data) const;
 
-        CanChannel* channel_;
+        data::TimeoutChannel* channel_;
     };
 
     class Message
@@ -95,9 +96,10 @@ private:
                  DataType type,
                  float factor,
                  float offset,
-                 CanChannel* channel)
+                 bool invert,
+                 data::TimeoutChannel* channel)
         {
-            decoders_.emplace_back(bitpos, length, bigEndian, type, factor, offset, channel);
+            decoders_.emplace_back(bitpos, length, bigEndian, type, factor, offset, invert, channel);
         }
 
         void decode(const CanFrame& frame);

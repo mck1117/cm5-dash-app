@@ -192,6 +192,24 @@ TEST(CanDecodeBigEndian, SingleBit)
     EXPECT_DOUBLE_EQ(decode(cfg, frame), 1.0);
 }
 
+// invert=true flips a set bit to 0.
+TEST(CanDecodeBigEndian, SingleBitInvertedWhenSet)
+{
+    auto frame = frameFromBytes({0x40, 0, 0, 0, 0, 0, 0, 0}); // bit 6 of byte 0 set
+    json cfg = {{"bitpos", 6}, {"length", 1}, {"invert", true}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 0.0);
+}
+
+// invert=true flips an unset bit to 1.
+TEST(CanDecodeBigEndian, SingleBitInvertedWhenClear)
+{
+    auto frame = frameFromBytes({0, 0, 0, 0, 0, 0, 0, 0}); // bit 6 of byte 0 clear
+    json cfg = {{"bitpos", 6}, {"length", 1}, {"invert", true}};
+
+    EXPECT_DOUBLE_EQ(decode(cfg, frame), 1.0);
+}
+
 // =============================================================================
 // Little-endian (Intel) decoding
 // =============================================================================
@@ -310,4 +328,63 @@ TEST(CanDigitInference, ExplicitDigitsOverrideInference)
     EXPECT_EQ(digitsForFactor(0.01f, 0), 0u);
     // factor 1.0 would infer 0 digits, but explicit 3 should win
     EXPECT_EQ(digitsForFactor(1.0f, 3), 3u);
+}
+
+// =============================================================================
+// Binary channels
+// =============================================================================
+
+namespace
+{
+
+// Build a minimal CanChannelProvider with one message and one channel, then
+// return the resulting channel's unit (empty/ignored is one signal that the
+// channel was created as binary rather than numeric).
+std::string unitForChannel(const json& chCfg)
+{
+    json providerCfg = {{"interface", "vcan0"}, {"messages", {{{"id", 1}, {"channels", {chCfg}}}}}};
+    CanChannelProvider provider(providerCfg);
+    return provider.getChannel(chCfg.at("name").get<std::string>())->units();
+}
+
+} // namespace
+
+// A single-bit field with no factor/offset is created as a binary channel:
+// unit and digits config are ignored since they're meaningless for on/off values.
+TEST(CanBinaryChannel, SingleBitNoScaleIgnoresUnitAndDigits)
+{
+    json chCfg = {{"name", "DoorOpen"}, {"bitpos", 0}, {"length", 1}, {"unit", "ignored"}, {"digits", 3}};
+    json providerCfg = {{"interface", "vcan0"}, {"messages", {{{"id", 1}, {"channels", {chCfg}}}}}};
+    CanChannelProvider provider(providerCfg);
+
+    auto* channel = provider.getChannel("DoorOpen");
+
+    ASSERT_NE(channel, nullptr);
+    EXPECT_EQ(channel->units(), "");
+    EXPECT_EQ(channel->digits(), 0u);
+}
+
+// A single-bit field with an explicit factor is left as a regular numeric
+// channel; its unit config is honored as usual.
+TEST(CanBinaryChannel, SingleBitWithFactorStaysNumeric)
+{
+    json chCfg = {{"name", "SomeFlag"}, {"bitpos", 0}, {"length", 1}, {"factor", 2.0}, {"unit", "x"}};
+
+    EXPECT_EQ(unitForChannel(chCfg), "x");
+}
+
+// A single-bit field with an explicit offset is left as a regular numeric channel.
+TEST(CanBinaryChannel, SingleBitWithOffsetStaysNumeric)
+{
+    json chCfg = {{"name", "SomeFlag"}, {"bitpos", 0}, {"length", 1}, {"offset", 1.0}, {"unit", "x"}};
+
+    EXPECT_EQ(unitForChannel(chCfg), "x");
+}
+
+// A multi-bit field is never treated as binary, regardless of scaling.
+TEST(CanBinaryChannel, MultiBitFieldStaysNumeric)
+{
+    json chCfg = {{"name", "SomeValue"}, {"bitpos", 0}, {"length", 2}, {"unit", "x"}};
+
+    EXPECT_EQ(unitForChannel(chCfg), "x");
 }

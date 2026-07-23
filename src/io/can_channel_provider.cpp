@@ -73,19 +73,36 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
             size_t length = chCfg.at("length").get<size_t>();
 
             // optional
-            std::string unit = chCfg.value("unit", "");
             float factor = chCfg.value("factor", 1.0f);
-            int inferredDigits = (factor >= 1.0f) ? 0 : static_cast<int>(std::ceil(-std::log10(factor)));
-            int digits = chCfg.value("digits", inferredDigits);
             float offset = chCfg.value("offset", 0.0f);
             bool bigEndian = chCfg.value("big_endian", false);
             DataType type = makeDataType(chCfg.value("type", "unsigned"));
 
-            auto channel = std::make_unique<CanChannel>(name, unit, timeoutMs, digits);
-            message.add(bitpos, length, bigEndian, type, factor, offset, channel.get());
-            channels_.push_back(std::move(channel));
+            // A single-bit field with no scaling is a binary (on/off) channel.
+            bool isBinary = (length == 1 && factor == 1.0f && offset == 0.0f && type == DataType::Unsigned);
 
-            std::cout << "  Channel " << name << std::endl;
+            if (isBinary)
+            {
+                bool invert = chCfg.value("invert", false);
+
+                auto channel = std::make_unique<data::BinaryChannel>(name, timeoutMs);
+                message.add(bitpos, length, bigEndian, type, factor, offset, invert, channel.get());
+                channels_.push_back(std::move(channel));
+
+                std::cout << "  Binary channel " << name << std::endl;
+            }
+            else
+            {
+                std::string unit = chCfg.value("unit", "");
+                int inferredDigits = (factor >= 1.0f) ? 0 : static_cast<int>(std::ceil(-std::log10(factor)));
+                int digits = chCfg.value("digits", inferredDigits);
+
+                auto channel = std::make_unique<CanChannel>(name, unit, timeoutMs, digits);
+                message.add(bitpos, length, bigEndian, type, factor, offset, false, channel.get());
+                channels_.push_back(std::move(channel));
+
+                std::cout << "  Channel " << name << std::endl;
+            }
         }
     }
 
@@ -282,6 +299,11 @@ double CanChannelProvider::Decoder::computeValue(uint64_t data64) const
         unscaledValue = bits;
     }
 
+    if (invert_)
+    {
+        unscaledValue = 1.0f - unscaledValue;
+    }
+
     return static_cast<double>(unscaledValue * factor_ + offset_);
 }
 
@@ -293,8 +315,9 @@ double CanChannelProvider::decodeSingleChannel(const nlohmann::json& chCfg, cons
     DataType type = makeDataType(chCfg.value("type", "unsigned"));
     float factor = chCfg.value("factor", 1.0f);
     float offset = chCfg.value("offset", 0.0f);
+    bool invert = chCfg.value("invert", false);
 
-    Decoder decoder(bitpos, length, bigEndian, type, factor, offset, nullptr);
+    Decoder decoder(bitpos, length, bigEndian, type, factor, offset, invert, nullptr);
     return decoder.computeValue(frame.data64);
 }
 

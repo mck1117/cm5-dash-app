@@ -118,6 +118,11 @@
                             "type": "integer",
                             "minimum": 0,
                             "default": 0
+                          },
+                          "invert": {
+                            "description": "Flip 0/1 on decode. Only applies to binary channels (length 1, no factor/offset, type unsigned).",
+                            "type": "boolean",
+                            "default": false
                           }
                         }
                       }
