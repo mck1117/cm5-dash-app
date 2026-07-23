@@ -20,6 +20,7 @@ struct LapSample
 {
     double elapsed;    // seconds since lap start
     double crossTrack; // meters, signed lateral offset from centerline
+    double speed;      // m/s along track centerline
 };
 
 using LapProfile = std::vector<LapSample>;
@@ -39,15 +40,17 @@ private:
     std::optional<FindPositionResult> updatePosition();
     void resetBests();
 
-    // Sample elapsed time and cross-track at distance intervals during the current lap
+    // Sample elapsed time, cross-track, and speed at distance intervals during the current lap
     void sampleDistanceIntervals(double currentDistance,
                                  double currentCrossTrack,
+                                 double currentSpeed,
                                  std::chrono::steady_clock::time_point currentTime);
 
     // Update the predicted lap time and cross-track delta channels based on current position
     void updatePredictedTime(double currentDistance,
                              double currentElapsed,
                              double currentCrossTrack,
+                             double currentSpeed,
                              std::chrono::steady_clock::time_point currentTime);
 
     // Interpolate a LapSample at a given distance from a profile
@@ -61,9 +64,10 @@ private:
     data::Channel* resetChannel_;
     bool lastResetActive_{false};
 
-    // EMA filters for predicted time and delta
+    // EMA filters for predicted time, delta, and track speed
     EmaFilter predictedFilter_;
     EmaFilter deltaFilter_;
+    EmaFilter speedFilter_;
 
     size_t lapCount_{0};
 
@@ -75,6 +79,8 @@ private:
     // Last distance from start (for interpolating distance crossings)
     double lastDistanceFromStart_{0};
     double lastCrossTrack_{0};
+    double lastSpeed_{0};
+    bool hasLastPosition_{false};
 
     // When did the current lap start?
     std::optional<std::chrono::steady_clock::time_point> lapStartTime_{};
@@ -105,6 +111,10 @@ private:
     data::TimeoutChannel& predictedTimeChannel_;
     data::TimeoutChannel& deltaFromBestChannel_;
     data::TimeoutChannel& crossTrackDeltaChannel_;
+
+    // Speed channels
+    data::TimeoutChannel& trackSpeedChannel_;
+    data::TimeoutChannel& dDeltaDtChannel_;
 };
 
 std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::ChannelProvider& channels);

@@ -47,6 +47,7 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
     , resetChannel_(resetChannel)
     , predictedFilter_(filterTimeConstant)
     , deltaFilter_(filterTimeConstant)
+    , speedFilter_(filterTimeConstant)
     // Track position channels
     , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
     , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 3))
@@ -61,6 +62,9 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
     , predictedTimeChannel_(*makeChannel(channels_, "lap.predictedTime", "sec", kNoExpire, 3))
     , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 3))
     , crossTrackDeltaChannel_(*makeChannel(channels_, "lap.crossTrackDelta", "m", 1000, 3))
+    // Speed channels
+    , trackSpeedChannel_(*makeChannel(channels_, "lap.trackSpeed", "m/s", 1000, 1))
+    , dDeltaDtChannel_(*makeChannel(channels_, "lap.dDeltaDt", "", 1000, 2))
 {
 }
 
@@ -81,18 +85,23 @@ std::optional<LapSample> LapTimer::interpolateAtDistance(const LapProfile& profi
         double overshoot = distance - (profile.size() - 1) * intervalM;
         double elapsedRate = (last.elapsed - prev.elapsed) / intervalM;
         double crossTrackRate = (last.crossTrack - prev.crossTrack) / intervalM;
-        return LapSample{last.elapsed + elapsedRate * overshoot, last.crossTrack + crossTrackRate * overshoot};
+        double speedRate = (last.speed - prev.speed) / intervalM;
+        return LapSample{last.elapsed + elapsedRate * overshoot,
+                         last.crossTrack + crossTrackRate * overshoot,
+                         last.speed + speedRate * overshoot};
     }
 
     double fraction = (distance - index * intervalM) / intervalM;
     const auto& a = profile[index];
     const auto& b = profile[index + 1];
     return LapSample{a.elapsed + fraction * (b.elapsed - a.elapsed),
-                     a.crossTrack + fraction * (b.crossTrack - a.crossTrack)};
+                     a.crossTrack + fraction * (b.crossTrack - a.crossTrack),
+                     a.speed + fraction * (b.speed - a.speed)};
 }
 
 void LapTimer::sampleDistanceIntervals(double currentDistance,
                                        double currentCrossTrack,
+                                       double currentSpeed,
                                        steady_clock::time_point currentTime)
 {
     // Skip near start/finish line to avoid glitches during crossing
@@ -115,7 +124,8 @@ void LapTimer::sampleDistanceIntervals(double currentDistance,
         double elapsedAtCrossing = std::chrono::duration<double>(crossTime - *lapStartTime_).count();
 
         double crossTrackAtCrossing = lastCrossTrack_ + crossingFraction * (currentCrossTrack - lastCrossTrack_);
-        currentLapProfile_.push_back({elapsedAtCrossing, crossTrackAtCrossing});
+        double speedAtCrossing = lastSpeed_ + crossingFraction * (currentSpeed - lastSpeed_);
+        currentLapProfile_.push_back({elapsedAtCrossing, crossTrackAtCrossing, speedAtCrossing});
 
         nextIndex = currentLapProfile_.size();
         nextThreshold = nextIndex * distanceIntervalM_;
@@ -125,6 +135,7 @@ void LapTimer::sampleDistanceIntervals(double currentDistance,
 void LapTimer::updatePredictedTime(double currentDistance,
                                    double currentElapsed,
                                    double currentCrossTrack,
+                                   double currentSpeed,
                                    steady_clock::time_point currentTime)
 {
     // Skip near start/finish line to avoid glitches during crossing
@@ -157,6 +168,12 @@ void LapTimer::updatePredictedTime(double currentDistance,
     // Cross-track delta = current cross-track - reference cross-track
     double crossTrackDelta = currentCrossTrack - ref->crossTrack;
     crossTrackDeltaChannel_.set(crossTrackDelta);
+
+    // Rate of change of time gap: 1 - v/v_ref (positive = losing time, negative = gaining)
+    if (ref->speed > 0.1)
+    {
+        dDeltaDtChannel_.set(1.0 - currentSpeed / ref->speed);
+    }
 }
 
 void LapTimer::resetBests()
@@ -166,6 +183,8 @@ void LapTimer::resetBests()
     lastLapFraction_ = 0;
     lastDistanceFromStart_ = 0;
     lastCrossTrack_ = 0;
+    lastSpeed_ = 0;
+    hasLastPosition_ = false;
     lastLapTime_ = 0;
     bestLapTime_ = 0;
     currentLapProfile_.clear();
@@ -173,11 +192,13 @@ void LapTimer::resetBests()
     referenceLapTotalTime_ = 0;
     predictedFilter_.reset();
     deltaFilter_.reset();
+    speedFilter_.reset();
 
     lapNumberChannel_.clear();
     lastTimeChannel_.clear();
     bestTimeChannel_.clear();
     predictedTimeChannel_.clear();
+    dDeltaDtChannel_.clear();
 }
 
 void LapTimer::update()
@@ -204,6 +225,25 @@ void LapTimer::update(steady_clock::time_point currentTime)
         return;
     }
 
+    // Compute speed along the track centerline (m/s) from change in distanceFromStart.
+    // Skip if this is the first valid position or if distance went backward (lap crossing).
+    double currentSpeed = 0.0;
+    if (hasLastPosition_)
+    {
+        double distDelta = trackPosition->distanceFromStart - lastDistanceFromStart_;
+        double dt = std::chrono::duration<double>(currentTime - lastSampleTime_).count();
+        if (distDelta >= 0.0 && dt > 0.0)
+        {
+            currentSpeed = speedFilter_.update(distDelta / dt, currentTime);
+        }
+        else
+        {
+            // Lap crossing or stale sample — carry last filtered value forward
+            currentSpeed = speedFilter_.value().value_or(0.0);
+        }
+    }
+    trackSpeedChannel_.set(currentSpeed);
+
     // Update lap number channel
     lapNumberChannel_.set(static_cast<double>(lapCount_));
 
@@ -215,9 +255,11 @@ void LapTimer::update(steady_clock::time_point currentTime)
         currentTimeChannel_.set(currentElapsed);
 
         // Sample distance intervals and update predicted time
-        sampleDistanceIntervals(trackPosition->distanceFromStart, trackPosition->crossTrackPosition, currentTime);
+        sampleDistanceIntervals(
+            trackPosition->distanceFromStart, trackPosition->crossTrackPosition, currentSpeed, currentTime);
         updatePredictedTime(
-            trackPosition->distanceFromStart, currentElapsed, trackPosition->crossTrackPosition, currentTime);
+            trackPosition->distanceFromStart, currentElapsed, trackPosition->crossTrackPosition, currentSpeed,
+            currentTime);
     }
 
     // We just crossed the start/finish line
@@ -271,7 +313,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
 
         // Reset current lap profile and filter state for new lap
         currentLapProfile_.clear();
-        currentLapProfile_.push_back({0.0, trackPosition->crossTrackPosition});
+        currentLapProfile_.push_back({0.0, trackPosition->crossTrackPosition, currentSpeed});
         predictedFilter_.reset();
         deltaFilter_.reset();
     }
@@ -280,6 +322,8 @@ void LapTimer::update(steady_clock::time_point currentTime)
     lastSampleTime_ = currentTime;
     lastDistanceFromStart_ = trackPosition->distanceFromStart;
     lastCrossTrack_ = trackPosition->crossTrackPosition;
+    lastSpeed_ = currentSpeed;
+    hasLastPosition_ = true;
 }
 
 std::optional<FindPositionResult> LapTimer::updatePosition()
