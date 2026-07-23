@@ -18,6 +18,7 @@ target_sources(libraydash
         ui/page.cpp
         ui/pager.cpp
         ui/secondary_viewport.cpp
+        ui/text.cpp
         ui/gauges/annunciator_panel.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
@@ -27,6 +28,12 @@ target_sources(libraydash
     )
 
 target_include_directories(libraydash PUBLIC .)
+
+# Generates text_config.h with an absolute path to the bundled font, so it loads correctly
+# regardless of whether raydash/rayreplay are run from build/ or build/src/.
+set(RAYDASH_FONT_PATH "${CMAKE_SOURCE_DIR}/assets/JetBrainsMono-Regular.ttf")
+configure_file(ui/text_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/text_config.h" @ONLY)
+target_include_directories(libraydash PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 target_link_libraries(libraydash
     PRIVATE

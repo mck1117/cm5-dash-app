@@ -1,5 +1,6 @@
 #include "bargraph.h"
 #include "data/channel.h"
+#include "ui/text.h"
 
 #include <format>
 
@@ -24,7 +25,8 @@ void Bargraph::draw() const
         DrawRectangle(mPosition.x, mPosition.y, graphWidth, mSize.y, GREEN);
 
         // Render text value in front of bargraph
-        DrawText(str.c_str(), mPosition.x + fontSize / 4, mPosition.y + mSize.y / 2 - fontSize / 2, fontSize, WHITE);
+        ui::text::draw(
+            str.c_str(), {mPosition.x + fontSize / 4, mPosition.y + mSize.y / 2 - fontSize / 2}, fontSize, WHITE);
     }
     else
     {

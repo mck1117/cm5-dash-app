@@ -11,6 +11,7 @@
 #include "log/racecapture_uploader.h"
 #include "ui/pager.h"
 #include "ui/secondary_viewport.h"
+#include "ui/text.h"
 
 #include <cstdlib>
 #include <csignal>
@@ -234,6 +235,7 @@ int main(int argc, char** argv)
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
     InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
+    ui::text::load();
 
     int screenW = GetScreenWidth();
     int screenH = GetScreenHeight();
@@ -337,6 +339,7 @@ int main(int argc, char** argv)
     pager.reset();
     annunciatorSystem.reset();
 
+    ui::text::unload();
     CloseWindow();
 
     rcUploader.reset();

@@ -1,6 +1,7 @@
 #include "annunciator_panel.h"
 
 #include "annunciator/annunciator.h"
+#include "ui/text.h"
 
 #include <algorithm>
 #include <format>
@@ -75,17 +76,16 @@ void AnnunciatorPanel::drawCell(int index, const char* text, Color background, C
     // Shrink the text if it would overflow the cell horizontally
     int fontSize = static_cast<int>(h * textHeight);
     const float maxTextWidth = w - padding;
-    while (fontSize > 1 && MeasureText(text, fontSize) > maxTextWidth)
+    while (fontSize > 1 && ui::text::measure(text, static_cast<float>(fontSize)) > maxTextWidth)
     {
         fontSize--;
     }
 
-    const int textWidth = MeasureText(text, fontSize);
-    DrawText(text,
-             static_cast<int>(x + (w - textWidth) / 2),
-             static_cast<int>(y + (h - fontSize) / 2),
-             fontSize,
-             foreground);
+    const int textWidth = static_cast<int>(ui::text::measure(text, static_cast<float>(fontSize)));
+    ui::text::draw(text,
+                   {x + (w - static_cast<float>(textWidth)) / 2, y + (h - static_cast<float>(fontSize)) / 2},
+                   static_cast<float>(fontSize),
+                   foreground);
 }
 
 void AnnunciatorPanel::draw() const

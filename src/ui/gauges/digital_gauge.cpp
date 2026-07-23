@@ -1,5 +1,6 @@
 #include "digital_gauge.h"
 #include "data/channel.h"
+#include "ui/text.h"
 
 #include <format>
 
@@ -34,20 +35,27 @@ void DigitalGauge::draw() const
         if (auto str = formatter_(mChannel))
         {
             auto cstr = str.value().c_str();
-            int valueWidth = MeasureText(cstr, fontSize);
-            int nameWidth = MeasureText(name.c_str(), lblSize);
+            int valueWidth = static_cast<int>(ui::text::measure(cstr, static_cast<float>(fontSize)));
+            int nameWidth = static_cast<int>(ui::text::measure(name.c_str(), static_cast<float>(lblSize)));
             int padding = lblSize / 3;
             int gap = lblSize / 2;
             int remainingStart = mPosition.x + padding + nameWidth + gap;
             int remainingWidth = mSize.x - padding - nameWidth - gap;
             int valueX = remainingStart + (remainingWidth - valueWidth) / 2;
-            DrawText(name.c_str(), mPosition.x + padding, labelY, lblSize, LIGHTGRAY);
-            DrawText(cstr, valueX, valueY, fontSize, WHITE);
+            ui::text::draw(name.c_str(),
+                           {mPosition.x + padding, static_cast<float>(labelY)},
+                           static_cast<float>(lblSize),
+                           LIGHTGRAY);
+            ui::text::draw(
+                cstr, {static_cast<float>(valueX), static_cast<float>(valueY)}, static_cast<float>(fontSize), WHITE);
         }
         else
         {
             int padding = lblSize / 3;
-            DrawText(name.c_str(), mPosition.x + padding, labelY, lblSize, LIGHTGRAY);
+            ui::text::draw(name.c_str(),
+                           {mPosition.x + padding, static_cast<float>(labelY)},
+                           static_cast<float>(lblSize),
+                           LIGHTGRAY);
             // red X of doom
             DrawLineEx(mPosition, {mPosition.x + mSize.x, mPosition.y + mSize.y}, 3, RED);
             DrawLineEx({mPosition.x, mPosition.y + mSize.y}, {mPosition.x + mSize.x, mPosition.y}, 3, RED);
@@ -59,18 +67,21 @@ void DigitalGauge::draw() const
         int ySpace = mSize.y - labelSize;
         int fontSize = static_cast<int>(ySpace * 0.9f);
 
-        int nameWidth = MeasureText(name.c_str(), labelSize);
-        DrawText(name.c_str(),
-                 static_cast<int>(center.x) - nameWidth / 2,
-                 mPosition.y + mSize.y - labelSize,
-                 labelSize,
-                 WHITE);
+        int nameWidth = static_cast<int>(ui::text::measure(name.c_str(), static_cast<float>(labelSize)));
+        ui::text::draw(
+            name.c_str(),
+            {static_cast<float>(static_cast<int>(center.x) - nameWidth / 2), mPosition.y + mSize.y - labelSize},
+            static_cast<float>(labelSize),
+            WHITE);
 
         if (auto str = formatter_(mChannel))
         {
             auto cstr = str.value().c_str();
-            int textWidth = MeasureText(cstr, fontSize);
-            DrawText(cstr, static_cast<int>(center.x) - textWidth / 2, mPosition.y + ySpace / 20, fontSize, WHITE);
+            int textWidth = static_cast<int>(ui::text::measure(cstr, static_cast<float>(fontSize)));
+            ui::text::draw(cstr,
+                           {static_cast<float>(static_cast<int>(center.x) - textWidth / 2), mPosition.y + ySpace / 20},
+                           static_cast<float>(fontSize),
+                           WHITE);
         }
         else
         {
