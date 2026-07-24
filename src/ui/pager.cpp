@@ -1,7 +1,10 @@
 #include "pager.h"
 
+#include "gauges/channel_table.h"
+
 #include <cmath>
 #include <iostream>
+#include <memory>
 
 namespace ui
 {
@@ -11,11 +14,22 @@ Pager::Pager(const nlohmann::json& pagesJson,
              const data::ChannelProvider& channels,
              const annunciator::Annunciator* annunciator)
 {
-    pages_.reserve(pagesJson.size());
+    pages_.reserve(pagesJson.size() + 1);
 
     for (const auto& pageJson : pagesJson)
     {
         pages_.emplace_back(pageJson, channels, annunciator);
+    }
+
+    // Debug page, always appended after the configured ones: every channel in the system
+    // with its own units and precision, filling the whole page.
+    {
+        const PageDimensions dims{};
+
+        Page debugPage(nlohmann::json::object(), channels, dims, annunciator);
+        debugPage.add(std::make_unique<ChannelTable>(channels, Vector2{0.0f, 0.0f}, Vector2{dims.width, dims.height}));
+
+        pages_.push_back(std::move(debugPage));
     }
 
     if (pagerConfig.empty())

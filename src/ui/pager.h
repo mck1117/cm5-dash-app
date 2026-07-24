@@ -34,6 +34,8 @@ public:
 
     size_t currentPage() const { return currentPage_; }
 
+    size_t pageCount() const { return pages_.size(); }
+
 private:
     std::vector<Page> pages_;
     size_t currentPage_{0};

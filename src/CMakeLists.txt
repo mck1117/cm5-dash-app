@@ -21,6 +21,7 @@ target_sources(libraydash
         ui/text.cpp
         ui/gauges/annunciator_panel.cpp
         ui/gauges/bargraph.cpp
+        ui/gauges/channel_table.cpp
         ui/gauges/digital_gauge.cpp
         ui/gauges/tape_gauge.cpp
 

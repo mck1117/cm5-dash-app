@@ -4,6 +4,7 @@ target_sources(raydash_test
     PRIVATE
         annunciator_test.cpp
         can_channel_provider_test.cpp
+        channel_table_test.cpp
         channel_test.cpp
         csv_channel_provider_test.cpp
         lap_timer_test.cpp
