@@ -6,6 +6,7 @@
 #include "gauges/annunciator_panel.h"
 #include "gauges/bargraph.h"
 #include "gauges/digital_gauge.h"
+#include "gauges/tape_gauge.h"
 
 #include <cmath>
 #include <iostream>
@@ -156,6 +157,27 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
         float max = j.value<float>("max", 100.0f);
 
         return std::make_unique<ui::Bargraph>(*channel, label, topLeft, size, min, max);
+    }
+    else if (type == "tape_gauge")
+    {
+        float min = j.value<float>("min", 0.0f);
+        float max = j.value<float>("max", 100.0f);
+
+        auto optFloat = [&](const char* key) -> std::optional<float>
+        {
+            return j.contains(key) ? std::make_optional(j.at(key).get<float>()) : std::nullopt;
+        };
+
+        return std::make_unique<ui::TapeGauge>(*channel,
+                                               label,
+                                               topLeft,
+                                               size,
+                                               min,
+                                               max,
+                                               optFloat("low_critical"),
+                                               optFloat("low_warning"),
+                                               optFloat("high_warning"),
+                                               optFloat("high_critical"));
     }
     else
     {

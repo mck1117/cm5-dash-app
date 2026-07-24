@@ -498,6 +498,7 @@
           "enum": [
             "digital_gauge",
             "bargraph",
+            "tape_gauge",
             "annunciator"
           ],
           "default": "digital_gauge"
@@ -557,14 +558,30 @@
           }
         },
         "min": {
-          "description": "[bargraph only] Value mapped to the empty end of the bar",
+          "description": "[bargraph, tape_gauge] Value mapped to the empty/left end of the tape or bar",
           "type": "number",
           "default": 0.0
         },
         "max": {
-          "description": "[bargraph only] Value mapped to the full end of the bar",
+          "description": "[bargraph, tape_gauge] Value mapped to the full/right end of the tape or bar",
           "type": "number",
           "default": 100.0
+        },
+        "low_critical": {
+          "description": "[tape_gauge only] Values below this are shown red (low critical zone). Optional.",
+          "type": "number"
+        },
+        "low_warning": {
+          "description": "[tape_gauge only] Values below this (but above low_critical) are shown yellow (low warning zone). Optional.",
+          "type": "number"
+        },
+        "high_warning": {
+          "description": "[tape_gauge only] Values above this (but below high_critical) are shown yellow (high warning zone). Optional.",
+          "type": "number"
+        },
+        "high_critical": {
+          "description": "[tape_gauge only] Values above this are shown red (high critical zone). Optional.",
+          "type": "number"
         },
         "rows": {
           "description": "[annunciator only] Number of annunciation rows in the panel",

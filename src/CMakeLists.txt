@@ -22,6 +22,7 @@ target_sources(libraydash
         ui/gauges/annunciator_panel.cpp
         ui/gauges/bargraph.cpp
         ui/gauges/digital_gauge.cpp
+        ui/gauges/tape_gauge.cpp
 
         laps/lap_timer.cpp
         laps/track.cpp
