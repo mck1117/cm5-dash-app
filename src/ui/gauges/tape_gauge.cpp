@@ -22,7 +22,8 @@ void TapeGauge::drawZone(float from, float to, Color color, Rectangle tape) cons
 
 void TapeGauge::draw() const
 {
-    DrawRectangle(position_.x, position_.y, size_.x, size_.y, DARKGRAY);
+    // No background: only the label, pointer, tape zones and outline are drawn, so
+    // whatever is behind the gauge shows through the gaps.
 
     // Layout, top to bottom: label, a downward pointer, then the colored tape.
     const float tapeHeight = size_.y * 0.28f;
@@ -45,10 +46,13 @@ void TapeGauge::draw() const
                    labelFont,
                    WHITE);
 
-    // Colored zones. The green normal band fills whatever the warning/critical
-    // thresholds leave in the middle; every threshold is optional.
-    float greenLo = lowWarning_.value_or(lowCritical_.value_or(min_));
-    float greenHi = highWarning_.value_or(highCritical_.value_or(max_));
+    // Colored zones. Each warning/critical threshold is independent, so either side
+    // can show a warning band, a critical band, both, or nothing. The green normal
+    // band spans from normalMin (or the innermost low threshold, or min) to normalMax
+    // (or the innermost high threshold, or max); an explicit normalMin/normalMax lets
+    // the green band start away from the edge, leaving bare tape beyond it.
+    float greenLo = normalMin_.value_or(lowWarning_.value_or(lowCritical_.value_or(min_)));
+    float greenHi = normalMax_.value_or(highWarning_.value_or(highCritical_.value_or(max_)));
 
     if (lowCritical_)
     {
@@ -70,8 +74,16 @@ void TapeGauge::draw() const
         drawZone(*highCritical_, max_, RED, tape);
     }
 
-    // Outline the tape so the zones read as a single strip.
-    DrawRectangleLinesEx(tape, 2, BLACK);
+    // White "U" outline: down the left and right ends and along the bottom, open at
+    // the top where the pointer sits. The verticals are 1.5x the tape height, sticking
+    // up 0.5x above the scale.
+    const float outline = 2.0f;
+    const float sideTop = tape.y - tape.height * 0.5f;
+    const Vector2 bottomLeft = {tape.x, tape.y + tape.height};
+    const Vector2 bottomRight = {tape.x + tape.width, tape.y + tape.height};
+    DrawLineEx({tape.x, sideTop}, bottomLeft, outline, WHITE);
+    DrawLineEx({tape.x + tape.width, sideTop}, bottomRight, outline, WHITE);
+    DrawLineEx(bottomLeft, bottomRight, outline, WHITE);
 
     auto val = channel_.get();
     if (val)

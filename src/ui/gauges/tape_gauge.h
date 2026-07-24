@@ -19,15 +19,25 @@ namespace ui
 // A colored strip shows warning/critical zones and a pointer marks the current
 // value. There is no numeric readout -- only the label above the tape.
 //
-// The tape is split into up to five zones, all optional:
-//   [min ............ lowCritical) low critical (red)
-//   [lowCritical .... lowWarning ) low warning  (yellow)
-//   [lowWarning ..... highWarning) normal       (green)
-//   [highWarning .... highCritical) high warning (yellow)
-//   [highCritical ... max]         high critical (red)
+// The tape can show up to five colored zones, all optional:
+//   [min ............ low_critical)   low critical  (red)
+//   [low_critical ... low_warning )   low warning   (yellow)
+//   [low_warning .... high_warning)   normal        (green)
+//   [high_warning ... high_critical)  high warning  (yellow)
+//   [high_critical .. max]            high critical (red)
 //
-// Any threshold may be omitted; the green "normal" band simply fills whatever the
-// defined thresholds leave in the middle. With no thresholds the whole tape is green.
+// The warning and critical thresholds on each side are independent, so a side can
+// show a warning band, a critical band, both, or nothing:
+//   - low_warning only           -> yellow from the edge up to the green band
+//   - low_critical only          -> red from the edge up to the green band
+//   - low_warning + low_critical -> red at the extreme, yellow between it and green
+//   - neither                    -> green runs to the edge
+//
+// The green band spans from normal_min (else the innermost low threshold, else min)
+// to normal_max (else the innermost high threshold, else max). Setting normal_min or
+// normal_max moves the green band away from the edge without drawing a warning/
+// critical zone -- so a side with no thresholds and an explicit normal bound leaves
+// bare, unpainted tape beyond the green band.
 class TapeGauge : public Drawable
 {
 public:
@@ -40,7 +50,9 @@ public:
               std::optional<float> lowCritical,
               std::optional<float> lowWarning,
               std::optional<float> highWarning,
-              std::optional<float> highCritical)
+              std::optional<float> highCritical,
+              std::optional<float> normalMin,
+              std::optional<float> normalMax)
         : channel_(channel)
         , label_(label)
         , position_(position)
@@ -51,6 +63,8 @@ public:
         , lowWarning_(lowWarning)
         , highWarning_(highWarning)
         , highCritical_(highCritical)
+        , normalMin_(normalMin)
+        , normalMax_(normalMax)
     {
     }
 
@@ -74,6 +88,11 @@ private:
     const std::optional<float> lowWarning_;
     const std::optional<float> highWarning_;
     const std::optional<float> highCritical_;
+
+    // Explicit green-band edges. When set they override the edge derived from the
+    // warning/critical thresholds, letting the green band start away from min/max.
+    const std::optional<float> normalMin_;
+    const std::optional<float> normalMax_;
 };
 
 } // namespace ui

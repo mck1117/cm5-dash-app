@@ -123,72 +123,6 @@
                     "show_empty": true
                 },
                 {
-                    "center_x": 0.09,
-                    "center_y": 0.69,
-                    "channel": "CoolantTemp",
-                    "label": "Coolant T",
-                    "width": 0.16,
-                    "height": 0.2,
-                    "format": {
-                        "digits": 0
-                    }
-                },
-                {
-                    "center_x": 0.09,
-                    "center_y": 0.48,
-                    "channel": "OilPress",
-                    "label": "Oil P",
-                    "width": 0.16,
-                    "height": 0.2,
-                    "format": {
-                        "digits": 1
-                    }
-                },
-                {
-                    "center_x": 0.09,
-                    "center_y": 0.27,
-                    "channel": "Lam1",
-                    "label": "Lambda 1",
-                    "width": 0.16,
-                    "height": 0.2,
-                    "format": {
-                        "digits": 2
-                    }
-                },
-                {
-                    "center_x": 0.26,
-                    "center_y": 0.69,
-                    "channel": "OilTemperature",
-                    "label": "OilT",
-                    "width": 0.16,
-                    "height": 0.2,
-                    "format": {
-                        "digits": 0
-                    }
-                },
-                {
-                    "center_x": 0.26,
-                    "center_y": 0.48,
-                    "width": 0.16,
-                    "height": 0.2,
-                    "channel": "TransmissionTemp",
-                    "label": "Trans T",
-                    "format": {
-                        "digits": 0
-                    }
-                },
-                {
-                    "center_x": 0.26,
-                    "center_y": 0.27,
-                    "channel": "Lam2",
-                    "label": "Lambda 2",
-                    "width": 0.16,
-                    "height": 0.2,
-                    "format": {
-                        "digits": 2
-                    }
-                },
-                {
                     "center_x": 0.5075,
                     "center_y": 0.69,
                     "width": 0.315,
@@ -254,6 +188,60 @@
                         "type": "time",
                         "digits": 1
                     }
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.7163,
+                    "width": 0.3,
+                    "height": 0.1475,
+                    "type": "tape_gauge",
+                    "channel": "CoolantTemp",
+                    "label": "Coolant",
+                    "min": 60,
+                    "max": 120,
+                    "normal_min": 70,
+                    "high_warning": 105,
+                    "high_critical": 115
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.5588,
+                    "width": 0.3,
+                    "height": 0.1475,
+                    "type": "tape_gauge",
+                    "channel": "OilPress",
+                    "label": "Oil P",
+                    "min": 0,
+                    "max": 8,
+                    "low_critical": 1,
+                    "low_warning": 2
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.4013,
+                    "width": 0.3,
+                    "height": 0.1475,
+                    "type": "tape_gauge",
+                    "channel": "OilTemperature",
+                    "label": "Oil T",
+                    "min": 50,
+                    "max": 135,
+                    "normal_min": 60,
+                    "high_warning": 115,
+                    "high_critical": 125
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.2438,
+                    "width": 0.3,
+                    "height": 0.1475,
+                    "type": "tape_gauge",
+                    "channel": "TransmissionTemp",
+                    "label": "Xmsn T",
+                    "min": 40,
+                    "max": 130,
+                    "high_warning": 110,
+                    "high_critical": 120
                 }
             ]
         }
@@ -268,9 +256,39 @@
             },
             {
                 "channel": "OilPress",
-                "text": "OIL P LOW",
+                "text": "OIL PRESS LOW",
                 "level": "critical",
-                "below": 3.5
+                "below": 3
+            },
+            {
+                "channel": "Lam1",
+                "text": "lam 1 lean",
+                "level": "info",
+                "above": 1.1
+            },
+            {
+                "channel": "Lam2",
+                "text": "lam 2 lean",
+                "level": "info",
+                "above": 1.1
+            },
+            {
+                "channel": "OilTemperature",
+                "text": "oil hot",
+                "level": "warn",
+                "above": 110
+            },
+            {
+                "channel": "CoolantTemp",
+                "text": "clt hot",
+                "level": "warn",
+                "above": 100
+            },
+            {
+                "channel": "TransmissionTemp",
+                "text": "xmsn hot",
+                "level": "warn",
+                "above": 100
             }
         ]
     }

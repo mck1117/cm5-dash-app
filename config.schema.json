@@ -567,20 +567,28 @@
           "type": "number",
           "default": 100.0
         },
+        "normal_min": {
+          "description": "[tape_gauge only] Optional. Explicit lower edge of the green band. Overrides the edge derived from the low thresholds; with no low_warning/low_critical this leaves bare (unpainted) tape below the green band.",
+          "type": "number"
+        },
+        "normal_max": {
+          "description": "[tape_gauge only] Optional. Explicit upper edge of the green band. Overrides the edge derived from the high thresholds; with no high_warning/high_critical this leaves bare (unpainted) tape above the green band.",
+          "type": "number"
+        },
         "low_critical": {
-          "description": "[tape_gauge only] Values below this are shown red (low critical zone). Optional.",
+          "description": "[tape_gauge only] Optional. Red band from the low edge up to this value. Independent of low_warning.",
           "type": "number"
         },
         "low_warning": {
-          "description": "[tape_gauge only] Values below this (but above low_critical) are shown yellow (low warning zone). Optional.",
+          "description": "[tape_gauge only] Optional. Yellow band up to this value; sits above low_critical when both are set, otherwise fills from the low edge. Marks the green band's lower edge unless normal_min is set.",
           "type": "number"
         },
         "high_warning": {
-          "description": "[tape_gauge only] Values above this (but below high_critical) are shown yellow (high warning zone). Optional.",
+          "description": "[tape_gauge only] Optional. Yellow band from this value up; sits below high_critical when both are set, otherwise fills to the high edge. Marks the green band's upper edge unless normal_max is set.",
           "type": "number"
         },
         "high_critical": {
-          "description": "[tape_gauge only] Values above this are shown red (high critical zone). Optional.",
+          "description": "[tape_gauge only] Optional. Red band from this value up to the high edge. Independent of high_warning.",
           "type": "number"
         },
         "rows": {
