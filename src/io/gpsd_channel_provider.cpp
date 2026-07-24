@@ -21,11 +21,11 @@ GpsdChannelProvider::GpsdChannelProvider(const nlohmann::json& config)
         return ptr;
     };
 
-    latitude_ = addChannel("latitude", "deg", 2000, 8);
-    longitude_ = addChannel("longitude", "deg", 2000, 8);
-    altitude_ = addChannel("altitude", "m", 2000, 1);
-    speed_ = addChannel("speed", "kph", 2000, 1);
-    heading_ = addChannel("heading", "deg", 2000, 1);
+    latitude_ = addChannel("gps.latitude", "deg", 2000, 8);
+    longitude_ = addChannel("gps.longitude", "deg", 2000, 8);
+    altitude_ = addChannel("gps.altitude", "m", 2000, 1);
+    speed_ = addChannel("gps.speed", "kph", 2000, 1);
+    heading_ = addChannel("gps.heading", "deg", 2000, 1);
     satellites_ = addChannel("gps.satellites", "", 2000, 0);
     eph_ = addChannel("gps.eph", "m", 2000, 1);
     mode_ = addChannel("gps.mode", "", 2000, 0);
