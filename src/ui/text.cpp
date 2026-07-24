@@ -12,7 +12,9 @@ namespace
 // generated mipmaps; sizes above it will soften slightly (bump this if that's visible).
 constexpr int kBaseSize = 256;
 
-// JetBrains Mono is already tabular, so no extra letter-spacing is needed.
+// B612 (the bundled default) keeps digits tabular width even though the face is otherwise
+// proportional, so no extra letter-spacing is needed. Left at 0 for other fonts too, since
+// none of the gauges need custom tracking.
 constexpr float kSpacing = 0.0f;
 
 Font gFont{};
@@ -27,14 +29,16 @@ Font activeFont()
 
 } // anonymous namespace
 
-void load()
+const char* defaultPath()
 {
-    if (gLoaded)
-    {
-        return;
-    }
+    return RAYDASH_FONT_PATH;
+}
 
-    gFont = LoadFontEx(RAYDASH_FONT_PATH, kBaseSize, nullptr, 0);
+void load(const std::string& path)
+{
+    unload();
+
+    gFont = LoadFontEx(path.c_str(), kBaseSize, nullptr, 0);
     GenTextureMipmaps(&gFont.texture);
     SetTextureFilter(gFont.texture, TEXTURE_FILTER_TRILINEAR);
     gLoaded = true;

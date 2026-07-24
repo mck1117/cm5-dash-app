@@ -1,5 +1,6 @@
 {
     "$schema": "../config.schema.json",
+    "font": "/home/pi/source/cm5-dash-app/assets/B612-Regular.ttf",
     "log": {
         "rate": 50
     },

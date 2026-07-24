@@ -2,13 +2,19 @@
 
 #include <raylib.h>
 
+#include <string>
+
 namespace ui::text
 {
 
-// Loads the bundled TrueType font as a large atlas with mipmaps, so it stays crisp when
-// gauges draw it at a wide range of runtime-computed sizes. Must be called after
-// InitWindow() (needs a GL context to build the texture). Safe to call more than once.
-void load();
+// Absolute path to the bundled default font, embedded at build time (see CMakeLists.txt).
+const char* defaultPath();
+
+// Loads the font used to draw all gauge text.
+// Must be called after InitWindow() (needs a GL context to build the texture). Safe to call
+// again with a different path -- e.g. after a config.json reload -- it replaces the
+// previously loaded font.
+void load(const std::string& path);
 
 // Releases the font texture. Call before CloseWindow().
 void unload();

@@ -219,6 +219,13 @@ ReloadResult reload(const std::string& configPath)
 
     return {std::filesystem::last_write_time(configPath), config};
 }
+
+void applyFontConfig(const nlohmann::json& config)
+{
+    std::string path = config.value<std::string>("font", ui::text::defaultPath());
+
+    ui::text::load(path);
+}
 } // anonymous namespace
 
 int main(int argc, char** argv)
@@ -235,7 +242,7 @@ int main(int argc, char** argv)
 
     SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
     InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
-    ui::text::load();
+    applyFontConfig(lastConfig);
 
     int screenW = GetScreenWidth();
     int screenH = GetScreenHeight();
@@ -280,6 +287,8 @@ int main(int argc, char** argv)
             auto [newTime, newConfig] = reload(filename);
             lastConfigTime = newTime;
             lastConfig = std::move(newConfig);
+
+            applyFontConfig(lastConfig);
 
             if (lastConfig.contains("overlay"))
             {

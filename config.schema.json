@@ -279,6 +279,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "ackChannel": {
+          "description": "Channel whose rising edge (value > 0) acknowledges the top shown, not-yet-acknowledged annunciation. Acknowledging a latched annunciation lets it clear once its condition ends, instead of requiring an app restart; if still active it stays up but is skipped by future ACK presses and shown with \"(acknowledged)\" appended.",
+          "type": "string"
+        },
         "channels": {
           "description": "Channel-threshold annunciations",
           "type": "array",
@@ -348,7 +352,7 @@
                 "default": 0
               },
               "latch": {
-                "description": "Once triggered, stay up until the app or config is reloaded",
+                "description": "Once triggered, stay up until acknowledged via ackChannel (or the app/config is reloaded)",
                 "type": "boolean",
                 "default": false
               }
@@ -392,6 +396,10 @@
           "minimum": 0
         }
       }
+    },
+    "font": {
+      "description": "Path to a TrueType font file. Defaults to the bundled B612 font (assets/B612-Regular.ttf) if omitted.",
+      "type": "string"
     },
     "log": {
       "description": "Background CSV logger that records all channels to a timestamped file",
