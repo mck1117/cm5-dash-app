@@ -81,18 +81,6 @@
                         ]
                     },
                     {
-                        "id": 495,
-                        "channels": [
-                            {
-                                "name": "MassAirFlow",
-                                "unit": "g/s",
-                                "bitpos": 23,
-                                "length": 16,
-                                "factor": 0.01
-                            }
-                        ]
-                    },
-                    {
                         "id": 501,
                         "channels": [
                             {
