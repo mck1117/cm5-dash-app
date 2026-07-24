@@ -14,8 +14,8 @@ namespace
 // Parses a single channel comparison. Sets ok=false (with a message) on an
 // unknown channel or a condition with no comparison at all, so the caller can
 // drop the owning entry.
-ChannelAnnunciatorProvider::Condition parseCondition(const nlohmann::json& j, const data::ChannelProvider& channels,
-                                                     bool& ok)
+ChannelAnnunciatorProvider::Condition
+parseCondition(const nlohmann::json& j, const data::ChannelProvider& channels, bool& ok)
 {
     ChannelAnnunciatorProvider::Condition condition;
 

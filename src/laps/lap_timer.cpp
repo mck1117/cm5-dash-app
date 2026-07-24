@@ -257,9 +257,11 @@ void LapTimer::update(steady_clock::time_point currentTime)
         // Sample distance intervals and update predicted time
         sampleDistanceIntervals(
             trackPosition->distanceFromStart, trackPosition->crossTrackPosition, currentSpeed, currentTime);
-        updatePredictedTime(
-            trackPosition->distanceFromStart, currentElapsed, trackPosition->crossTrackPosition, currentSpeed,
-            currentTime);
+        updatePredictedTime(trackPosition->distanceFromStart,
+                            currentElapsed,
+                            trackPosition->crossTrackPosition,
+                            currentSpeed,
+                            currentTime);
     }
 
     // We just crossed the start/finish line

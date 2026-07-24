@@ -372,8 +372,8 @@ TEST(ChannelAnnunciatorTest, GuardWithUnknownChannelDropsEntry)
     ControllableChannelProvider channels;
     channels.addChannel("OilPress");
 
-    json config = {{"channels",
-                    {{{"channel", "OilPress"}, {"below", 20}, {"and", {{{"channel", "NoSuch"}, {"above", 1}}}}}}}};
+    json config = {
+        {"channels", {{{"channel", "OilPress"}, {"below", 20}, {"and", {{{"channel", "NoSuch"}, {"above", 1}}}}}}}};
     ChannelAnnunciatorProvider provider(config, channels);
 
     EXPECT_EQ(provider.size(), 0u);
