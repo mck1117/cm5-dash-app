@@ -8,6 +8,53 @@
 namespace annunciator
 {
 
+namespace
+{
+
+// Parses a single channel comparison. Sets ok=false (with a message) on an
+// unknown channel or a condition with no comparison at all, so the caller can
+// drop the owning entry.
+ChannelAnnunciatorProvider::Condition parseCondition(const nlohmann::json& j, const data::ChannelProvider& channels,
+                                                     bool& ok)
+{
+    ChannelAnnunciatorProvider::Condition condition;
+
+    std::string channelName = j.at("channel").get<std::string>();
+    condition.channel = channels.getChannel(channelName);
+    if (!condition.channel)
+    {
+        std::cerr << "annunciator: channel not found: " << channelName << "\n";
+        ok = false;
+        return condition;
+    }
+
+    if (j.contains("above"))
+    {
+        condition.above = j.at("above").get<double>();
+    }
+    if (j.contains("below"))
+    {
+        condition.below = j.at("below").get<double>();
+    }
+    if (j.contains("equals"))
+    {
+        condition.equals = j.at("equals").get<double>();
+    }
+
+    condition.tolerance = j.value<double>("tolerance", 1e-9);
+    condition.whenInvalid = j.value<bool>("invalid", false);
+
+    if (!condition.above && !condition.below && !condition.equals && !condition.whenInvalid)
+    {
+        std::cerr << "annunciator: condition for " << channelName << " has no comparison, ignoring\n";
+        ok = false;
+    }
+
+    return condition;
+}
+
+} // namespace
+
 ChannelAnnunciatorProvider::ChannelAnnunciatorProvider(const nlohmann::json& j, const data::ChannelProvider& channels)
 {
     const auto& entryJsons = j.value<std::vector<nlohmann::json>>("channels", {});
@@ -17,41 +64,25 @@ ChannelAnnunciatorProvider::ChannelAnnunciatorProvider(const nlohmann::json& j, 
     {
         std::string channelName = entryJson.at("channel").get<std::string>();
 
-        const data::Channel* channel = channels.getChannel(channelName);
-        if (!channel)
-        {
-            std::cerr << "annunciator: channel not found: " << channelName << "\n";
-            continue;
-        }
-
         Entry entry;
-        entry.channel = channel;
         entry.annunciation.text = entryJson.value<std::string>("text", channelName);
         entry.annunciation.level = parseLevel(entryJson.value<std::string>("level", "warn"));
         entry.annunciation.priority = entryJson.value<int>("priority", 0);
-
-        if (entryJson.contains("above"))
-        {
-            entry.above = entryJson.at("above").get<double>();
-        }
-        if (entryJson.contains("below"))
-        {
-            entry.below = entryJson.at("below").get<double>();
-        }
-        if (entryJson.contains("equals"))
-        {
-            entry.equals = entryJson.at("equals").get<double>();
-        }
-
-        entry.tolerance = entryJson.value<double>("tolerance", 1e-9);
-        entry.whenInvalid = entryJson.value<bool>("invalid", false);
         entry.delay = std::chrono::milliseconds(entryJson.value<int>("delayMs", 0));
         entry.hold = std::chrono::milliseconds(entryJson.value<int>("holdMs", 0));
         entry.latch = entryJson.value<bool>("latch", false);
 
-        if (!entry.above && !entry.below && !entry.equals && !entry.whenInvalid)
+        bool ok = true;
+        entry.primary = parseCondition(entryJson, channels, ok);
+
+        for (const auto& guardJson : entryJson.value<std::vector<nlohmann::json>>("and", {}))
         {
-            std::cerr << "annunciator: entry for " << channelName << " has no condition, ignoring\n";
+            entry.guards.push_back(parseCondition(guardJson, channels, ok));
+        }
+
+        if (!ok)
+        {
+            std::cerr << "annunciator: entry for " << channelName << " is invalid, ignoring\n";
             continue;
         }
 
@@ -59,31 +90,49 @@ ChannelAnnunciatorProvider::ChannelAnnunciatorProvider(const nlohmann::json& j, 
     }
 }
 
-bool ChannelAnnunciatorProvider::conditionMet(const Entry& entry)
+bool ChannelAnnunciatorProvider::conditionMet(const Condition& condition)
 {
-    auto val = entry.channel->get();
+    auto val = condition.channel->get();
     if (!val)
     {
-        return entry.whenInvalid;
+        return condition.whenInvalid;
     }
 
-    // A value is present, so an "invalid" only entry cannot be active.
-    if (!entry.above && !entry.below && !entry.equals)
+    // A value is present, so an "invalid" only condition cannot be met.
+    if (!condition.above && !condition.below && !condition.equals)
     {
         return false;
     }
 
-    if (entry.above && !(val.value() > entry.above.value()))
+    if (condition.above && !(val.value() > condition.above.value()))
     {
         return false;
     }
-    if (entry.below && !(val.value() < entry.below.value()))
+    if (condition.below && !(val.value() < condition.below.value()))
     {
         return false;
     }
-    if (entry.equals && !(std::abs(val.value() - entry.equals.value()) <= entry.tolerance))
+    if (condition.equals && !(std::abs(val.value() - condition.equals.value()) <= condition.tolerance))
     {
         return false;
+    }
+
+    return true;
+}
+
+bool ChannelAnnunciatorProvider::entryMet(const Entry& entry)
+{
+    if (!conditionMet(entry.primary))
+    {
+        return false;
+    }
+
+    for (const auto& guard : entry.guards)
+    {
+        if (!conditionMet(guard))
+        {
+            return false;
+        }
     }
 
     return true;
@@ -93,7 +142,7 @@ void ChannelAnnunciatorProvider::poll(std::vector<Annunciation>& out, std::chron
 {
     for (auto& entry : entries_)
     {
-        const bool met = conditionMet(entry);
+        const bool met = entryMet(entry);
 
         if (met)
         {

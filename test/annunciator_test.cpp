@@ -303,6 +303,127 @@ TEST(ChannelAnnunciatorTest, TextDefaultsToChannelName)
 }
 
 // =============================================================================
+// ChannelAnnunciatorProvider "and" guard conditions
+// =============================================================================
+
+TEST(ChannelAnnunciatorTest, GuardGatesPrimaryCondition)
+{
+    ControllableChannelProvider channels;
+    auto* oilP = channels.addChannel("OilPress");
+    auto* rpm = channels.addChannel("RPM");
+
+    json config = {{"channels",
+                    {{{"channel", "OilPress"},
+                      {"text", "OIL P LOW"},
+                      {"below", 20},
+                      {"and", {{{"channel", "RPM"}, {"above", 500}}}}}}}};
+    ChannelAnnunciatorProvider provider(config, channels);
+
+    std::vector<Annunciation> out;
+
+    // Low oil pressure but engine not running: guard fails, stay silent.
+    oilP->set(5);
+    rpm->set(0);
+    provider.poll(out, t0);
+    EXPECT_TRUE(out.empty());
+
+    // Engine running above 500 RPM: both conditions met.
+    rpm->set(3000);
+    provider.poll(out, t0);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0].text, "OIL P LOW");
+
+    // Oil pressure recovers: primary fails even though guard holds.
+    out.clear();
+    oilP->set(50);
+    provider.poll(out, t0);
+    EXPECT_TRUE(out.empty());
+}
+
+TEST(ChannelAnnunciatorTest, MultipleGuardsMustAllHold)
+{
+    ControllableChannelProvider channels;
+    auto* oilP = channels.addChannel("OilPress");
+    auto* rpm = channels.addChannel("RPM");
+    auto* temp = channels.addChannel("CoolantTemp");
+
+    json config = {{"channels",
+                    {{{"channel", "OilPress"},
+                      {"text", "OIL P LOW"},
+                      {"below", 20},
+                      {"and", {{{"channel", "RPM"}, {"above", 500}}, {{"channel", "CoolantTemp"}, {"above", 60}}}}}}}};
+    ChannelAnnunciatorProvider provider(config, channels);
+
+    std::vector<Annunciation> out;
+
+    oilP->set(5);
+    rpm->set(3000);
+    temp->set(40); // second guard fails
+    provider.poll(out, t0);
+    EXPECT_TRUE(out.empty());
+
+    temp->set(90); // now both guards hold
+    provider.poll(out, t0);
+    EXPECT_EQ(out.size(), 1u);
+}
+
+TEST(ChannelAnnunciatorTest, GuardWithUnknownChannelDropsEntry)
+{
+    ControllableChannelProvider channels;
+    channels.addChannel("OilPress");
+
+    json config = {{"channels",
+                    {{{"channel", "OilPress"}, {"below", 20}, {"and", {{{"channel", "NoSuch"}, {"above", 1}}}}}}}};
+    ChannelAnnunciatorProvider provider(config, channels);
+
+    EXPECT_EQ(provider.size(), 0u);
+}
+
+TEST(ChannelAnnunciatorTest, GuardWithoutComparisonDropsEntry)
+{
+    ControllableChannelProvider channels;
+    channels.addChannel("OilPress");
+    channels.addChannel("RPM");
+
+    json config = {{"channels", {{{"channel", "OilPress"}, {"below", 20}, {"and", {{{"channel", "RPM"}}}}}}}};
+    ChannelAnnunciatorProvider provider(config, channels);
+
+    EXPECT_EQ(provider.size(), 0u);
+}
+
+TEST(ChannelAnnunciatorTest, DelayAppliesToCombinedCondition)
+{
+    ControllableChannelProvider channels;
+    auto* oilP = channels.addChannel("OilPress");
+    auto* rpm = channels.addChannel("RPM");
+
+    json config = {{"channels",
+                    {{{"channel", "OilPress"},
+                      {"text", "OIL P LOW"},
+                      {"below", 20},
+                      {"delayMs", 1000},
+                      {"and", {{{"channel", "RPM"}, {"above", 500}}}}}}}};
+    ChannelAnnunciatorProvider provider(config, channels);
+
+    std::vector<Annunciation> out;
+
+    // Primary true the whole time, but the guard only comes true at t0+500ms,
+    // so the delay timer starts then, not at t0.
+    oilP->set(5);
+    rpm->set(0);
+    provider.poll(out, t0);
+    EXPECT_TRUE(out.empty());
+
+    rpm->set(3000);
+    provider.poll(out, t0 + 500ms);
+    provider.poll(out, t0 + 1400ms);
+    EXPECT_TRUE(out.empty()); // only 900ms since combined condition held
+
+    provider.poll(out, t0 + 1500ms);
+    EXPECT_EQ(out.size(), 1u);
+}
+
+// =============================================================================
 // ChannelAnnunciatorProvider timing
 // =============================================================================
 

@@ -287,7 +287,7 @@
           "description": "Channel-threshold annunciations",
           "type": "array",
           "items": {
-            "description": "One annunciation driven by a channel value. Conditions are combined with AND; at least one of above/below/equals/invalid is required.",
+            "description": "One annunciation driven by a channel value. The above/below/equals/invalid comparisons are combined with AND; at least one is required. The annunciation fires only when this primary condition and every entry in the optional \"and\" array (each on its own channel) are met simultaneously - use \"and\" to gate one channel on another, e.g. warn about low oil pressure only while RPM is above 500.",
             "type": "object",
             "required": [
               "channel"
@@ -355,6 +355,46 @@
                 "description": "Once triggered, stay up until acknowledged via ackChannel (or the app/config is reloaded)",
                 "type": "boolean",
                 "default": false
+              },
+              "and": {
+                "description": "Extra guard conditions that must all also be met for the annunciation to fire. Each is an independent channel comparison; use to gate this annunciation on other channels.",
+                "type": "array",
+                "items": {
+                  "description": "A channel comparison. The above/below/equals/invalid comparisons are combined with AND; at least one is required.",
+                  "type": "object",
+                  "required": [
+                    "channel"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "channel": {
+                      "description": "Channel the condition is evaluated against",
+                      "type": "string"
+                    },
+                    "above": {
+                      "description": "Active while the value is strictly greater than this",
+                      "type": "number"
+                    },
+                    "below": {
+                      "description": "Active while the value is strictly less than this",
+                      "type": "number"
+                    },
+                    "equals": {
+                      "description": "Active while the value equals this, within tolerance",
+                      "type": "number"
+                    },
+                    "tolerance": {
+                      "description": "Comparison tolerance used by \"equals\"",
+                      "type": "number",
+                      "default": 1e-09
+                    },
+                    "invalid": {
+                      "description": "Active while the channel has no value (stale or never received)",
+                      "type": "boolean",
+                      "default": false
+                    }
+                  }
+                }
               }
             }
           }
