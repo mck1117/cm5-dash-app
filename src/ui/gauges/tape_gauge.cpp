@@ -115,9 +115,9 @@ void TapeGauge::draw() const
     }
     else
     {
-        // red X of doom
-        DrawLineEx({tape.x, tape.y}, {tape.x + tape.width, tape.y + tape.height}, 3, RED);
-        DrawLineEx({tape.x, tape.y + tape.height}, {tape.x + tape.width, tape.y}, 3, RED);
+        // red X of doom, across the whole gauge
+        DrawLineEx(position_, {position_.x + size_.x, position_.y + size_.y}, 5, RED);
+        DrawLineEx({position_.x, position_.y + size_.y}, {position_.x + size_.x, position_.y}, 5, RED);
     }
 }
 

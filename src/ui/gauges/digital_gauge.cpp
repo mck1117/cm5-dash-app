@@ -57,8 +57,8 @@ void DigitalGauge::draw() const
                            static_cast<float>(lblSize),
                            LIGHTGRAY);
             // red X of doom
-            DrawLineEx(mPosition, {mPosition.x + mSize.x, mPosition.y + mSize.y}, 3, RED);
-            DrawLineEx({mPosition.x, mPosition.y + mSize.y}, {mPosition.x + mSize.x, mPosition.y}, 3, RED);
+            DrawLineEx(mPosition, {mPosition.x + mSize.x, mPosition.y + mSize.y}, 5, RED);
+            DrawLineEx({mPosition.x, mPosition.y + mSize.y}, {mPosition.x + mSize.x, mPosition.y}, 5, RED);
         }
     }
     else
@@ -86,8 +86,8 @@ void DigitalGauge::draw() const
         else
         {
             // red X of doom
-            DrawLineEx(mPosition, {mPosition.x + mSize.x, mPosition.y + mSize.y - labelSize}, 3, RED);
-            DrawLineEx({mPosition.x, mPosition.y + mSize.y - labelSize}, {mPosition.x + mSize.x, mPosition.y}, 3, RED);
+            DrawLineEx(mPosition, {mPosition.x + mSize.x, mPosition.y + mSize.y - labelSize}, 5, RED);
+            DrawLineEx({mPosition.x, mPosition.y + mSize.y - labelSize}, {mPosition.x + mSize.x, mPosition.y}, 5, RED);
         }
     }
 
