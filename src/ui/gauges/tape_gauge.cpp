@@ -37,14 +37,27 @@ void TapeGauge::draw() const
         tapeHeight,
     };
 
-    // Label, centered above the tape.
     const auto& name = label_.value_or(channel_.name());
     float labelFont = labelHeight * 0.9f;
-    float nameWidth = ui::text::measure(name.c_str(), labelFont);
-    ui::text::draw(name.c_str(),
-                   {position_.x + (size_.x - nameWidth) / 2, position_.y + (labelHeight - labelFont) / 2},
-                   labelFont,
-                   WHITE);
+    float labelY = position_.y + (labelHeight - labelFont) / 2;
+
+    if (showValue_)
+    {
+        // Label left-justified, value right-justified, on the line above the tape.
+        ui::text::draw(name.c_str(), {position_.x, labelY}, labelFont, WHITE);
+
+        if (auto str = formatter_(channel_))
+        {
+            float valueWidth = ui::text::measure(str->c_str(), labelFont);
+            ui::text::draw(str->c_str(), {position_.x + size_.x - valueWidth, labelY}, labelFont, WHITE);
+        }
+    }
+    else
+    {
+        // Label centered above the tape.
+        float nameWidth = ui::text::measure(name.c_str(), labelFont);
+        ui::text::draw(name.c_str(), {position_.x + (size_.x - nameWidth) / 2, labelY}, labelFont, WHITE);
+    }
 
     // Colored zones. Each warning/critical threshold is independent, so either side
     // can show a warning band, a critical band, both, or nothing. The green normal

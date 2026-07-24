@@ -567,6 +567,11 @@
           "type": "number",
           "default": 100.0
         },
+        "show_value": {
+          "description": "[tape_gauge only] When true, draw the label left-justified and the formatted value right-justified above the tape (uses the \"format\" formatter). When false (default), just the centered label.",
+          "type": "boolean",
+          "default": false
+        },
         "normal_min": {
           "description": "[tape_gauge only] Optional. Explicit lower edge of the green band. Overrides the edge derived from the low thresholds; with no low_warning/low_critical this leaves bare (unpainted) tape below the green band.",
           "type": "number"

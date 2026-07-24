@@ -179,7 +179,9 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
                                                optFloat("high_warning"),
                                                optFloat("high_critical"),
                                                optFloat("normal_min"),
-                                               optFloat("normal_max"));
+                                               optFloat("normal_max"),
+                                               j.value<bool>("show_value", false),
+                                               formatter);
     }
     else
     {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/drawable.h"
+#include "ui/gauges/formatter.h"
 
 #include <raylib.h>
 
@@ -17,7 +18,9 @@ namespace ui
 
 // A horizontal "tape" gauge in the style of a Garmin G1000 small-mode instrument.
 // A colored strip shows warning/critical zones and a pointer marks the current
-// value. There is no numeric readout -- only the label above the tape.
+// value. By default only the label sits above the tape, centered. With showValue
+// enabled the label is left-justified and the formatted value is right-justified on
+// the same line above the tape.
 //
 // The tape can show up to five colored zones, all optional:
 //   [min ............ low_critical)   low critical  (red)
@@ -52,7 +55,9 @@ public:
               std::optional<float> highWarning,
               std::optional<float> highCritical,
               std::optional<float> normalMin,
-              std::optional<float> normalMax)
+              std::optional<float> normalMax,
+              bool showValue,
+              Formatter formatter)
         : channel_(channel)
         , label_(label)
         , position_(position)
@@ -65,6 +70,8 @@ public:
         , highCritical_(highCritical)
         , normalMin_(normalMin)
         , normalMax_(normalMax)
+        , showValue_(showValue)
+        , formatter_(formatter)
     {
     }
 
@@ -93,6 +100,11 @@ private:
     // warning/critical thresholds, letting the green band start away from min/max.
     const std::optional<float> normalMin_;
     const std::optional<float> normalMax_;
+
+    // When true, draw the label left-justified and the formatted value right-justified
+    // above the tape; otherwise just the centered label.
+    const bool showValue_;
+    const Formatter formatter_;
 };
 
 } // namespace ui
