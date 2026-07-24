@@ -1,0 +1,647 @@
+{
+    "$schema": "config.schema.json",
+    "font": "/home/pi/source/cm5-dash-app/assets/B612-Regular.ttf",
+    "log": {
+        "rate": 50
+    },
+    "providers": {
+        "gpsd": {},
+        "can": [
+            {
+                "interface": "vcan0",
+                "messages": [
+                    {
+                        "id": 201,
+                        "channels": [
+                            {
+                                "name": "EngineSpeed",
+                                "unit": "rpm",
+                                "bitpos": 15,
+                                "length": 16,
+                                "factor": 0.25,
+                                "digits": 0
+                            },
+                            {
+                                "name": "AccelPedal",
+                                "unit": "%",
+                                "bitpos": 39,
+                                "length": 8,
+                                "factor": 0.392157
+                            }
+                        ]
+                    },
+                    {
+                        "id": 249,
+                        "channels": [
+                            {
+                                "name": "TransmissionOutputSpeed",
+                                "unit": "rpm",
+                                "bitpos": 31,
+                                "length": 16,
+                                "factor": 0.25
+                            }
+                        ]
+                    },
+                    {
+                        "id": 451,
+                        "channels": [
+                            {
+                                "name": "EngineTorqueActual",
+                                "unit": "Nm",
+                                "bitpos": 3,
+                                "length": 12,
+                                "factor": 0.5,
+                                "offset": -848
+                            },
+                            {
+                                "name": "EngineTorqueDriverRequested",
+                                "unit": "Nm",
+                                "bitpos": 19,
+                                "length": 12,
+                                "factor": 0.5,
+                                "offset": -848
+                            }
+                        ]
+                    },
+                    {
+                        "id": 493,
+                        "channels": [
+                            {
+                                "name": "FuelPumpRequested",
+                                "bitpos": 6,
+                                "length": 1
+                            },
+                            {
+                                "name": "InstantaneousFuelFlow",
+                                "unit": "g/s",
+                                "bitpos": 23,
+                                "length": 16,
+                                "factor": 0.000976562
+                            }
+                        ]
+                    },
+                    {
+                        "id": 495,
+                        "channels": [
+                            {
+                                "name": "MassAirFlow",
+                                "unit": "g/s",
+                                "bitpos": 23,
+                                "length": 16,
+                                "factor": 0.01
+                            }
+                        ]
+                    },
+                    {
+                        "id": 501,
+                        "channels": [
+                            {
+                                "name": "ClutchPedalPosition",
+                                "unit": "%",
+                                "bitpos": 63,
+                                "length": 8,
+                                "factor": 0.392157
+                            },
+                            {
+                                "name": "TransmissionGear",
+                                "bitpos": 3,
+                                "length": 4
+                            }
+                        ]
+                    },
+                    {
+                        "id": 707,
+                        "channels": [
+                            {
+                                "name": "EngineTorqueMinimum",
+                                "unit": "Nm",
+                                "bitpos": 19,
+                                "length": 12,
+                                "factor": 0.5,
+                                "offset": -848
+                            },
+                            {
+                                "name": "EngineTorqueMaximum",
+                                "unit": "Nm",
+                                "bitpos": 3,
+                                "length": 12,
+                                "factor": 0.5,
+                                "offset": -848
+                            },
+                            {
+                                "name": "ManifoldAbsolutePressure",
+                                "unit": "kPa",
+                                "bitpos": 55,
+                                "length": 8,
+                                "factor": 0.5
+                            }
+                        ]
+                    },
+                    {
+                        "id": 977,
+                        "channels": [
+                            {
+                                "name": "ThrottlePosition",
+                                "unit": "%",
+                                "bitpos": 15,
+                                "length": 8,
+                                "factor": 0.392157
+                            },
+                            {
+                                "name": "CoastFuelCutActive",
+                                "bitpos": 22,
+                                "length": 1
+                            },
+                            {
+                                "name": "MalfunctionIndicationRequest",
+                                "bitpos": 2,
+                                "length": 3
+                            },
+                            {
+                                "name": "MalfunctionActiveEmissions",
+                                "bitpos": 4,
+                                "length": 1
+                            },
+                            {
+                                "name": "MalfunctionActiveNonEmissions",
+                                "bitpos": 3,
+                                "length": 1
+                            },
+                            {
+                                "name": "FuelConsumptionRate",
+                                "unit": "L/hr",
+                                "bitpos": 35,
+                                "length": 12,
+                                "factor": 0.025
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1001,
+                        "channels": [
+                            {
+                                "name": "VehicleSpeed",
+                                "unit": "kph",
+                                "bitpos": 6,
+                                "length": 15,
+                                "factor": 0.015625
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1017,
+                        "channels": [
+                            {
+                                "name": "FuelInjectedRollingCount",
+                                "unit": "L",
+                                "bitpos": 15,
+                                "length": 16,
+                                "factor": 3.05176e-05
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1019,
+                        "channels": [
+                            {
+                                "name": "EngineFuelControlState",
+                                "bitpos": 1,
+                                "length": 2
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1217,
+                        "channels": [
+                            {
+                                "name": "CoolantTemp",
+                                "unit": "C",
+                                "bitpos": 23,
+                                "length": 8,
+                                "offset": -40
+                            },
+                            {
+                                "name": "IntakeTemp",
+                                "unit": "C",
+                                "bitpos": 31,
+                                "length": 8,
+                                "offset": -40
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1225,
+                        "channels": [
+                            {
+                                "name": "TransTemp",
+                                "unit": "C",
+                                "bitpos": 15,
+                                "length": 8,
+                                "offset": -40
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1233,
+                        "channels": [
+                            {
+                                "name": "OilPress",
+                                "unit": "bar",
+                                "digits": 1,
+                                "bitpos": 23,
+                                "length": 8,
+                                "factor": 0.04
+                            }
+                        ]
+                    },
+                    {
+                        "id": 414,
+                        "channels": [
+                            {
+                                "name": "Brake Pressure (Input)",
+                                "unit": "bar",
+                                "big_endian": false,
+                                "bitpos": 48,
+                                "length": 8
+                            },
+                            {
+                                "name": "ST_CLCTR",
+                                "big_endian": false,
+                                "bitpos": 0,
+                                "length": 8
+                            },
+                            {
+                                "name": "BrakeSwitch",
+                                "bitpos": 46,
+                                "length": 1
+                            }
+                        ]
+                    },
+                    {
+                        "id": 690,
+                        "channels": [
+                            {
+                                "name": "Brake Pressure (LF)",
+                                "unit": "bar",
+                                "big_endian": false,
+                                "bitpos": 0,
+                                "length": 8
+                            },
+                            {
+                                "name": "Brake Pressure (RF)",
+                                "unit": "bar",
+                                "big_endian": false,
+                                "bitpos": 8,
+                                "length": 8
+                            },
+                            {
+                                "name": "Brake Pressure (LR)",
+                                "unit": "bar",
+                                "big_endian": false,
+                                "bitpos": 16,
+                                "length": 8
+                            },
+                            {
+                                "name": "Brake Pressure (RR)",
+                                "unit": "bar",
+                                "big_endian": false,
+                                "bitpos": 24,
+                                "length": 8
+                            }
+                        ]
+                    },
+                    {
+                        "id": 206,
+                        "timeoutMs": 100,
+                        "channels": [
+                            {
+                                "name": "Wheel Speed (LF)",
+                                "unit": "kph",
+                                "big_endian": false,
+                                "bitpos": 0,
+                                "length": 16,
+                                "factor": 0.0625,
+                                "type": "signed"
+                            },
+                            {
+                                "name": "Wheel Speed (RF)",
+                                "unit": "kph",
+                                "big_endian": false,
+                                "bitpos": 16,
+                                "length": 16,
+                                "factor": 0.0625,
+                                "type": "signed"
+                            },
+                            {
+                                "name": "Wheel Speed (LR)",
+                                "unit": "kph",
+                                "big_endian": false,
+                                "bitpos": 32,
+                                "length": 16,
+                                "factor": 0.0625,
+                                "type": "signed"
+                            },
+                            {
+                                "name": "Wheel Speed (RR)",
+                                "unit": "kph",
+                                "big_endian": false,
+                                "bitpos": 48,
+                                "length": 16,
+                                "factor": 0.0625,
+                                "type": "signed"
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1856,
+                        "channels": [
+                            {
+                                "name": "PmuVoltage",
+                                "bitpos": 7,
+                                "length": 8,
+                                "factor": 0.1
+                            },
+                            {
+                                "name": "PmuTotalCurrent",
+                                "bitpos": 15,
+                                "length": 8,
+                                "unit": "A"
+                            },
+                            {
+                                "name": "PmuLiftPumpCurrent",
+                                "bitpos": 39,
+                                "length": 8,
+                                "unit": "A",
+                                "factor": 0.1
+                            },
+                            {
+                                "name": "FuelResetButton",
+                                "bitpos": 40,
+                                "length": 1
+                            }
+                        ]
+                    },
+                    {
+                        "id": 400,
+                        "channels": [
+                            {
+                                "name": "Lambda",
+                                "digits": 2,
+                                "bitpos": 16,
+                                "length": 16,
+                                "big_endian": false,
+                                "factor": 0.0001
+                            },
+                            {
+                                "name": "LambdaTemperature",
+                                "unit": "C",
+                                "digits": 0,
+                                "bitpos": 32,
+                                "length": 16,
+                                "big_endian": false
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "lm-sensors": [
+            {
+                "name": "CpuTemp",
+                "chip": "cpu_thermal-virtual-",
+                "feature": "temp1",
+                "digits": 1
+            }
+        ]
+    },
+    "lap_timer": {
+        "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
+        "latitudeChannel": "gps.latitude",
+        "longitudeChannel": "gps.longitude",
+        "distanceIntervalM": 5,
+        "filterTimeConstant": 1,
+        "resetChannel": "FuelResetButton"
+    },
+    "pages": [
+        {
+            "name": "main",
+            "gauges": [
+                {
+                    "center_x": 0.5,
+                    "center_y": 0.9,
+                    "channel": "EngineSpeed",
+                    "type": "bargraph",
+                    "min": 1000,
+                    "max": 7000,
+                    "width": 1,
+                    "height": 0.2
+                },
+                {
+                    "type": "annunciator",
+                    "center_x": 0.5,
+                    "center_y": 0.08,
+                    "width": 1,
+                    "height": 0.16,
+                    "rows": 2,
+                    "columns": 4,
+                    "channel": "lap.number",
+                    "show_empty": true
+                },
+                {
+                    "center_x": 0.5075,
+                    "center_y": 0.69,
+                    "width": 0.315,
+                    "height": 0.2,
+                    "channel": "lap.lastTime",
+                    "label": "Last Lap",
+                    "format": {
+                        "type": "time",
+                        "digits": 1
+                    }
+                },
+                {
+                    "center_x": 0.5075,
+                    "center_y": 0.48,
+                    "width": 0.315,
+                    "height": 0.2,
+                    "channel": "lap.number",
+                    "label": "Lap #"
+                },
+                {
+                    "center_x": 0.5075,
+                    "center_y": 0.27,
+                    "width": 0.315,
+                    "height": 0.2,
+                    "channel": "Time",
+                    "label": "Session Time",
+                    "format": {
+                        "type": "time",
+                        "digits": 0
+                    }
+                },
+                {
+                    "center_x": 0.8325,
+                    "center_y": 0.69,
+                    "width": 0.315,
+                    "height": 0.2,
+                    "channel": "lap.deltaFromBest",
+                    "label": "Delta to Best",
+                    "format": {
+                        "digits": 2
+                    }
+                },
+                {
+                    "center_x": 0.8325,
+                    "center_y": 0.48,
+                    "width": 0.315,
+                    "height": 0.2,
+                    "channel": "lap.predictedTime",
+                    "label": "Predicted Lap",
+                    "format": {
+                        "type": "time",
+                        "digits": 1
+                    }
+                },
+                {
+                    "center_x": 0.8325,
+                    "center_y": 0.27,
+                    "width": 0.315,
+                    "height": 0.2,
+                    "channel": "lap.bestTime",
+                    "label": "Best Lap",
+                    "format": {
+                        "type": "time",
+                        "digits": 1
+                    }
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.7163,
+                    "width": 0.3,
+                    "height": 0.12,
+                    "type": "tape_gauge",
+                    "channel": "CoolantTemp",
+                    "label": "ENG T",
+                    "show_value": true,
+                    "min": 60,
+                    "max": 120,
+                    "normal_min": 70,
+                    "high_warning": 100,
+                    "high_critical": 110,
+                    "format": {
+                        "digits": 0
+                    }
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.5588,
+                    "width": 0.3,
+                    "height": 0.12,
+                    "type": "tape_gauge",
+                    "channel": "OilPress",
+                    "label": "OIL P",
+                    "show_value": true,
+                    "min": 0,
+                    "max": 8,
+                    "low_critical": 1,
+                    "low_warning": 2,
+                    "format": {
+                        "digits": 1
+                    }
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.4013,
+                    "width": 0.3,
+                    "height": 0.12,
+                    "type": "tape_gauge",
+                    "channel": "TransTemp",
+                    "label": "XMSN T",
+                    "show_value": true,
+                    "min": 40,
+                    "max": 130,
+                    "high_warning": 110,
+                    "high_critical": 120
+                },
+                {
+                    "center_x": 0.16,
+                    "center_y": 0.2438,
+                    "width": 0.3,
+                    "height": 0.12,
+                    "type": "tape_gauge",
+                    "channel": "LambdaTemperature",
+                    "label": "LAMBDA T",
+                    "show_value": true,
+                    "min": 700,
+                    "max": 860,
+                    "normal_min": 760,
+                    "high_warning": 800,
+                    "high_critical": 840
+                }
+            ]
+        }
+    ],
+    "annunciator": {
+        "channels": [
+            {
+                "channel": "EngineSpeed",
+                "text": "SHIFT!",
+                "level": "warn",
+                "above": 6800
+            },
+            {
+                "channel": "OilPress",
+                "text": "OIL PRESS LOW",
+                "level": "critical",
+                "below": 3,
+                "delayMs": 500,
+                "and": [
+                    {
+                        "channel": "EngineSpeed",
+                        "above": 500
+                    }
+                ]
+            },
+            {
+                "channel": "Lambda",
+                "text": "lambda lean",
+                "level": "info",
+                "above": 1.1,
+                "and": [
+                    {
+                        "channel": "EngineSpeed",
+                        "above": 500
+                    }
+                ]
+            },
+            {
+                "channel": "CoolantTemp",
+                "text": "CLT HOT",
+                "level": "warn",
+                "above": 100
+            },
+            {
+                "channel": "TransTemp",
+                "text": "XMSN HOT",
+                "level": "warn",
+                "above": 105
+            },
+            {
+                "channel": "gps.mode",
+                "text": "GPS FAIL",
+                "below": 2.5
+            },
+            {
+                "channel": "PmuVoltage",
+                "below": 13.5,
+                "and": [
+                    {
+                        "channel": "EngineSpeed",
+                        "above": 500
+                    }
+                ],
+                "delayMs": 1000
+            }
+        ]
+    }
+}
