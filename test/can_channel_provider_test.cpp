@@ -295,7 +295,9 @@ size_t digitsForFactor(float factor, std::optional<int> explicitDigits = std::nu
     }
     json providerCfg = {{"interface", "vcan0"}, {"messages", {{{"id", 1}, {"channels", {chCfg}}}}}};
     CanChannelProvider provider(providerCfg);
-    return provider.getChannel("TestCh")->digits();
+    auto* channel = provider.getChannel("TestCh");
+    EXPECT_NE(channel, nullptr);
+    return channel != nullptr ? channel->digits() : 0;
 }
 
 } // namespace
@@ -344,7 +346,9 @@ std::string unitForChannel(const json& chCfg)
 {
     json providerCfg = {{"interface", "vcan0"}, {"messages", {{{"id", 1}, {"channels", {chCfg}}}}}};
     CanChannelProvider provider(providerCfg);
-    return provider.getChannel(chCfg.at("name").get<std::string>())->units();
+    auto* channel = provider.getChannel(chCfg.at("name").get<std::string>());
+    EXPECT_NE(channel, nullptr);
+    return channel != nullptr ? channel->units() : std::string{};
 }
 
 } // namespace
