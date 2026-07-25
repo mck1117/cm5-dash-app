@@ -28,13 +28,20 @@ using LapProfile = std::vector<LapSample>;
 class LapTimer : public data::ChannelProviderBase
 {
 public:
+    // trackPoints are the control points the findPosition spline was built from, in
+    // track-local metres. The timer itself doesn't need them -- they're kept so the UI
+    // can draw the track without loading and converting the track file a second time.
     explicit LapTimer(std::function<std::optional<Vector2>()> getPosition,
                       std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                       double distanceIntervalM,
                       double filterTimeConstant,
-                      data::Channel* resetChannel = nullptr);
+                      data::Channel* resetChannel = nullptr,
+                      std::vector<Vector2> trackPoints = {});
     void update();
     void update(std::chrono::steady_clock::time_point now);
+
+    // Empty when the timer was built without geometry (as the unit tests do).
+    const std::vector<Vector2>& trackPoints() const { return trackPoints_; }
 
 private:
     std::optional<FindPositionResult> updatePosition();
@@ -61,6 +68,7 @@ private:
 
     // Configuration
     const double distanceIntervalM_;
+    const std::vector<Vector2> trackPoints_;
     data::Channel* resetChannel_;
     bool lastResetActive_{false};
 

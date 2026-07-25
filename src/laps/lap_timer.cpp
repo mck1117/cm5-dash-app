@@ -1,8 +1,7 @@
 #include "lap_timer.h"
+#include "track_file.h"
 
-#include <fstream>
 #include <iostream>
-#include <sstream>
 
 using std::chrono::steady_clock;
 
@@ -40,10 +39,12 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
                    std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                    double distanceIntervalM,
                    double filterTimeConstant,
-                   data::Channel* resetChannel)
+                   data::Channel* resetChannel,
+                   std::vector<Vector2> trackPoints)
     : getPosition_(std::move(getPosition))
     , findPosition_(std::move(findPosition))
     , distanceIntervalM_(distanceIntervalM)
+    , trackPoints_(std::move(trackPoints))
     , resetChannel_(resetChannel)
     , predictedFilter_(filterTimeConstant)
     , deltaFilter_(filterTimeConstant)
@@ -371,52 +372,14 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         return nullptr;
     }
 
-    std::filesystem::path trackPath = j.at("trackPath");
-
-    std::ifstream file(trackPath);
-    if (!file.is_open())
+    auto track = loadTrackFile(j.at("trackPath").get<std::filesystem::path>());
+    if (!track)
     {
-        std::cerr << "Couldn't open track file: " << trackPath << std::endl;
         return nullptr;
     }
 
-    std::vector<std::pair<double, double>> latLonPoints;
-    std::string line;
-    while (std::getline(file, line))
-    {
-        if (line.empty())
-        {
-            continue;
-        }
-
-        std::istringstream iss(line);
-        double latVal, lonVal;
-        char comma;
-
-        if (iss >> latVal >> comma >> lonVal)
-        {
-            latLonPoints.emplace_back(latVal, lonVal);
-        }
-    }
-
-    if (latLonPoints.empty())
-    {
-        std::cerr << "No track points found in: " << trackPath << std::endl;
-        return nullptr;
-    }
-
-    // Use first point as reference for coordinate conversion
-    CoordinateConverter converter(latLonPoints[0].first, latLonPoints[0].second);
-
-    std::vector<Vector2> trackPoints;
-    trackPoints.reserve(latLonPoints.size());
-
-    for (const auto& [latVal, lonVal] : latLonPoints)
-    {
-        trackPoints.push_back(converter.convert(latVal, lonVal));
-    }
-
-    auto finder = makeTrackPositionFinder(trackPoints);
+    const CoordinateConverter converter = track->converter;
+    auto finder = makeTrackPositionFinder(track->points);
 
     double distanceIntervalM = j.value("distanceIntervalM", 10.0);
     double filterTimeConstant = j.value("filterTimeConstant", 0.2);
@@ -456,7 +419,8 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         { return finder.findPosition(p); },
         distanceIntervalM,
         filterTimeConstant,
-        resetChannel);
+        resetChannel,
+        std::move(track->points));
 }
 
 } // namespace lap_timer

@@ -533,18 +533,19 @@
       ],
       "properties": {
         "type": {
-          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel.",
+          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws the lap timer's track (so it requires a \"lap_timer\" section) and takes the car's position from \"x_channel\"/\"y_channel\".",
           "type": "string",
           "enum": [
             "digital_gauge",
             "bargraph",
             "tape_gauge",
-            "annunciator"
+            "annunciator",
+            "track_map"
           ],
           "default": "digital_gauge"
         },
         "channel": {
-          "description": "Name of the channel to display. Required for every type except \"annunciator\".",
+          "description": "Name of the channel to display. Required for every type except \"annunciator\" and \"track_map\".",
           "type": "string"
         },
         "label": {
@@ -663,6 +664,27 @@
           "description": "[annunciator only] Outline cells that have no annunciation, so the panel keeps its shape",
           "type": "boolean",
           "default": false
+        },
+        "x_channel": {
+          "description": "[track_map only] Channel carrying the car's east/west position in track-local metres",
+          "type": "string",
+          "default": "lap.positionX"
+        },
+        "y_channel": {
+          "description": "[track_map only] Channel carrying the car's north/south position in track-local metres",
+          "type": "string",
+          "default": "lap.positionY"
+        },
+        "rotation": {
+          "description": "[track_map only] Degrees to rotate the map clockwise on screen. 0 is north up; use this for tracks whose canonical orientation isn't north up.",
+          "type": "number",
+          "default": 0.0
+        },
+        "points_per_segment": {
+          "description": "[track_map only] Spline sampling resolution: points drawn per track segment. Higher is smoother.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 12
         }
       },
       "allOf": [
@@ -671,7 +693,10 @@
             "not": {
               "properties": {
                 "type": {
-                  "const": "annunciator"
+                  "enum": [
+                    "annunciator",
+                    "track_map"
+                  ]
                 }
               },
               "required": [

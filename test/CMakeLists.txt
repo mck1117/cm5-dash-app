@@ -10,6 +10,7 @@ target_sources(raydash_test
         lap_timer_test.cpp
         logger_test.cpp
         pager_test.cpp
+        track_map_test.cpp
     )
 
 target_link_libraries(raydash_test

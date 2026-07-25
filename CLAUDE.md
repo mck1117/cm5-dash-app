@@ -77,7 +77,17 @@ Or from the build directory:
    - `DigitalGauge`: Displays numeric value with label and units
    - `Bargraph`: Horizontal bar graph with min/max range
    - `RoundGauge`: Arc/circular gauge with configurable start/end angles and direction
+   - `ChannelTable`: Debug view of every channel in a grid, filling the whole page
+   - `TrackMap`: Plan view of the track with the car's position from
+     `lap.positionX`/`lap.positionY`. Rotatable (`rotation`, degrees clockwise) for tracks
+     whose canonical orientation isn't north up; scaled uniformly to fit the gauge rect.
+     Track geometry comes from `LapTimer::trackPoints()` — the track file is loaded once,
+     by the lap timer, and the `Pager`/`Page`/`SecondaryViewport` constructors pass the
+     `LapTimer*` down to the gauge factory the same way they pass the `Annunciator*`.
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
+   - `Pager` always appends one extra page after the configured ones: a full-page `ChannelTable`
+     debug view. It is not configurable, so page indices in `pages` are unaffected, but the page
+     count (and therefore selector clamping and next/prev wrap) includes it.
 
 5. **Logger** - Writes all channels to CSV with date-based filename. Supports two modes:
    - **Threaded**: Background thread samples at configurable rate (default 10Hz), used by `raydash`
@@ -93,7 +103,10 @@ The application is entirely configured via JSON:
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
 - **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under providers)
 - **pages**: UI layout with gauge positions (normalized 0-1 coordinates), sizes, channel references
-  - Gauge types: `digital_gauge` (default), `bargraph`
+  - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`
+  - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
+    loaded, plus optional `x_channel`/`y_channel` (default `lap.positionX`/`lap.positionY`),
+    `rotation`, and `points_per_segment`
   - Formatters support `type` ("decimal" or "time") and `digits`
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
@@ -159,6 +172,7 @@ src/
 ├── laps/
 │   ├── lap_timer.*          - Lap timing with predictive delta calculation
 │   ├── track.*              - Spline-based track model (Catmull-Rom)
+│   ├── track_file.*         - Loads a lat/lon track CSV into local-metre points
 │   └── coordinate_converter.h - GPS to local coordinate conversion
 ├── log/
 │   └── logger.*             - CSV data logging
@@ -169,6 +183,7 @@ src/
     └── gauges/
         ├── digital_gauge.*  - Numeric display
         ├── bargraph.*       - Bar graph display
+        ├── track_map.*      - Track plan view with car position
         └── formatter.h      - Number formatting (decimal vs time)
 ```
 

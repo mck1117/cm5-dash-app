@@ -194,8 +194,11 @@ ReloadResult reload(const std::string& configPath)
         }
     }
 
-    pager.emplace(
-        config.at("pages"), config.value("pager", nlohmann::json::object()), *channelManager, annunciatorSystem.get());
+    pager.emplace(config.at("pages"),
+                  config.value("pager", nlohmann::json::object()),
+                  *channelManager,
+                  annunciatorSystem.get(),
+                  lapTimer);
 
     if (config.contains("log"))
     {
@@ -263,7 +266,7 @@ int main(int argc, char** argv)
 
     if (lastConfig.contains("overlay"))
     {
-        secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager);
+        secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, lapTimer);
     }
 
     SetTargetFPS(60);
@@ -292,7 +295,7 @@ int main(int argc, char** argv)
 
             if (lastConfig.contains("overlay"))
             {
-                secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, inheritedFd);
+                secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, lapTimer, inheritedFd);
                 inheritedFd = -1; // ownership taken by new viewport
             }
 

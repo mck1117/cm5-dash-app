@@ -408,6 +408,29 @@ TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoi
     return TrackPositionFinder(std::move(segments), totalLength);
 }
 
+std::vector<Vector2> sampleSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment)
+{
+    if (trackPoints.size() < 2 || pointsPerSegment < 1)
+    {
+        return trackPoints;
+    }
+
+    auto [segments, totalLength] = makeSplineSegments(trackPoints);
+
+    std::vector<Vector2> path;
+    path.reserve(segments.size() * pointsPerSegment);
+
+    for (const auto& segment : segments)
+    {
+        for (int i = 0; i < pointsPerSegment; i++)
+        {
+            path.push_back(segment.evaluate(static_cast<double>(i) / pointsPerSegment));
+        }
+    }
+
+    return path;
+}
+
 void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment)
 {
     auto [segments, totalLength] = makeSplineSegments(trackPoints);

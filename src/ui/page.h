@@ -13,6 +13,11 @@ namespace annunciator
 class Annunciator;
 }
 
+namespace lap_timer
+{
+class LapTimer;
+}
+
 namespace ui
 {
 
@@ -25,19 +30,22 @@ struct PageDimensions
 class Page
 {
 public:
-    // annunciator is optional and may be null; pages containing an annunciator
-    // panel need it, everything else ignores it.
+    // annunciator and lapTimer are optional and may be null; pages containing an
+    // annunciator panel need the first, a track map needs the second (for the track
+    // geometry it already loaded), everything else ignores both.
     Page(const nlohmann::json& j,
          const data::ChannelProvider& channels,
-         const annunciator::Annunciator* annunciator = nullptr)
-        : Page(j, channels, PageDimensions{}, annunciator)
+         const annunciator::Annunciator* annunciator = nullptr,
+         const lap_timer::LapTimer* lapTimer = nullptr)
+        : Page(j, channels, PageDimensions{}, annunciator, lapTimer)
     {
     }
 
     Page(const nlohmann::json& j,
          const data::ChannelProvider& channels,
          PageDimensions dims,
-         const annunciator::Annunciator* annunciator = nullptr);
+         const annunciator::Annunciator* annunciator = nullptr,
+         const lap_timer::LapTimer* lapTimer = nullptr);
 
     // noexcept move so this can go inside a vector
     Page(Page&&) noexcept = default;

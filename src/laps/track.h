@@ -131,6 +131,11 @@ private:
 
 TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoints);
 
+// Sample the spline through trackPoints into a polyline, pointsPerSegment points per
+// spline segment. The result is an open loop -- the last point does not repeat the
+// first -- so callers that draw it need to close it themselves.
+std::vector<Vector2> sampleSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment = 20);
+
 // Debug: output spline path as JSON array of [x, y] points
 // pointsPerSegment controls resolution (e.g., 20 points per segment)
 void dumpSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment = 20);

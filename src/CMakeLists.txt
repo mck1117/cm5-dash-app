@@ -24,9 +24,11 @@ target_sources(libraydash
         ui/gauges/channel_table.cpp
         ui/gauges/digital_gauge.cpp
         ui/gauges/tape_gauge.cpp
+        ui/gauges/track_map.cpp
 
         laps/lap_timer.cpp
         laps/track.cpp
+        laps/track_file.cpp
     )
 
 target_include_directories(libraydash PUBLIC .)

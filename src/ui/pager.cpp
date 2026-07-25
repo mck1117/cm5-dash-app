@@ -12,13 +12,14 @@ namespace ui
 Pager::Pager(const nlohmann::json& pagesJson,
              const nlohmann::json& pagerConfig,
              const data::ChannelProvider& channels,
-             const annunciator::Annunciator* annunciator)
+             const annunciator::Annunciator* annunciator,
+             const lap_timer::LapTimer* lapTimer)
 {
     pages_.reserve(pagesJson.size() + 1);
 
     for (const auto& pageJson : pagesJson)
     {
-        pages_.emplace_back(pageJson, channels, annunciator);
+        pages_.emplace_back(pageJson, channels, annunciator, lapTimer);
     }
 
     // Debug page, always appended after the configured ones: every channel in the system
