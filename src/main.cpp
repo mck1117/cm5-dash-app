@@ -243,7 +243,7 @@ int main(int argc, char** argv)
 
     auto [lastConfigTime, lastConfig] = reload(filename);
 
-    SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
+    SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
     applyFontConfig(lastConfig);
 
@@ -268,8 +268,6 @@ int main(int argc, char** argv)
     {
         secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, lapTimer);
     }
-
-    SetTargetFPS(60);
 
     while (!WindowShouldClose())
     {
