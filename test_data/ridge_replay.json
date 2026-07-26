@@ -7,7 +7,7 @@
     "providers": {
         "csv": {
             "file": "/home/pi/source/cm5-dash-app/test_data/ridge_log.csv",
-            "skip": 250
+            "skip": 300
         },
         "lm-sensors": [
             {
@@ -15,11 +15,6 @@
                 "chip": "cpu_thermal-virtual-",
                 "feature": "temp1",
                 "digits": 1
-            },
-            {
-                "name": "NvmeTemp",
-                "chip": "nvme-pci-1010",
-                "feature": "temp1"
             }
         ]
     },
@@ -105,9 +100,10 @@
                     "center_x": 0.375,
                     "center_y": 0.9,
                     "channel": "RPM",
-                    "type": "bargraph",
-                    "min": 1000,
+                    "type": "shift_lights",
+                    "min": 5000,
                     "max": 7000,
+                    "count": 9,
                     "width": 0.75,
                     "height": 0.2
                 },
@@ -272,28 +268,41 @@
     "annunciator": {
         "channels": [
             {
-                "channel": "RPM",
-                "text": "SHIFT!",
-                "level": "warn",
-                "above": 5500
-            },
-            {
                 "channel": "OilPress",
                 "text": "OIL PRESS LOW",
                 "level": "critical",
-                "below": 3
+                "below": 3,
+                "delayMs": 500,
+                "and": [
+                    {
+                        "channel": "RPM",
+                        "above": 500
+                    }
+                ]
             },
             {
                 "channel": "Lam1",
                 "text": "lam 1 lean",
                 "level": "info",
-                "above": 1.1
+                "above": 1.1,
+                "and": [
+                    {
+                        "channel": "RPM",
+                        "above": 500
+                    }
+                ]
             },
             {
                 "channel": "Lam2",
                 "text": "lam 2 lean",
                 "level": "info",
-                "above": 1.1
+                "above": 1.1,
+                "and": [
+                    {
+                        "channel": "RPM",
+                        "above": 500
+                    }
+                ]
             },
             {
                 "channel": "OilTemperature",

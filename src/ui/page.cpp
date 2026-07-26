@@ -6,6 +6,7 @@
 #include "gauges/annunciator_panel.h"
 #include "gauges/bargraph.h"
 #include "gauges/digital_gauge.h"
+#include "gauges/shift_lights.h"
 #include "gauges/tape_gauge.h"
 #include "gauges/track_map.h"
 #include "laps/lap_timer.h"
@@ -218,6 +219,10 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
                                                optFloat("normal_max"),
                                                j.value<bool>("show_value", false),
                                                formatter);
+    }
+    else if (type == "shift_lights")
+    {
+        return std::make_unique<ui::ShiftLights>(*channel, j, topLeft, size);
     }
     else
     {

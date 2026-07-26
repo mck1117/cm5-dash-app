@@ -15,6 +15,7 @@ target_sources(libraydash
         log/logger.cpp
         log/racecapture_uploader.cpp
 
+        ui/colors.cpp
         ui/page.cpp
         ui/pager.cpp
         ui/secondary_viewport.cpp
@@ -23,6 +24,7 @@ target_sources(libraydash
         ui/gauges/bargraph.cpp
         ui/gauges/channel_table.cpp
         ui/gauges/digital_gauge.cpp
+        ui/gauges/shift_lights.cpp
         ui/gauges/tape_gauge.cpp
         ui/gauges/track_map.cpp
 

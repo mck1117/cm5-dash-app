@@ -76,7 +76,11 @@ Or from the build directory:
    - `Pager` manages multiple pages, each page contains multiple gauge drawables
    - `DigitalGauge`: Displays numeric value with label and units
    - `Bargraph`: Horizontal bar graph with min/max range
-   - `RoundGauge`: Arc/circular gauge with configurable start/end angles and direction
+   - `TapeGauge`: Horizontal tape with optional warning/critical colour bands and a pointer
+   - `ShiftLights`: Row of rectangular blocks that fill left to right as a channel (normally
+     RPM) climbs from `min` to `max`; the whole strip flashes at and above `flash` (default
+     `max`). Block colours default to green/yellow/red thirds and can be named individually
+     via `colors`, which also sets the block count. Unlit blocks are drawn as dim outlines.
    - `ChannelTable`: Debug view of every channel in a grid, filling the whole page
    - `TrackMap`: Plan view of the track with the car's position from
      `lap.positionX`/`lap.positionY`. Rotatable (`rotation`, degrees clockwise) for tracks
@@ -103,7 +107,8 @@ The application is entirely configured via JSON:
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
 - **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under providers)
 - **pages**: UI layout with gauge positions (normalized 0-1 coordinates), sizes, channel references
-  - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`
+  - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`,
+    `shift_lights`
   - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
     loaded, plus optional `x_channel`/`y_channel` (default `lap.positionX`/`lap.positionY`),
     `rotation`, and `points_per_segment`
@@ -180,10 +185,12 @@ src/
     ├── pager.*              - Page management
     ├── page.*               - Single page of gauges
     ├── drawable.h           - Base interface for renderable objects
+    ├── colors.*             - Raylib colour lookup by name, for colours set in config
     └── gauges/
         ├── digital_gauge.*  - Numeric display
         ├── bargraph.*       - Bar graph display
         ├── track_map.*      - Track plan view with car position
+        ├── shift_lights.*   - Sequential RPM shift light strip
         └── formatter.h      - Number formatting (decimal vs time)
 ```
 
