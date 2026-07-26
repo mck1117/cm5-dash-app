@@ -18,6 +18,14 @@ add_subdirectory(googletest)
 add_subdirectory(libsensors-cpp)
 add_subdirectory(raylib)
 
+# raylib caps its vertex batch at 2048 quads (8192 vertices) on the GLES2 path -- a quarter
+# of the desktop limit, to save memory on "embedded systems". The track map alone emits
+# ~11k vertices (1860 spline points, and DrawLineEx becomes a 6-vertex triangle strip), so
+# it overflows mid-frame. With RL_DEFAULT_BATCH_BUFFERS = 1 that forced flush splits the
+# V3D render job in two, which measured as a second render pass and ~15 points more GPU
+# load. 4096 quads keeps a full dash in one pass, for roughly 200 KB more vertex buffer.
+target_compile_definitions(raylib PUBLIC RL_DEFAULT_BATCH_BUFFER_ELEMENTS=4096)
+
 add_subdirectory(src)
 add_subdirectory(test)
 
