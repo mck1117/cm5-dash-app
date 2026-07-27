@@ -75,7 +75,7 @@ CanChannelProvider::CanChannelProvider(const nlohmann::json& config)
             // optional
             float factor = chCfg.value("factor", 1.0f);
             float offset = chCfg.value("offset", 0.0f);
-            bool bigEndian = chCfg.value("big_endian", false);
+            bool bigEndian = chCfg.value("big_endian", true);
             DataType type = makeDataType(chCfg.value("type", "unsigned"));
 
             // A single-bit field with no scaling is a binary (on/off) channel.
