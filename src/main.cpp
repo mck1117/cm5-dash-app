@@ -194,11 +194,14 @@ ReloadResult reload(const std::string& configPath)
         }
     }
 
-    pager.emplace(config.at("pages"),
-                  config.value("pager", nlohmann::json::object()),
-                  *channelManager,
-                  annunciatorSystem.get(),
-                  lapTimer);
+    if (config.contains("pages"))
+    {
+        pager.emplace(config.at("pages"),
+                      config.value("pager", nlohmann::json::object()),
+                      *channelManager,
+                      annunciatorSystem.get(),
+                      lapTimer);
+    }
 
     if (config.contains("log"))
     {
@@ -319,7 +322,10 @@ int main(int argc, char** argv)
             annunciatorSystem->update();
         }
 
-        pager->update();
+        if (pager)
+        {
+            pager->update();
+        }
 
         BeginDrawing();
 
@@ -333,9 +339,11 @@ int main(int argc, char** argv)
             BeginMode2D(cam);
         }
 
-        ClearBackground(BLACK);
-
-        pager->draw();
+        if (pager)
+        {
+            ClearBackground(BLACK);
+            pager->draw();
+        }
 
         if (rotateDisplay)
         {
