@@ -408,12 +408,18 @@ TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoi
     return TrackPositionFinder(std::move(segments), totalLength);
 }
 
-std::vector<Vector2> sampleSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment)
+std::vector<Vector2> sampleSplinePath(const std::vector<Vector2>& trackPoints)
 {
-    if (trackPoints.size() < 2 || pointsPerSegment < 1)
+    if (trackPoints.size() < 2)
     {
-        return trackPoints;
+        // Range construction rather than a copy: with the size narrowed to 0 or 1, GCC 14
+        // mis-analyses the copy constructor's memmove and trips -Warray-bounds.
+        return {trackPoints.begin(), trackPoints.end()};
     }
+
+    // Enough to keep even a tight corner smooth in track metres; consumers reduce from
+    // here for their own resolution.
+    constexpr int pointsPerSegment = 12;
 
     auto [segments, totalLength] = makeSplineSegments(trackPoints);
 

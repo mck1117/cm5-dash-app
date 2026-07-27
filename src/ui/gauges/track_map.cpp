@@ -5,9 +5,105 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <utility>
 
 namespace ui
 {
+
+namespace
+{
+
+// Perpendicular tolerance for the screen-space simplification, in pixels. The outline is
+// drawn at lineWidth_ >= 2, so a deviation of well under a pixel cannot be seen.
+constexpr float kSimplifyTolerancePx = 0.75f;
+
+// Squared distance from p to the infinite line through a and b.
+float perpendicularDistanceSq(Vector2 p, Vector2 a, Vector2 b)
+{
+    const float dx = b.x - a.x;
+    const float dy = b.y - a.y;
+    const float lengthSq = dx * dx + dy * dy;
+
+    // Degenerate segment: measure from the coincident endpoint instead.
+    if (lengthSq < 1e-12f)
+    {
+        const float ex = p.x - a.x;
+        const float ey = p.y - a.y;
+        return ex * ex + ey * ey;
+    }
+
+    const float cross = (p.x - a.x) * dy - (p.y - a.y) * dx;
+
+    return cross * cross / lengthSq;
+}
+
+// Ramer-Douglas-Peucker. Keeps the points that carry the shape and drops the ones that
+// only subdivide a straight -- the opposite of a fixed-spacing filter, which would thin
+// out precisely the tight corners where the sampling is densest. Iterative so that a
+// densely sampled track can't run the stack deep.
+std::vector<Vector2> simplify(const std::vector<Vector2>& points, float tolerance)
+{
+    if (points.size() < 3)
+    {
+        return points;
+    }
+
+    // vector<char> rather than vector<bool>: the latter's proxy reference trips
+    // -Wnull-dereference on GCC, and this is a build with -Werror.
+    std::vector<char> keep(points.size(), 0);
+    keep.front() = 1;
+    keep.back() = 1;
+
+    const float toleranceSq = tolerance * tolerance;
+    std::vector<std::pair<size_t, size_t>> pending{{0, points.size() - 1}};
+
+    while (!pending.empty())
+    {
+        const auto [first, last] = pending.back();
+        pending.pop_back();
+
+        if (last <= first + 1)
+        {
+            continue;
+        }
+
+        float worst = 0.0f;
+        size_t worstIndex = first;
+
+        for (size_t i = first + 1; i < last; i++)
+        {
+            const float distanceSq = perpendicularDistanceSq(points[i], points[first], points[last]);
+
+            if (distanceSq > worst)
+            {
+                worst = distanceSq;
+                worstIndex = i;
+            }
+        }
+
+        if (worst > toleranceSq)
+        {
+            keep[worstIndex] = 1;
+            pending.emplace_back(first, worstIndex);
+            pending.emplace_back(worstIndex, last);
+        }
+    }
+
+    std::vector<Vector2> simplified;
+    simplified.reserve(points.size());
+
+    for (size_t i = 0; i < points.size(); i++)
+    {
+        if (keep[i])
+        {
+            simplified.push_back(points[i]);
+        }
+    }
+
+    return simplified;
+}
+
+} // anonymous namespace
 
 TrackMap::TrackMap(std::vector<lap_timer::Vector2> path,
                    const data::Channel* xChannel,
@@ -71,11 +167,21 @@ TrackMap::TrackMap(std::vector<lap_timer::Vector2> path,
         scale_ = 1.0;
     }
 
-    screenPath_.reserve(path.size());
+    std::vector<Vector2> projected;
+    projected.reserve(path.size());
+
     for (const auto& point : path)
     {
-        screenPath_.push_back(project(point));
+        projected.push_back(project(point));
     }
+
+    // The spline is sampled densely in track metres, which heavily oversamples the map
+    // once it is scaled into a gauge that may only be a couple of hundred pixels across.
+    // Simplifying here ties the vertex count to the size the map is actually drawn at: a
+    // thumbnail keeps a few dozen points, a full-page map keeps the detail it needs.
+    // Every thick line segment costs six vertices in raylib's batch, so this is the
+    // difference between ~11k vertices and a few hundred.
+    screenPath_ = simplify(projected, kSimplifyTolerancePx);
 }
 
 lap_timer::Vector2 TrackMap::rotate(lap_timer::Vector2 world) const

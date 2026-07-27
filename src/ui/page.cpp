@@ -113,8 +113,6 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
             return nullptr;
         }
 
-        auto path = lap_timer::sampleSplinePath(lapTimer->trackPoints(), j.value<int>("points_per_segment", 12));
-
         auto positionChannel = [&](const char* key, const char* defaultName) -> const data::Channel*
         {
             std::string name = j.value<std::string>(key, defaultName);
@@ -126,7 +124,7 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
             return found;
         };
 
-        return std::make_unique<ui::TrackMap>(std::move(path),
+        return std::make_unique<ui::TrackMap>(lap_timer::sampleSplinePath(lapTimer->trackPoints()),
                                               positionChannel("x_channel", "lap.positionX"),
                                               positionChannel("y_channel", "lap.positionY"),
                                               topLeft,

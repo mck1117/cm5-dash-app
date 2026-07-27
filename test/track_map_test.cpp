@@ -4,6 +4,7 @@
 #include "test_helpers.h"
 #include "ui/gauges/track_map.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -155,7 +156,7 @@ TEST(TrackMapTest, RealTrackPutsTheCarOnTheDrawnPath)
     channels.add(std::move(timer));
 
     // The gauge's geometry: the points the timer loaded, no second trip to the file.
-    auto path = lap_timer::sampleSplinePath(lapTimer->trackPoints(), 12);
+    auto path = lap_timer::sampleSplinePath(lapTimer->trackPoints());
     ASSERT_GT(path.size(), lapTimer->trackPoints().size());
 
     ui::TrackMap map(
@@ -195,4 +196,98 @@ TEST(TrackMapTest, EmptyTrackIsHarmless)
     auto p = map.project({0, 0});
     EXPECT_FLOAT_EQ(p.x, 100.0f);
     EXPECT_FLOAT_EQ(p.y, 100.0f);
+}
+
+// The spline is sampled in track metres with no idea how many pixels the gauge will get,
+// so TrackMap simplifies the projected path. These cover the two things that has to get
+// right: it must actually shed points, and it must not move the drawn line off the track.
+namespace
+{
+
+std::vector<TrackPoint> ridgePath()
+{
+    data::ChannelManager channels;
+
+    // makeLapTimer resolves its GPS channels up front, so they have to exist first.
+    auto gps = std::make_unique<ControllableChannelProvider>();
+    gps->addChannel("latitude");
+    gps->addChannel("longitude");
+    channels.add(std::move(gps));
+
+    nlohmann::json config = {{"trackPath", "../test_data/tracks/ridge_new/ridge.csv"}};
+    auto timer = lap_timer::makeLapTimer(config, channels);
+
+    if (!timer)
+    {
+        return {};
+    }
+
+    return lap_timer::sampleSplinePath(timer->trackPoints());
+}
+
+// Distance from p to the segment ab, which is what "did the outline move" means for a
+// polyline -- perpendicular distance to the infinite line isn't enough near the ends.
+float distanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+{
+    const float dx = b.x - a.x;
+    const float dy = b.y - a.y;
+    const float lengthSq = dx * dx + dy * dy;
+
+    float t = 0.0f;
+    if (lengthSq > 1e-12f)
+    {
+        t = std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq, 0.0f, 1.0f);
+    }
+
+    const float ex = p.x - (a.x + t * dx);
+    const float ey = p.y - (a.y + t * dy);
+
+    return std::sqrt(ex * ex + ey * ey);
+}
+
+} // anonymous namespace
+
+TEST(TrackMapTest, SimplificationFollowsTheDrawnSize)
+{
+    const auto path = ridgePath();
+    ASSERT_FALSE(path.empty());
+
+    ui::TrackMap thumbnail(path, nullptr, nullptr, {0, 0}, {320, 144}, 0.0f);
+    ui::TrackMap fullPage(path, nullptr, nullptr, {0, 0}, {1280, 720}, 0.0f);
+
+    // A thumbnail can't show detail a full-page map can, so it must keep fewer points...
+    EXPECT_LT(thumbnail.screenPath().size(), fullPage.screenPath().size());
+
+    // ...and both must be a real reduction on the ~1860 sampled points, or the whole
+    // exercise bought nothing.
+    EXPECT_LT(thumbnail.screenPath().size(), path.size() / 4);
+    EXPECT_LT(fullPage.screenPath().size(), path.size());
+
+    // A closed loop still needs enough points to be a loop.
+    EXPECT_GE(thumbnail.screenPath().size(), 8u);
+}
+
+TEST(TrackMapTest, SimplifiedOutlineStaysOnTheTrack)
+{
+    const auto path = ridgePath();
+    ASSERT_FALSE(path.empty());
+
+    ui::TrackMap map(path, nullptr, nullptr, {0, 0}, {320, 144}, 25.0f);
+    const auto& simplified = map.screenPath();
+    ASSERT_GE(simplified.size(), 2u);
+
+    // Every point of the full-detail path must still lie under the simplified outline.
+    // The line is drawn at least 2px wide, so a sub-pixel deviation is invisible.
+    for (const auto& worldPoint : path)
+    {
+        const Vector2 original = map.project(worldPoint);
+
+        float nearest = std::numeric_limits<float>::max();
+        for (size_t i = 0; i < simplified.size(); i++)
+        {
+            nearest = std::min(nearest, distanceToSegment(original, simplified[i], simplified[(i + 1) % simplified.size()]));
+        }
+
+        EXPECT_LT(nearest, 1.0f) << "track point drifted off the simplified outline";
+    }
 }

@@ -131,10 +131,15 @@ private:
 
 TrackPositionFinder makeTrackPositionFinder(const std::vector<Vector2>& trackPoints);
 
-// Sample the spline through trackPoints into a polyline, pointsPerSegment points per
-// spline segment. The result is an open loop -- the last point does not repeat the
-// first -- so callers that draw it need to close it themselves.
-std::vector<Vector2> sampleSplinePath(const std::vector<Vector2>& trackPoints, int pointsPerSegment = 20);
+// Sample the spline through trackPoints into a polyline. The result is an open loop --
+// the last point does not repeat the first -- so callers that draw it need to close it
+// themselves.
+//
+// The sampling density is fixed and deliberately generous: it only has to represent the
+// curve faithfully in track metres. Consumers that draw the path are expected to reduce
+// it for their own output resolution (TrackMap simplifies in screen space), so there is
+// nothing here for a caller to tune.
+std::vector<Vector2> sampleSplinePath(const std::vector<Vector2>& trackPoints);
 
 // Debug: output spline path as JSON array of [x, y] points
 // pointsPerSegment controls resolution (e.g., 20 points per segment)
