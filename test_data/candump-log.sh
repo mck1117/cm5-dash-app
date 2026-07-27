@@ -5,11 +5,9 @@
 
 IFACE="${1:-can0}"
 LOGDIR="${CANDUMP_LOGDIR:-/home/pi/candump-logs}"
-FILENAME="candump_$(date +%Y%m%d_%H%M%S).log"
+#FILENAME="candump_$(date +%Y%m%d_%H%M%S).log"
 
 mkdir -p "$LOGDIR"
+cd "$LOGDIR"
 
-echo "Logging $IFACE to $LOGDIR/$FILENAME"
-echo "Press Ctrl+C to stop."
-
-candump -t a "$IFACE" > "$LOGDIR/$FILENAME"
+candump -l "$IFACE"
