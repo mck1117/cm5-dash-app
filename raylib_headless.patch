@@ -1,0 +1,222 @@
+diff --git a/src/platforms/rcore_drm.c b/src/platforms/rcore_drm.c
+index 68431030..4e6c8f83 100644
+--- a/src/platforms/rcore_drm.c
++++ b/src/platforms/rcore_drm.c
+@@ -797,6 +797,12 @@ void SwapScreenBuffer()
+ void SwapScreenBuffer(void)
+ {
+ #if !defined(GRAPHICS_API_OPENGL_11_SOFTWARE)
++    if (FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_OFFSCREEN))
++    {
++        glFlush(); // flush pending GL commands; no buffer swap needed for pbuffer
++        return;
++    }
++
+     // Hardware rendering buffer swap with EGL
+     eglSwapBuffers(platform.device, platform.surface);
+ 
+@@ -1153,6 +1159,149 @@ int InitPlatform(void)
+     //----------------------------------------------------------------------------
+     FLAG_SET(CORE.Window.flags, FLAG_FULLSCREEN_MODE);
+ 
++#if !defined(GRAPHICS_API_OPENGL_11_SOFTWARE)
++    // Offscreen (headless) mode: use a DRM render node + EGL pbuffer surface.
++    // No KMS/CRTC/connector operations; safe alongside another app owning the display.
++    if (FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_OFFSCREEN))
++    {
++        TRACELOG(LOG_INFO, "DISPLAY: Initializing in offscreen (headless) mode");
++
++        platform.fd = open("/dev/dri/renderD128", O_RDWR);
++        if (platform.fd == -1) platform.fd = open("/dev/dri/renderD129", O_RDWR);
++        if (platform.fd == -1)
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Render node unavailable, falling back to card0 for offscreen");
++            platform.fd = open("/dev/dri/card0", O_RDWR);
++        }
++        if (platform.fd == -1)
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Failed to open any DRM device for offscreen rendering");
++            return -1;
++        }
++
++        if (CORE.Window.screen.width <= 0) CORE.Window.screen.width = 1280;
++        if (CORE.Window.screen.height <= 0) CORE.Window.screen.height = 720;
++        CORE.Window.display.width = CORE.Window.screen.width;
++        CORE.Window.display.height = CORE.Window.screen.height;
++        CORE.Window.render.width = CORE.Window.screen.width;
++        CORE.Window.render.height = CORE.Window.screen.height;
++        CORE.Window.currentFbo.width = CORE.Window.render.width;
++        CORE.Window.currentFbo.height = CORE.Window.render.height;
++
++        platform.gbmDevice = gbm_create_device(platform.fd);
++        if (!platform.gbmDevice)
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Failed to create GBM device for offscreen rendering");
++            close(platform.fd);
++            return -1;
++        }
++
++        platform.device = EGL_NO_DISPLAY;
++#if defined(EGL_VERSION_1_5)
++        platform.device = eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR, platform.gbmDevice, NULL);
++#endif
++        if (platform.device == EGL_NO_DISPLAY)
++            platform.device = eglGetDisplay((EGLNativeDisplayType)platform.gbmDevice);
++        if (platform.device == EGL_NO_DISPLAY)
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Failed to get EGL display for offscreen rendering");
++            gbm_device_destroy(platform.gbmDevice);
++            close(platform.fd);
++            return -1;
++        }
++
++        if (!eglInitialize(platform.device, NULL, NULL))
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Failed to initialize EGL for offscreen rendering");
++            eglTerminate(platform.device);
++            gbm_device_destroy(platform.gbmDevice);
++            close(platform.fd);
++            return -1;
++        }
++
++        // Check for EGL_KHR_surfaceless_context: allows eglMakeCurrent with EGL_NO_SURFACE.
++        // This is the preferred path because it requires no surface type bits in the config
++        // and avoids pbuffer support concerns.  Pbuffer is tried as a fallback.
++        const char* eglDisplayExts = eglQueryString(platform.device, EGL_EXTENSIONS);
++        bool hasSurfaceless = eglDisplayExts && (strstr(eglDisplayExts, "EGL_KHR_surfaceless_context") != NULL);
++
++        // Config: no EGL_SURFACE_TYPE requirement; any GLES2-capable config works for
++        // surfaceless rendering (all actual drawing targets FBOs via LoadRenderTexture).
++        const EGLint offscreenAttribs[] = {
++            EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
++            EGL_RED_SIZE, 8,
++            EGL_GREEN_SIZE, 8,
++            EGL_BLUE_SIZE, 8,
++            EGL_ALPHA_SIZE, 8,
++            EGL_DEPTH_SIZE, 24,
++            EGL_NONE
++        };
++        const EGLint offscreenContextAttribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
++
++        EGLint numOffscreenConfigs = 0;
++        if (!eglChooseConfig(platform.device, offscreenAttribs, &platform.config, 1, &numOffscreenConfigs) || (numOffscreenConfigs == 0))
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Failed to choose EGL config for offscreen rendering: 0x%04x", eglGetError());
++            eglTerminate(platform.device);
++            close(platform.fd);
++            return -1;
++        }
++
++        eglBindAPI(EGL_OPENGL_ES_API);
++
++        platform.context = eglCreateContext(platform.device, platform.config, EGL_NO_CONTEXT, offscreenContextAttribs);
++        if (platform.context == EGL_NO_CONTEXT)
++        {
++            TRACELOG(LOG_WARNING, "DISPLAY: Failed to create EGL context for offscreen rendering: 0x%04x", eglGetError());
++            eglTerminate(platform.device);
++            close(platform.fd);
++            return -1;
++        }
++
++        // Prefer surfaceless context (EGL_KHR_surfaceless_context); all rendering uses FBOs.
++        if (hasSurfaceless && (eglMakeCurrent(platform.device, EGL_NO_SURFACE, EGL_NO_SURFACE, platform.context) != EGL_FALSE))
++        {
++            platform.surface = EGL_NO_SURFACE;
++            TRACELOG(LOG_INFO, "DISPLAY: Using EGL surfaceless context for offscreen rendering");
++        }
++        else
++        {
++            // Fallback: 1x1 pbuffer surface (actual rendering still targets FBOs).
++            const EGLint pbufAttribs[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
++            platform.surface = eglCreatePbufferSurface(platform.device, platform.config, pbufAttribs);
++            if (platform.surface == EGL_NO_SURFACE)
++            {
++                TRACELOG(LOG_WARNING, "DISPLAY: Failed to create EGL pbuffer surface for offscreen rendering: 0x%04x", eglGetError());
++                eglDestroyContext(platform.device, platform.context);
++                eglTerminate(platform.device);
++                close(platform.fd);
++                return -1;
++            }
++            if (eglMakeCurrent(platform.device, platform.surface, platform.surface, platform.context) == EGL_FALSE)
++            {
++                TRACELOG(LOG_WARNING, "DISPLAY: Failed to make EGL pbuffer context current for offscreen rendering: 0x%04x", eglGetError());
++                eglDestroySurface(platform.device, platform.surface);
++                eglDestroyContext(platform.device, platform.context);
++                eglTerminate(platform.device);
++                close(platform.fd);
++                return -1;
++            }
++            TRACELOG(LOG_INFO, "DISPLAY: Using EGL pbuffer surface for offscreen rendering");
++        }
++
++        CORE.Window.ready = true;
++        TRACELOG(LOG_INFO, "DISPLAY: Offscreen device initialized successfully (%dx%d)",
++                 CORE.Window.screen.width, CORE.Window.screen.height);
++
++        rlLoadExtensions(eglGetProcAddress);
++        InitTimer();
++        InitEvdevInput(); // sets keyboardFd/mouseFd to -1 before scanning; avoids reading stdin (fd=0)
++        platform.eventKeyboardMode = true; // suppress ProcessKeyboard() stdin reads in PollInputEvents()
++        CORE.Storage.basePath = GetWorkingDirectory();
++        return 0;
++    }
++#endif // !GRAPHICS_API_OPENGL_11_SOFTWARE
++
+ #if defined(DEFAULT_GRAPHIC_DEVICE_DRM)
+     platform.fd = open(DEFAULT_GRAPHIC_DEVICE_DRM, O_RDWR);
+     if (platform.fd != -1) TRACELOG(LOG_INFO, "DISPLAY: Default graphic device DRM opened successfully");
+@@ -1673,8 +1822,38 @@ void ClosePlatform(void)
+ 
+     if (platform.gbmDevice)
+     {
+-        gbm_device_destroy(platform.gbmDevice);
+-        platform.gbmDevice = NULL;
++        if (FLAG_IS_SET(CORE.Window.flags, FLAG_WINDOW_OFFSCREEN))
++        {
++            // In offscreen mode the EGL display was obtained directly from the GBM device
++            // (eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR, gbmDevice, ...)).  Mesa's V3D
++            // driver retains internal state referencing the GBM device even after
++            // eglTerminate(), so calling gbm_device_destroy() immediately after causes a
++            // crash.  Terminate EGL first, then skip gbm_device_destroy and let the DRM fd
++            // close below release the kernel-side resources.  The GBM wrapper struct is a
++            // trivial per-process-lifetime leak.
++            if (platform.device != EGL_NO_DISPLAY)
++            {
++                eglMakeCurrent(platform.device, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++                if (platform.surface != EGL_NO_SURFACE)
++                {
++                    eglDestroySurface(platform.device, platform.surface);
++                    platform.surface = EGL_NO_SURFACE;
++                }
++                if (platform.context != EGL_NO_CONTEXT)
++                {
++                    eglDestroyContext(platform.device, platform.context);
++                    platform.context = EGL_NO_CONTEXT;
++                }
++                eglTerminate(platform.device);
++                platform.device = EGL_NO_DISPLAY;
++            }
++            platform.gbmDevice = NULL; // skip gbm_device_destroy; DRM fd close handles cleanup
++        }
++        else
++        {
++            gbm_device_destroy(platform.gbmDevice);
++            platform.gbmDevice = NULL;
++        }
+     }
+ #endif
+ 
+diff --git a/src/raylib.h b/src/raylib.h
+index 8a0a14da..4948ea62 100644
+--- a/src/raylib.h
++++ b/src/raylib.h
+@@ -552,7 +552,8 @@ typedef enum {
+     FLAG_WINDOW_MOUSE_PASSTHROUGH = 0x00004000, // Set to support mouse passthrough, only supported when FLAG_WINDOW_UNDECORATED
+     FLAG_BORDERLESS_WINDOWED_MODE = 0x00008000, // Set to run program in borderless windowed mode
+     FLAG_MSAA_4X_HINT       = 0x00000020,   // Set to try enabling MSAA 4X
+-    FLAG_INTERLACED_HINT    = 0x00010000    // Set to try enabling interlaced video format (for V3D)
++    FLAG_INTERLACED_HINT    = 0x00010000,   // Set to try enabling interlaced video format (for V3D)
++    FLAG_WINDOW_OFFSCREEN   = 0x00020000    // Set to render offscreen via EGL pbuffer (no display/KMS; DRM render node only)
+ } ConfigFlags;
+ 
+ // Trace log level

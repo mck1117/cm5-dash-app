@@ -246,25 +246,51 @@ int main(int argc, char** argv)
 
     auto [lastConfigTime, lastConfig] = reload(filename);
 
-    SetConfigFlags(FLAG_MSAA_4X_HINT);
-    InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
+    const bool headless = !lastConfig.contains("pages");
+
+    unsigned int configFlags = FLAG_MSAA_4X_HINT;
+    // In headless mode use the overlay dimensions so the EGL pbuffer matches.
+    // In normal mode 0,0 selects native DRM resolution.
+    int initW = 0;
+    int initH = 0;
+
+    if (headless)
+    {
+        configFlags |= FLAG_WINDOW_OFFSCREEN;
+
+        if (lastConfig.contains("overlay"))
+        {
+            initW = lastConfig.at("overlay").value("width", 1280);
+            initH = lastConfig.at("overlay").value("height", 720);
+        }
+    }
+
+    SetConfigFlags(configFlags);
+    InitWindow(initW, initH, "dash");
     applyFontConfig(lastConfig);
 
-    int screenW = GetScreenWidth();
-    int screenH = GetScreenHeight();
-    bool rotateDisplay = screenH > screenW;
-
-    // Logical space: always landscape (wider than tall)
-    int logicalW = rotateDisplay ? screenH : screenW;
-    int logicalH = rotateDisplay ? screenW : screenH;
+    bool rotateDisplay = false;
+    int logicalW = GetScreenWidth();
+    int logicalH = GetScreenHeight();
 
     Camera2D cam{};
-    if (rotateDisplay)
+    if (!headless)
     {
-        cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
-        cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
-        cam.rotation = 90.0f;
-        cam.zoom = 1.0f;
+        int screenW = GetScreenWidth();
+        int screenH = GetScreenHeight();
+        rotateDisplay = screenH > screenW;
+
+        // Logical space: always landscape (wider than tall)
+        logicalW = rotateDisplay ? screenH : screenW;
+        logicalH = rotateDisplay ? screenW : screenH;
+
+        if (rotateDisplay)
+        {
+            cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
+            cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
+            cam.rotation = 90.0f;
+            cam.zoom = 1.0f;
+        }
     }
 
     if (lastConfig.contains("overlay"))
