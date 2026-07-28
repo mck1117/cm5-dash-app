@@ -2,9 +2,6 @@
 # http://rptl.io/configtxt
 # Some settings may impact device functionality. See link above for details
 
-# Automatically load initramfs files, if found
-auto_initramfs=1
-
 # Enable DRM VC4 V3D driver
 dtoverlay=vc4-kms-v3d
 max_framebuffers=2
@@ -41,7 +38,6 @@ dtparam=pciex1_gen=3
 dtparam=spi=on
 dtoverlay=mcp2515-can0,oscillator=16000000,interrupt=20
 #dtoverlay=mcp251xfd,spi0-0,oscillator=20000000,interrupt=20
-#dtoverlay=spi-bcm2835
 
 # Disable wireless
 dtoverlay=disable-bt
