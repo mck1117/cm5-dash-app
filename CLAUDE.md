@@ -88,6 +88,11 @@ Or from the build directory:
      Track geometry comes from `LapTimer::trackPoints()` — the track file is loaded once,
      by the lap timer, and the `Pager`/`Page`/`SecondaryViewport` constructors pass the
      `LapTimer*` down to the gauge factory the same way they pass the `Annunciator*`.
+     The spline is sampled densely in track metres, then simplified (Douglas-Peucker,
+     sub-pixel tolerance) once in the constructor, after projection to screen space. That
+     ties the vertex count to the size the gauge is actually drawn at — a thumbnail keeps
+     ~70 points where the raw sampling has ~1900 — which matters because every thick line
+     segment costs six vertices in raylib's batch.
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
    - `Pager` always appends one extra page after the configured ones: a full-page `ChannelTable`
      debug view. It is not configurable, so page indices in `pages` are unaffected, but the page
@@ -110,8 +115,9 @@ The application is entirely configured via JSON:
   - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`,
     `shift_lights`
   - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
-    loaded, plus optional `x_channel`/`y_channel` (default `lap.positionX`/`lap.positionY`),
-    `rotation`, and `points_per_segment`
+    loaded, plus optional `x_channel`/`y_channel` (default `lap.positionX`/`lap.positionY`)
+    and `rotation`. Sampling resolution isn't configurable: the path is simplified in screen
+    space to suit the size the gauge is actually drawn at.
   - Formatters support `type` ("decimal" or "time") and `digits`
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 

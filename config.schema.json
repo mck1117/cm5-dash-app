@@ -533,14 +533,15 @@
       ],
       "properties": {
         "type": {
-          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws the lap timer's track (so it requires a \"lap_timer\" section) and takes the car's position from \"x_channel\"/\"y_channel\".",
+          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws the lap timer's track (so it requires a \"lap_timer\" section) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\".",
           "type": "string",
           "enum": [
             "digital_gauge",
             "bargraph",
             "tape_gauge",
             "annunciator",
-            "track_map"
+            "track_map",
+            "shift_lights"
           ],
           "default": "digital_gauge"
         },
@@ -599,12 +600,12 @@
           }
         },
         "min": {
-          "description": "[bargraph, tape_gauge] Value mapped to the empty/left end of the tape or bar",
+          "description": "[bargraph, tape_gauge, shift_lights] Value mapped to the empty/left end of the tape or bar. For shift_lights, the value at which the first block lights.",
           "type": "number",
           "default": 0.0
         },
         "max": {
-          "description": "[bargraph, tape_gauge] Value mapped to the full/right end of the tape or bar",
+          "description": "[bargraph, tape_gauge, shift_lights] Value mapped to the full/right end of the tape or bar. For shift_lights, the value at which the last block lights -- i.e. the shift point.",
           "type": "number",
           "default": 100.0
         },
@@ -680,11 +681,34 @@
           "type": "number",
           "default": 0.0
         },
-        "points_per_segment": {
-          "description": "[track_map only] Spline sampling resolution: points drawn per track segment. Higher is smoother.",
+        "count": {
+          "description": "[shift_lights only] Number of blocks in the strip. Ignored when \"colors\" is given, since that list sets the count.",
           "type": "integer",
           "minimum": 1,
-          "default": 12
+          "default": 8
+        },
+        "colors": {
+          "description": "[shift_lights only] Optional. Colour of each block when lit, as raylib colour names (matched ignoring case, spaces and underscores). The length of this list also sets the number of blocks. Omit for the default green/yellow/red thirds; unknown names log and fall back to white.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "flash": {
+          "description": "[shift_lights only] Value at and above which the whole strip flashes. Defaults to \"max\", so the strip fills and starts flashing together; set it higher (a limiter, say) to leave a band where the strip is solidly full before flashing.",
+          "type": "number"
+        },
+        "flash_color": {
+          "description": "[shift_lights only] Colour every block takes while flashing, as a raylib colour name.",
+          "type": "string",
+          "default": "blue"
+        },
+        "flash_ms": {
+          "description": "[shift_lights only] Half-period of the flash, in milliseconds",
+          "type": "integer",
+          "minimum": 1,
+          "default": 100
         }
       },
       "allOf": [

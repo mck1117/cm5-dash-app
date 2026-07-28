@@ -416,13 +416,24 @@
             "gauges": [
                 {
                     "center_x": 0.5,
-                    "center_y": 0.9,
+                    "center_y": 0.955,
+                    "channel": "EngineSpeed",
+                    "type": "shift_lights",
+                    "min": 5500,
+                    "max": 6800,
+                    "count": 8,
+                    "width": 1,
+                    "height": 0.09
+                },
+                {
+                    "center_x": 0.5,
+                    "center_y": 0.855,
                     "channel": "EngineSpeed",
                     "type": "bargraph",
                     "min": 1000,
                     "max": 7000,
                     "width": 1,
-                    "height": 0.2
+                    "height": 0.11
                 },
                 {
                     "type": "annunciator",
@@ -571,12 +582,6 @@
     ],
     "annunciator": {
         "channels": [
-            {
-                "channel": "EngineSpeed",
-                "text": "SHIFT!",
-                "level": "warn",
-                "above": 6800
-            },
             {
                 "channel": "OilPress",
                 "text": "OIL PRESS LOW",
