@@ -115,7 +115,7 @@ std::optional<nlohmann::json> readAndValidate(const std::string& configPath, std
 
 enum class ApplyOutcome
 {
-    Applied,           // state now reflects `config`
+    Applied,            // state now reflects `config`
     RevertedToFallback, // config's own build threw; state now reflects `fallback` again
     Failed,             // both builds threw (or there was no fallback); state is null
 };
@@ -211,7 +211,7 @@ int main(int argc, char** argv)
 
     std::unique_ptr<app::DashState> state;
     std::optional<ui::SecondaryViewport> secondaryViewport;
-    nlohmann::json lastGoodConfig;                     // null until the first successful build
+    nlohmann::json lastGoodConfig;                        // null until the first successful build
     nlohmann::json lastConfig = nlohmann::json::object(); // whatever `state` currently reflects
     std::vector<std::string> configErrors;
 

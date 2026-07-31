@@ -285,7 +285,8 @@ TEST(TrackMapTest, SimplifiedOutlineStaysOnTheTrack)
         float nearest = std::numeric_limits<float>::max();
         for (size_t i = 0; i < simplified.size(); i++)
         {
-            nearest = std::min(nearest, distanceToSegment(original, simplified[i], simplified[(i + 1) % simplified.size()]));
+            nearest =
+                std::min(nearest, distanceToSegment(original, simplified[i], simplified[(i + 1) % simplified.size()]));
         }
 
         EXPECT_LT(nearest, 1.0f) << "track point drifted off the simplified outline";

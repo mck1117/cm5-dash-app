@@ -86,8 +86,7 @@ TEST_F(DashStateTest, GaugeMissingWidthIsReported)
     json config = minimalConfig(writeFile("gauge.csv", kValidCsv));
     config["pages"] = json::array(
         {{{"name", "page1"},
-         {"gauges",
-          json::array({{{"center_x", 0.5}, {"center_y", 0.5}, {"height", 0.1}, {"channel", "A"}}})}}});
+          {"gauges", json::array({{{"center_x", 0.5}, {"center_y", 0.5}, {"height", 0.1}, {"channel", "A"}}})}}});
 
     auto result = validate(config);
 
@@ -108,7 +107,7 @@ TEST_F(DashStateTest, GaugeMissingChannelIsReported)
     json config = minimalConfig(writeFile("gauge2.csv", kValidCsv));
     config["pages"] = json::array(
         {{{"name", "page1"},
-         {"gauges", json::array({{{"center_x", 0.5}, {"center_y", 0.5}, {"width", 0.1}, {"height", 0.1}}})}}});
+          {"gauges", json::array({{{"center_x", 0.5}, {"center_y", 0.5}, {"width", 0.1}, {"height", 0.1}}})}}});
 
     auto result = validate(config);
 
@@ -176,8 +175,8 @@ TEST_F(DashStateTest, PagerSelectorModeMissingChannelIsReported)
 TEST_F(DashStateTest, OverlayGaugeIsValidatedLikePageGauge)
 {
     json config = minimalConfig(writeFile("overlay.csv", kValidCsv));
-    config["overlay"] = json{
-        {"gauges", json::array({{{"center_x", 0.5}, {"center_y", 0.5}, {"width", 0.1}, {"channel", "A"}}})}};
+    config["overlay"] =
+        json{{"gauges", json::array({{{"center_x", 0.5}, {"center_y", 0.5}, {"width", 0.1}, {"channel", "A"}}})}};
 
     auto result = validate(config);
 
