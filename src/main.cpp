@@ -1,15 +1,8 @@
-#include "annunciator/annunciator.h"
-#include "annunciator/channel_annunciator_provider.h"
+#include "app/config_validate.h"
+#include "app/dash_state.h"
 #include "data/builtin_channels.h"
-#include "data/channel.h"
-#include "io/can_channel_provider.h"
 #include "io/csv_channel_provider.h"
-#include "io/gpsd_channel_provider.h"
-#include "io/lm_sensors_provider.h"
 #include "laps/lap_timer.h"
-#include "log/logger.h"
-#include "log/racecapture_uploader.h"
-#include "ui/pager.h"
 #include "ui/secondary_viewport.h"
 #include "ui/text.h"
 
@@ -17,9 +10,12 @@
 #include <csignal>
 #include <execinfo.h>
 #include <unistd.h>
+#include <chrono>
+#include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
-#include <set>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <raylib.h>
 
@@ -77,153 +73,91 @@ static void installCrashHandler()
     sigaction(SIGILL, &sa, nullptr);
 }
 
-static std::unique_ptr<data::ChannelManager> channelManager;
-static std::optional<ui::Pager> pager;
-static std::optional<ui::SecondaryViewport> secondaryViewport;
-static data::BuiltinChannels* builtinChannels;
-static io::CsvChannelProvider* csvProvider;
-static std::optional<logging::Logger> logger;
-static std::optional<logging::RaceCaptureUploader> rcUploader;
-static lap_timer::LapTimer* lapTimer;
-static std::unique_ptr<annunciator::Annunciator> annunciatorSystem;
-
 namespace
 {
 
-struct ReloadResult
+// Reads and parses the config file, then runs it through app::validate(). Pure: never touches
+// live state, so it's safe to call on every reload attempt regardless of whether we end up
+// applying the result. On any failure (I/O, parse, or validation) returns nullopt and appends
+// to `messages`; non-fatal warnings are appended too, so the caller can still show them even
+// when the config goes on to build successfully.
+std::optional<nlohmann::json> readAndValidate(const std::string& configPath, std::vector<std::string>& messages)
 {
-    std::filesystem::file_time_type configTime;
+    std::ifstream cfgFile(configPath);
+    if (!cfgFile)
+    {
+        messages.push_back(configPath + ": could not open file");
+        return std::nullopt;
+    }
+
     nlohmann::json config;
+    try
+    {
+        config = nlohmann::json::parse(cfgFile);
+    }
+    catch (const nlohmann::json::exception& e)
+    {
+        messages.push_back(std::string("JSON parse error: ") + e.what());
+        return std::nullopt;
+    }
+
+    auto result = app::validate(config);
+    messages.insert(messages.end(), result.errors.begin(), result.errors.end());
+    messages.insert(messages.end(), result.warnings.begin(), result.warnings.end());
+
+    if (!result.ok())
+    {
+        return std::nullopt;
+    }
+
+    return config;
+}
+
+enum class ApplyOutcome
+{
+    Applied,           // state now reflects `config`
+    RevertedToFallback, // config's own build threw; state now reflects `fallback` again
+    Failed,             // both builds threw (or there was no fallback); state is null
 };
 
-ReloadResult reload(const std::string& configPath)
+// Builds a DashState from `config`. On failure, logs the error and retries once from
+// `fallback` (normally the last-known-good config) so a build-time throw -- something
+// validate() couldn't see, like a provider constructor rejecting an otherwise well-formed
+// value -- doesn't leave the dash worse off than before the attempt. `state` is reset either
+// way; a fallback failure (or no fallback to try) leaves it null.
+ApplyOutcome applyConfig(std::unique_ptr<app::DashState>& state,
+                         const nlohmann::json& config,
+                         const nlohmann::json& fallback,
+                         std::vector<std::string>& messages)
 {
-    secondaryViewport.reset();
-    rcUploader.reset();
-    logger.reset();
-    pager.reset();
-    annunciatorSystem.reset();
-    channelManager.reset();
-    builtinChannels = nullptr;
-    csvProvider = nullptr;
-    lapTimer = nullptr;
+    state.reset();
 
-    channelManager = std::make_unique<data::ChannelManager>();
+    try
     {
-        auto builtins = std::make_unique<data::BuiltinChannels>();
-        builtinChannels = builtins.get();
-        channelManager->add(std::move(builtins));
+        state = app::buildDashState(config);
+        return ApplyOutcome::Applied;
+    }
+    catch (const std::exception& e)
+    {
+        messages.push_back(std::string("Failed to apply config: ") + e.what());
     }
 
-    // read config file
-    std::ifstream cfgFile(configPath);
-    nlohmann::json config = nlohmann::json::parse(cfgFile);
-
-    const auto& providers = config.at("providers");
-    for (const auto& providerConfig : providers.items())
+    if (fallback.is_null())
     {
-        if (providerConfig.key() == "can")
-        {
-            for (const auto& canConfig : providerConfig.value())
-            {
-                channelManager->add(std::make_unique<io::CanChannelProvider>(canConfig));
-            }
-        }
-        else if (providerConfig.key() == "lm-sensors")
-        {
-            channelManager->add(std::make_unique<io::LmSensorsProvider>(providerConfig.value()));
-        }
-        else if (providerConfig.key() == "gpsd")
-        {
-            channelManager->add(std::make_unique<io::GpsdChannelProvider>(providerConfig.value()));
-        }
-        else if (providerConfig.key() == "csv")
-        {
-            const auto& csvConfig = providerConfig.value();
-            std::string csvFile = csvConfig.at("file").get<std::string>();
-            double skip = csvConfig.value("skip", 0.0);
-            double rate = csvConfig.value("rate", 1.0);
-            std::set<std::string> skipFields;
-            if (csvConfig.contains("skipFields"))
-            {
-                for (const auto& field : csvConfig.at("skipFields"))
-                {
-                    skipFields.insert(field.get<std::string>());
-                }
-            }
-            auto provider = std::make_unique<io::CsvChannelProvider>(csvFile, skip, rate, std::move(skipFields));
-            csvProvider = provider.get();
-            channelManager->add(std::move(provider));
-        }
-        else
-        {
-            std::cerr << "Unknown provider type: " << providerConfig.key() << "\n";
-        }
+        return ApplyOutcome::Failed;
     }
 
-    if (config.contains("lap_timer"))
+    try
     {
-        auto timer = lap_timer::makeLapTimer(config.at("lap_timer"), *channelManager);
-        if (timer)
-        {
-            lapTimer = timer.get();
-            channelManager->add(std::move(timer));
-        }
+        state = app::buildDashState(fallback);
+        messages.push_back("Reverted to last known-good config");
+        return ApplyOutcome::RevertedToFallback;
     }
-
-    if (config.contains("annunciator"))
+    catch (const std::exception& e)
     {
-        const auto& annunciatorConfig = config.at("annunciator");
-
-        annunciatorSystem = std::make_unique<annunciator::Annunciator>();
-        annunciatorSystem->add(
-            std::make_unique<annunciator::ChannelAnnunciatorProvider>(annunciatorConfig, *channelManager));
-
-        if (annunciatorConfig.contains("ackChannel"))
-        {
-            std::string ackChannelName = annunciatorConfig.at("ackChannel").get<std::string>();
-            data::Channel* ackChannel = channelManager->getChannel(ackChannelName);
-            if (ackChannel)
-            {
-                annunciatorSystem->setAckChannel(ackChannel);
-            }
-            else
-            {
-                std::cerr << "annunciator: ack channel not found: " << ackChannelName << "\n";
-            }
-        }
+        messages.push_back(std::string("Failed to revert to last known-good config: ") + e.what());
+        return ApplyOutcome::Failed;
     }
-
-    if (config.contains("pages"))
-    {
-        pager.emplace(config.at("pages"),
-                      config.value("pager", nlohmann::json::object()),
-                      *channelManager,
-                      annunciatorSystem.get(),
-                      lapTimer);
-    }
-
-    if (config.contains("log"))
-    {
-        const auto& logConfig = config.at("log");
-        auto logDir = logConfig.value("dir", "."); // default to working dir
-        auto logRate = logConfig.value<double>("rate", 10);
-
-        logger.emplace(*channelManager, logDir, logRate);
-    }
-
-    if (config.contains("racecapture"))
-    {
-        const auto& rcConfig = config.at("racecapture");
-        auto rcHost = rcConfig.value("host", "telemetry.podium.live");
-        int rcPort = rcConfig.value("port", 8080);
-        auto rcDeviceId = rcConfig.at("deviceId").get<std::string>();
-        double rcRate = rcConfig.value<double>("rate", 10);
-
-        rcUploader.emplace(*channelManager, std::move(rcHost), rcPort, std::move(rcDeviceId), rcRate);
-    }
-
-    return {std::filesystem::last_write_time(configPath), config};
 }
 
 void applyFontConfig(const nlohmann::json& config)
@@ -232,6 +166,37 @@ void applyFontConfig(const nlohmann::json& config)
 
     ui::text::load(path);
 }
+
+// Draws a persistent error bar across the bottom of the screen. Independent of the pager and
+// the annunciator -- both are config-built and either can be null after a failed reload, which
+// is exactly when this needs to still work.
+void drawConfigBanner(const std::vector<std::string>& messages,
+                      const std::string& configPath,
+                      int logicalW,
+                      int logicalH)
+{
+    if (messages.empty())
+    {
+        return;
+    }
+
+    float barHeight = logicalH * 0.12f;
+    float top = static_cast<float>(logicalH) - barHeight;
+    DrawRectangle(0, static_cast<int>(top), logicalW, static_cast<int>(barHeight), Color{120, 0, 0, 230});
+
+    float pad = barHeight * 0.12f;
+    float fontSize = barHeight * 0.28f;
+
+    std::string line2 = messages.front();
+    if (messages.size() > 1)
+    {
+        line2 += std::format(" (+{} more)", messages.size() - 1);
+    }
+
+    ui::text::draw(configPath.c_str(), Vector2{pad, top + pad}, fontSize, WHITE);
+    ui::text::draw(line2.c_str(), Vector2{pad, top + pad * 2 + fontSize}, fontSize, WHITE);
+}
+
 } // anonymous namespace
 
 int main(int argc, char** argv)
@@ -244,7 +209,29 @@ int main(int argc, char** argv)
 
     std::string filename = argc >= 2 ? argv[1] : "../config.json";
 
-    auto [lastConfigTime, lastConfig] = reload(filename);
+    std::unique_ptr<app::DashState> state;
+    std::optional<ui::SecondaryViewport> secondaryViewport;
+    nlohmann::json lastGoodConfig;                     // null until the first successful build
+    nlohmann::json lastConfig = nlohmann::json::object(); // whatever `state` currently reflects
+    std::vector<std::string> configErrors;
+
+    {
+        std::vector<std::string> messages;
+        auto parsed = readAndValidate(filename, messages);
+        if (parsed)
+        {
+            // No fallback exists yet at startup, so this can only Apply or Failed.
+            if (applyConfig(state, *parsed, lastGoodConfig, messages) == ApplyOutcome::Applied)
+            {
+                lastGoodConfig = *parsed;
+                lastConfig = *parsed;
+            }
+        }
+        // A bad config at boot brings up a black screen with the error banner rather than
+        // exiting: there's nothing to fall back to, and the dash may be the only display in
+        // the car.
+        configErrors = std::move(messages);
+    }
 
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
@@ -267,64 +254,116 @@ int main(int argc, char** argv)
         cam.zoom = 1.0f;
     }
 
-    if (lastConfig.contains("overlay"))
+    if (state && lastConfig.contains("overlay"))
     {
-        secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, lapTimer);
+        secondaryViewport.emplace(lastConfig.at("overlay"), *state->channelManager, state->lapTimer);
     }
+
+    // Debounce state for the mtime-triggered reload below.
+    std::error_code initialEc;
+    auto lastSeenTime = std::filesystem::last_write_time(filename, initialEc);
+    auto lastAttemptedTime = lastSeenTime;
+    std::optional<std::chrono::steady_clock::time_point> pendingSince;
+    constexpr auto kDebounce = std::chrono::milliseconds(200);
 
     while (!WindowShouldClose())
     {
-        // Check if config file changed
-        auto currentConfigTime = std::filesystem::last_write_time(filename);
-        if (currentConfigTime != lastConfigTime)
-        {
-            std::cout << "Detected config file change, reloading..." << std::endl;
+        // Check if config file changed. The std::error_code overload never throws, so a file
+        // that's briefly absent (an editor that deletes-then-recreates rather than renaming)
+        // just skips this iteration instead of taking the main loop down.
+        std::error_code ec;
+        auto currentConfigTime = std::filesystem::last_write_time(filename, ec);
 
-            // Release the pipe fd before reload() destroys the viewport so
-            // ffmpeg's read end stays open across the config reload.
-            int inheritedFd = -1;
-            if (secondaryViewport)
+        if (!ec)
+        {
+            if (currentConfigTime != lastSeenTime)
             {
-                inheritedFd = secondaryViewport->releasePipe();
+                // mtime moved -- start (or restart) the debounce window rather than reloading
+                // immediately, so a non-atomic in-place write isn't read mid-flight.
+                lastSeenTime = currentConfigTime;
+                pendingSince = std::chrono::steady_clock::now();
             }
-
-            auto [newTime, newConfig] = reload(filename);
-            lastConfigTime = newTime;
-            lastConfig = std::move(newConfig);
-
-            applyFontConfig(lastConfig);
-
-            if (lastConfig.contains("overlay"))
+            else if (pendingSince && currentConfigTime != lastAttemptedTime &&
+                     std::chrono::steady_clock::now() - *pendingSince >= kDebounce)
             {
-                secondaryViewport.emplace(lastConfig.at("overlay"), *channelManager, lapTimer, inheritedFd);
-                inheritedFd = -1; // ownership taken by new viewport
+                // Stable for long enough, and not the same mtime we already attempted (so a
+                // config that fails validation isn't retried every single frame).
+                pendingSince.reset();
+                lastAttemptedTime = currentConfigTime;
+
+                std::cout << "Detected config file change, reloading..." << std::endl;
+
+                std::vector<std::string> messages;
+                auto parsed = readAndValidate(filename, messages);
+
+                if (parsed)
+                {
+                    // Only touch live state once the new config is known-parseable: release
+                    // the pipe fd before reload destroys the viewport so ffmpeg's read end
+                    // stays open across the reload.
+                    int inheritedFd = -1;
+                    if (secondaryViewport)
+                    {
+                        inheritedFd = secondaryViewport->releasePipe();
+                    }
+                    secondaryViewport.reset();
+
+                    auto outcome = applyConfig(state, *parsed, lastGoodConfig, messages);
+                    if (outcome == ApplyOutcome::Applied)
+                    {
+                        lastGoodConfig = *parsed;
+                        lastConfig = *parsed;
+                    }
+                    else if (outcome == ApplyOutcome::RevertedToFallback)
+                    {
+                        lastConfig = lastGoodConfig;
+                    }
+
+                    if (state)
+                    {
+                        applyFontConfig(lastConfig);
+
+                        if (lastConfig.contains("overlay"))
+                        {
+                            secondaryViewport.emplace(
+                                lastConfig.at("overlay"), *state->channelManager, state->lapTimer, inheritedFd);
+                            inheritedFd = -1; // ownership taken by new viewport
+                        }
+                    }
+
+                    if (inheritedFd != -1)
+                    {
+                        close(inheritedFd); // overlay removed from config, or both builds failed
+                    }
+                }
+                // else: validation failed outright, live state and the viewport are untouched.
+
+                configErrors = std::move(messages);
             }
-
-            if (inheritedFd != -1)
-            {
-                close(inheritedFd); // overlay removed from config
-            }
         }
 
-        builtinChannels->update();
-        if (csvProvider)
+        if (state && state->builtinChannels)
         {
-            csvProvider->update();
+            state->builtinChannels->update();
+        }
+        if (state && state->csvProvider)
+        {
+            state->csvProvider->update();
         }
 
-        if (lapTimer)
+        if (state && state->lapTimer)
         {
-            lapTimer->update();
+            state->lapTimer->update();
         }
 
-        if (annunciatorSystem)
+        if (state && state->annunciatorSystem)
         {
-            annunciatorSystem->update();
+            state->annunciatorSystem->update();
         }
 
-        if (pager)
+        if (state && state->pager)
         {
-            pager->update();
+            state->pager->update();
         }
 
         BeginDrawing();
@@ -339,11 +378,14 @@ int main(int argc, char** argv)
             BeginMode2D(cam);
         }
 
-        if (pager)
+        ClearBackground(BLACK);
+
+        if (state && state->pager)
         {
-            ClearBackground(BLACK);
-            pager->draw();
+            state->pager->draw();
         }
+
+        drawConfigBanner(configErrors, filename, logicalW, logicalH);
 
         if (rotateDisplay)
         {
@@ -354,13 +396,8 @@ int main(int argc, char** argv)
     }
 
     secondaryViewport.reset();
-    pager.reset();
-    annunciatorSystem.reset();
+    state.reset();
 
     ui::text::unload();
     CloseWindow();
-
-    rcUploader.reset();
-    logger.reset();
-    channelManager.reset();
 }

@@ -5,6 +5,9 @@ target_sources(libraydash
         annunciator/annunciator.cpp
         annunciator/channel_annunciator_provider.cpp
 
+        app/config_validate.cpp
+        app/dash_state.cpp
+
         data/builtin_channels.cpp
 
         io/can_channel_provider.cpp
