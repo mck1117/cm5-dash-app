@@ -111,7 +111,7 @@ The application is entirely configured via JSON:
   - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`)
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
 - **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under providers)
-- **pages**: UI layout with gauge positions (normalized 0-1 coordinates), sizes, channel references
+- **pages**: UI layout — either a `gauges` array (hand-placed) or a `layout` tree (see below)
   - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`,
     `shift_lights`
   - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
@@ -122,6 +122,56 @@ The application is entirely configured via JSON:
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
 The config file is hot-reloadable - changes are detected and applied without restarting.
+
+### Page Layout
+
+A page is a tree of **nodes**, each with a `type`. Containers position children; gauges fill the
+rect their container gives them. The key rule: **placement properties are interpreted by the
+parent, not the node** — so a subtree neither knows nor cares what laid out its parent, which is
+what makes containers nest freely.
+
+Two container types:
+- `absolute` — children carry `center_x`, `center_y`, `width`, `height` as fractions of the
+  container. This is the original hand-placed model.
+- `grid` — `rows`/`cols` (an integer for equal tracks, or an array of relative weights), `gap`
+  and `padding` **in pixels**, and children carrying 1-based `row`/`col` with optional
+  `rowSpan`/`colSpan`. A child with no `row`/`col` auto-flows into the next free cell,
+  **column-major** — down each column before starting the next. Setting `row` alone pins the row
+  and flows across its free columns; setting `col` alone pins the column and flows down its free
+  rows. Explicitly placed children claim their cells before auto-flow runs, so document order
+  doesn't affect them.
+
+**Watch the y-axis convention**: grid `row` 1 is the **top**, but absolute `center_y` is measured
+from the **bottom** (`center_y: 0` is the bottom edge). The two disagree deliberately — every
+existing config was authored against the bottom-up `center_y`, so it can't change.
+
+Weights are proportional, so there are no fixed-pixel *tracks*: `[1, 8, 1]` and `[0.1, 0.8, 0.1]`
+lay out identically. Only `gap`/`padding` are pixels.
+
+A page's legacy `gauges` array is exactly an `absolute` container's children, and `Page` rewrites
+it into one rather than keeping a second code path. `layout` wins if both are present. `overlay`
+takes the same keys — `SecondaryViewport` builds a `Page` from its own config object.
+
+```json
+"layout": {
+  "type": "grid", "rows": [1, 8, 1], "cols": 1, "gap": 8, "padding": 12,
+  "children": [
+    { "type": "shift_lights", "channel": "RPM" },
+    { "type": "grid", "rows": 2, "cols": 3, "gap": 4, "children": [
+        { "row": 1, "col": 1, "channel": "OilPress" },
+        { "row": 1, "col": 2, "colSpan": 2, "type": "tape_gauge", "channel": "CoolantTemp" },
+        { "row": 2, "colSpan": 3, "type": "track_map" } ] },
+    { "type": "annunciator" }
+  ]
+}
+```
+
+Layout is resolved **once, at config load** (`ui::layout::resolve()`), not per frame: gauges
+receive a fixed top-left and size in their constructors, exactly as before. `resolve()` is a pure
+function of (json, bounds) and never throws — malformed nodes are skipped, and `app::validate()`
+reports them into the on-screen config banner. `layout::Item::node` points into the json passed
+in, so the root has to outlive the returned vector; the rvalue overload of `resolve()` is deleted
+to make that a compile error rather than a dangling read.
 
 ### Lap Timing System
 
@@ -190,6 +240,7 @@ src/
 └── ui/
     ├── pager.*              - Page management
     ├── page.*               - Single page of gauges
+    ├── layout.*             - Resolves a container tree into gauge rects (pure, no drawing)
     ├── drawable.h           - Base interface for renderable objects
     ├── colors.*             - Raylib colour lookup by name, for colours set in config
     └── gauges/
@@ -212,7 +263,13 @@ All new code in `src/` and `test/` must pass the format check.
 
 ## Adding New Features
 
-**New Gauge Type**: Inherit from `Drawable`, add factory logic to `Page` constructor to parse JSON and instantiate.
+**New Gauge Type**: Inherit from `Drawable`, add factory logic to `parseGauge()` in `page.cpp` to
+parse JSON and instantiate. It receives the rect the layout pass assigned, so nothing needs to
+know how the gauge was positioned. Add the type name to the `knownTypes` set in
+`app/config_validate.cpp` and to the schema's gauge `type` enum.
+
+**New Container Type**: Add a `resolve*()` function in `ui/layout.cpp`, list the name in
+`isContainer()`, and handle it in `checkContainer()` in `app/config_validate.cpp`.
 
 **New Channel Source**: Inherit from `ChannelProviderBase`, add factory logic in `reload()` function in main.cpp.
 
