@@ -230,11 +230,15 @@
             "type": "string"
           },
           "gauges": {
-            "description": "Gauges to display on this page",
+            "description": "Gauges to display on this page, each positioned by hand. Shorthand for a \"layout\" holding one \"absolute\" container; use \"layout\" instead for grids or nesting.",
             "type": "array",
             "items": {
-              "$ref": "#/definitions/gauge"
+              "$ref": "#/definitions/gaugeInAbsolute"
             }
+          },
+          "layout": {
+            "description": "Layout tree for this page. Takes precedence over \"gauges\" if both are present.",
+            "$ref": "#/definitions/container"
           }
         }
       }
@@ -515,22 +519,161 @@
           "description": "Gauges to render into the overlay (same format as pages[].gauges)",
           "type": "array",
           "items": {
-            "$ref": "#/definitions/gauge"
+            "$ref": "#/definitions/gaugeInAbsolute"
           }
+        },
+        "layout": {
+          "description": "Layout tree for the overlay (same format as pages[].layout). Takes precedence over \"gauges\".",
+          "$ref": "#/definitions/container"
         }
       }
     }
   },
   "definitions": {
-    "gauge": {
-      "description": "A single gauge widget placed on a page or overlay",
+    "gaugeInAbsolute": {
+      "description": "A gauge positioned by hand, as the legacy \"gauges\" array does it.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/gauge"
+        },
+        {
+          "required": [
+            "center_x",
+            "center_y",
+            "width",
+            "height"
+          ]
+        }
+      ]
+    },
+    "layoutNode": {
+      "description": "Either a container, which positions children, or a gauge, which fills the rect its container gives it.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/container"
+        },
+        {
+          "$ref": "#/definitions/gauge"
+        }
+      ]
+    },
+    "container": {
+      "description": "Positions its children and nests freely: a container is placed by its own parent using that parent's placement keys, exactly like a gauge.",
       "type": "object",
       "required": [
-        "center_x",
-        "center_y",
-        "width",
-        "height"
+        "type"
       ],
+      "properties": {
+        "type": {
+          "description": "\"grid\" splits its area into weighted rows and columns; \"absolute\" positions each child by center_x/center_y/width/height, as pages have always worked.",
+          "type": "string",
+          "enum": [
+            "grid",
+            "absolute"
+          ]
+        },
+        "children": {
+          "description": "Nodes to lay out: gauges, or further containers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/layoutNode"
+          }
+        },
+        "rows": {
+          "description": "[grid] Row tracks: an integer for that many equal rows, or an array of relative weights. Weights are proportional, so [1, 8, 1] and [0.1, 0.8, 0.1] are the same layout. Row 1 is the top.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/gridTracks"
+            }
+          ]
+        },
+        "cols": {
+          "description": "[grid] Column tracks: an integer for that many equal columns, or an array of relative weights. Column 1 is the left.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/gridTracks"
+            }
+          ]
+        },
+        "gap": {
+          "description": "[grid] Pixels between adjacent rows and columns. Not applied at the container's edges -- N tracks have N-1 gaps.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "padding": {
+          "description": "[grid] Pixels of inset between the container's own bounds and its children, applied once on each of the four sides.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "center_x": {
+          "description": "[inside an absolute container] Horizontal centre, as a fraction of the parent (0.0 = left edge, 1.0 = right edge)",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "center_y": {
+          "description": "[inside an absolute container] Vertical centre, as a fraction of the parent (0.0 = bottom edge, 1.0 = top edge)",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "width": {
+          "description": "[inside an absolute container] Width as a fraction of the parent's width",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0
+        },
+        "height": {
+          "description": "[inside an absolute container] Height as a fraction of the parent's height",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0
+        },
+        "row": {
+          "description": "[inside a grid] 1-based row, counting from the top",
+          "type": "integer",
+          "minimum": 1
+        },
+        "col": {
+          "description": "[inside a grid] 1-based column, counting from the left",
+          "type": "integer",
+          "minimum": 1
+        },
+        "rowSpan": {
+          "description": "[inside a grid] Number of rows to cover",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "colSpan": {
+          "description": "[inside a grid] Number of columns to cover",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    },
+    "gridTracks": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "gauge": {
+      "description": "A single gauge widget. Which placement keys it needs depends on the container it sits in: center_x/center_y/width/height inside an \"absolute\" container, row/col/rowSpan/colSpan inside a \"grid\".",
+      "type": "object",
       "properties": {
         "type": {
           "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws the lap timer's track (so it requires a \"lap_timer\" section) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\".",
@@ -576,6 +719,28 @@
           "type": "number",
           "exclusiveMinimum": 0.0,
           "maximum": 1.0
+        },
+        "row": {
+          "description": "[inside a grid] 1-based row, counting from the top. Omit both row and col to auto-flow into the next free cell (column-major: down each column, then on to the next). Setting \"row\" alone pins the row and flows across its free columns.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "col": {
+          "description": "[inside a grid] 1-based column, counting from the left. Omit both row and col to auto-flow into the next free cell. Setting \"col\" alone pins the column and flows down its free rows.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "rowSpan": {
+          "description": "[inside a grid] Number of rows to cover. Spanned cells include the gaps between them.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "colSpan": {
+          "description": "[inside a grid] Number of columns to cover. Spanned cells include the gaps between them.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
         },
         "format": {
           "description": "Overrides how the channel value is formatted. Omit to use the channel's default digit count.",
