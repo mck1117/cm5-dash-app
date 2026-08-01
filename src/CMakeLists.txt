@@ -19,6 +19,7 @@ target_sources(libraydash
         log/racecapture_uploader.cpp
 
         ui/colors.cpp
+        ui/layout.cpp
         ui/page.cpp
         ui/pager.cpp
         ui/secondary_viewport.cpp

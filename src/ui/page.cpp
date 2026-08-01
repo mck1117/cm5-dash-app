@@ -1,5 +1,6 @@
 #include "page.h"
 #include "drawable.h"
+#include "layout.h"
 
 #include <raylib.h>
 
@@ -71,20 +72,16 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
     }
 }
 
+// `rect` is where the layout pass decided this gauge goes; every gauge below takes it as a
+// top-left plus a size.
 std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
                                          const data::ChannelProvider& channels,
-                                         ui::PageDimensions dims,
+                                         Rectangle rect,
                                          const annunciator::Annunciator* annunciator,
                                          const lap_timer::LapTimer* lapTimer)
 {
-    float centerX = j.at("center_x").get<float>() * dims.width;
-    float centerY = dims.height - j.at("center_y").get<float>() * dims.height;
-
-    float width = j.at("width").get<float>() * dims.width;
-    float height = j.at("height").get<float>() * dims.height;
-
-    Vector2 size = {width, height};
-    Vector2 topLeft = {centerX - (width / 2.0f), centerY - (height / 2.0f)};
+    Vector2 topLeft = {rect.x, rect.y};
+    Vector2 size = {rect.width, rect.height};
 
     std::string type = j.value<std::string>("type", "digital_gauge");
 
@@ -241,12 +238,20 @@ Page::Page(const nlohmann::json& j,
            const lap_timer::LapTimer* lapTimer)
     : name_(j.value<std::string>("name", ""))
 {
-    const auto& gaugeJsons = j.value<std::vector<nlohmann::json>>("gauges", {});
-    elements_.reserve(gaugeJsons.size());
+    // A legacy "gauges" array is exactly an absolute container's children, so it's rewritten
+    // into one rather than given its own code path. `root` has to outlive the loop below:
+    // layout::Item::node points into it.
+    nlohmann::json root = j.contains("layout")
+                              ? j.at("layout")
+                              : nlohmann::json{{"type", "absolute"},
+                                               {"children", j.value("gauges", nlohmann::json::array())}};
 
-    for (const auto& gaugeJson : gaugeJsons)
+    const auto items = layout::resolve(root, Rectangle{0.0f, 0.0f, dims.width, dims.height});
+    elements_.reserve(items.size());
+
+    for (const auto& item : items)
     {
-        auto gauge = parseGauge(gaugeJson, channels, dims, annunciator, lapTimer);
+        auto gauge = parseGauge(*item.node, channels, item.rect, annunciator, lapTimer);
         if (gauge)
         {
             add(std::move(gauge));

@@ -54,6 +54,11 @@ public:
     void add(std::unique_ptr<Drawable> d);
     void draw() const;
 
+    // Gauges that actually made it onto the page: config entries that named a missing channel
+    // or couldn't be laid out are dropped during construction, so this is not the number of
+    // entries in the config.
+    size_t gaugeCount() const { return elements_.size(); }
+
 private:
     const std::string name_;
     std::vector<std::unique_ptr<Drawable>> elements_;

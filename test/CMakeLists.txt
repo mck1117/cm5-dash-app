@@ -9,7 +9,9 @@ target_sources(raydash_test
         csv_channel_provider_test.cpp
         dash_state_test.cpp
         lap_timer_test.cpp
+        layout_test.cpp
         logger_test.cpp
+        page_test.cpp
         pager_test.cpp
         shift_lights_test.cpp
         track_map_test.cpp

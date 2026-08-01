@@ -341,6 +341,39 @@
                         ]
                     },
                     {
+                        "id": 416,
+                        "channels": [
+                            {
+                                "name": "ANGV_YAW_DSC",
+                                "unit": "deg/sec",
+                                "bitpos": 40,
+                                "length": 12,
+                                "factor": 0.05,
+                                "big_endian": false,
+                                "type": "signed"
+                            },
+                            {
+                                "name": "ACLN_VEH_LN_DSC",
+                                "unit": "m/s2",
+                                "bitpos": 16,
+                                "length": 12,
+                                "factor": 0.025,
+                                "big_endian": false,
+                                "type": "signed",
+                                "digits": 1
+                            },
+                            {
+                                "name": "ACLN_VEH_ACRO_DSC",
+                                "unit": "m/s2",
+                                "bitpos": 28,
+                                "length": 12,
+                                "factor": 0.025,
+                                "big_endian": false,
+                                "type": "signed"
+                            }
+                        ]
+                    },
+                    {
                         "id": 1856,
                         "channels": [
                             {
@@ -413,171 +446,155 @@
     "pages": [
         {
             "name": "main",
-            "gauges": [
-                {
-                    "center_x": 0.5,
-                    "center_y": 0.955,
-                    "channel": "EngineSpeed",
-                    "type": "shift_lights",
-                    "min": 5500,
-                    "max": 6800,
-                    "count": 8,
-                    "width": 1,
-                    "height": 0.09
-                },
-                {
-                    "center_x": 0.5,
-                    "center_y": 0.855,
-                    "channel": "EngineSpeed",
-                    "type": "bargraph",
-                    "min": 1000,
-                    "max": 7000,
-                    "width": 1,
-                    "height": 0.11
-                },
-                {
-                    "type": "annunciator",
-                    "center_x": 0.5,
-                    "center_y": 0.08,
-                    "width": 1,
-                    "height": 0.16,
-                    "rows": 2,
-                    "columns": 4,
-                    "channel": "lap.number",
-                    "show_empty": true
-                },
-                {
-                    "center_x": 0.5075,
-                    "center_y": 0.69,
-                    "width": 0.315,
-                    "height": 0.2,
-                    "channel": "lap.lastTime",
-                    "label": "Last Lap",
-                    "format": {
-                        "type": "time",
-                        "digits": 1
+            "layout": {
+                "type": "grid",
+                "rows": [
+                    0.1,
+                    0.1,
+                    0.64,
+                    0.16
+                ],
+                "cols": [
+                    0.3,
+                    0.7
+                ],
+                "children": [
+                    {
+                        "colSpan": 2,
+                        "channel": "EngineSpeed",
+                        "type": "shift_lights",
+                        "min": 5500,
+                        "max": 6800,
+                        "count": 8
+                    },
+                    {
+                        "colSpan": 2,
+                        "channel": "EngineSpeed",
+                        "type": "bargraph",
+                        "min": 1000,
+                        "max": 7000
+                    },
+                    {
+                        "type": "grid",
+                        "rows": 4,
+                        "gap": 12,
+                        "padding": 12,
+                        "children": [
+                            {
+                                "type": "tape_gauge",
+                                "channel": "CoolantTemp",
+                                "label": "ENG T",
+                                "show_value": true,
+                                "min": 60,
+                                "max": 120,
+                                "normal_min": 70,
+                                "high_warning": 100,
+                                "high_critical": 110,
+                                "format": {
+                                    "digits": 0
+                                }
+                            },
+                            {
+                                "type": "tape_gauge",
+                                "channel": "OilPress",
+                                "label": "OIL P",
+                                "show_value": true,
+                                "min": 0,
+                                "max": 8,
+                                "low_critical": 1,
+                                "low_warning": 2,
+                                "format": {
+                                    "digits": 1
+                                }
+                            },
+                            {
+                                "type": "tape_gauge",
+                                "channel": "TransTemp",
+                                "label": "XMSN T",
+                                "show_value": true,
+                                "min": 40,
+                                "max": 130,
+                                "high_warning": 110,
+                                "high_critical": 120
+                            },
+                            {
+                                "type": "tape_gauge",
+                                "channel": "LambdaTemperature",
+                                "label": "LAMBDA T",
+                                "show_value": true,
+                                "min": 700,
+                                "max": 860,
+                                "normal_min": 760,
+                                "high_warning": 800,
+                                "high_critical": 840
+                            }
+                        ]
+                    },
+                    {
+                        "type": "grid",
+                        // right side
+                        "row": 3,
+                        "col": 2,
+                        "cols": 2,
+                        "rows": 3,
+                        "gap": 12,
+                        "padding": 12,
+                        "children": [
+                            {
+                                "channel": "lap.lastTime",
+                                "label": "Last Lap",
+                                "format": {
+                                    "type": "time",
+                                    "digits": 1
+                                }
+                            },
+                            {
+                                "channel": "lap.number",
+                                "label": "Lap #"
+                            },
+                            {
+                                "channel": "Time",
+                                "label": "Session Time",
+                                "format": {
+                                    "type": "time",
+                                    "digits": 0
+                                }
+                            },
+                            {
+                                "channel": "lap.deltaFromBest",
+                                "label": "Delta to Best",
+                                "format": {
+                                    "digits": 2
+                                }
+                            },
+                            {
+                                "channel": "lap.predictedTime",
+                                "label": "Predicted Lap",
+                                "format": {
+                                    "type": "time",
+                                    "digits": 1
+                                }
+                            },
+                            {
+                                "channel": "lap.bestTime",
+                                "label": "Best Lap",
+                                "format": {
+                                    "type": "time",
+                                    "digits": 1
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "colSpan": 2,
+                        "type": "annunciator",
+                        "rows": 2,
+                        "columns": 4,
+                        "channel": "lap.number",
+                        "show_empty": true
                     }
-                },
-                {
-                    "center_x": 0.5075,
-                    "center_y": 0.48,
-                    "width": 0.315,
-                    "height": 0.2,
-                    "channel": "lap.number",
-                    "label": "Lap #"
-                },
-                {
-                    "center_x": 0.5075,
-                    "center_y": 0.27,
-                    "width": 0.315,
-                    "height": 0.2,
-                    "channel": "Time",
-                    "label": "Session Time",
-                    "format": {
-                        "type": "time",
-                        "digits": 0
-                    }
-                },
-                {
-                    "center_x": 0.8325,
-                    "center_y": 0.69,
-                    "width": 0.315,
-                    "height": 0.2,
-                    "channel": "lap.deltaFromBest",
-                    "label": "Delta to Best",
-                    "format": {
-                        "digits": 2
-                    }
-                },
-                {
-                    "center_x": 0.8325,
-                    "center_y": 0.48,
-                    "width": 0.315,
-                    "height": 0.2,
-                    "channel": "lap.predictedTime",
-                    "label": "Predicted Lap",
-                    "format": {
-                        "type": "time",
-                        "digits": 1
-                    }
-                },
-                {
-                    "center_x": 0.8325,
-                    "center_y": 0.27,
-                    "width": 0.315,
-                    "height": 0.2,
-                    "channel": "lap.bestTime",
-                    "label": "Best Lap",
-                    "format": {
-                        "type": "time",
-                        "digits": 1
-                    }
-                },
-                {
-                    "center_x": 0.16,
-                    "center_y": 0.7163,
-                    "width": 0.3,
-                    "height": 0.12,
-                    "type": "tape_gauge",
-                    "channel": "CoolantTemp",
-                    "label": "ENG T",
-                    "show_value": true,
-                    "min": 60,
-                    "max": 120,
-                    "normal_min": 70,
-                    "high_warning": 100,
-                    "high_critical": 110,
-                    "format": {
-                        "digits": 0
-                    }
-                },
-                {
-                    "center_x": 0.16,
-                    "center_y": 0.5588,
-                    "width": 0.3,
-                    "height": 0.12,
-                    "type": "tape_gauge",
-                    "channel": "OilPress",
-                    "label": "OIL P",
-                    "show_value": true,
-                    "min": 0,
-                    "max": 8,
-                    "low_critical": 1,
-                    "low_warning": 2,
-                    "format": {
-                        "digits": 1
-                    }
-                },
-                {
-                    "center_x": 0.16,
-                    "center_y": 0.4013,
-                    "width": 0.3,
-                    "height": 0.12,
-                    "type": "tape_gauge",
-                    "channel": "TransTemp",
-                    "label": "XMSN T",
-                    "show_value": true,
-                    "min": 40,
-                    "max": 130,
-                    "high_warning": 110,
-                    "high_critical": 120
-                },
-                {
-                    "center_x": 0.16,
-                    "center_y": 0.2438,
-                    "width": 0.3,
-                    "height": 0.12,
-                    "type": "tape_gauge",
-                    "channel": "LambdaTemperature",
-                    "label": "LAMBDA T",
-                    "show_value": true,
-                    "min": 700,
-                    "max": 860,
-                    "normal_min": 760,
-                    "high_warning": 800,
-                    "high_critical": 840
-                }
-            ]
+                ]
+            }
         }
     ],
     "annunciator": {

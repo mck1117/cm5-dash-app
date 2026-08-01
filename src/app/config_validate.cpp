@@ -1,5 +1,8 @@
 #include "config_validate.h"
 
+#include "ui/layout.h"
+
+#include <optional>
 #include <set>
 
 namespace app
@@ -38,20 +41,33 @@ bool requireNumber(const nlohmann::json& j, const std::string& key, const std::s
     return true;
 }
 
-void checkGauge(const nlohmann::json& gauge, const std::string& path, ValidationResult& r)
+// Which container a node sits in decides what placement keys it needs: an absolute container's
+// children position themselves, a grid's children are positioned by the grid.
+enum class ParentKind
 {
-    if (!gauge.is_object())
-    {
-        r.errors.push_back(path + ": must be an object");
-        return;
-    }
+    Absolute,
+    Grid,
+};
 
-    // src/ui/page.cpp:80-84
-    requireNumber(gauge, "center_x", path, r);
-    requireNumber(gauge, "center_y", path, r);
-    requireNumber(gauge, "width", path, r);
-    requireNumber(gauge, "height", path, r);
+struct ParentContext
+{
+    ParentKind kind = ParentKind::Absolute;
+    size_t rows = 1;
+    size_t cols = 1;
+};
 
+// Matches ui::layout's own cap, so validation and the resolver agree on what's too deep.
+constexpr int kMaxDepth = 16;
+
+void checkNode(const nlohmann::json& node,
+               const ParentContext& parent,
+               const std::string& path,
+               ValidationResult& r,
+               int depth);
+
+// Everything about a gauge that doesn't depend on where it sits.
+void checkGaugeBody(const nlohmann::json& gauge, const std::string& path, ValidationResult& r)
+{
     std::string type = gauge.value<std::string>("type", "digital_gauge");
 
     static const std::set<std::string> knownTypes = {
@@ -102,17 +118,240 @@ void checkGauge(const nlohmann::json& gauge, const std::string& path, Validation
     }
 }
 
-void checkGaugesArray(const nlohmann::json& gauges, const std::string& pathPrefix, ValidationResult& r)
+// Number of tracks on one grid axis, mirroring ui::layout::trackWeights(): an integer is that
+// many equal tracks, an array is explicit weights, absent is a single track.
+size_t checkTracks(const nlohmann::json& container, const char* key, const std::string& path, ValidationResult& r)
 {
-    if (!gauges.is_array())
+    if (!container.contains(key))
+    {
+        return 1;
+    }
+
+    const nlohmann::json& tracks = container.at(key);
+
+    if (tracks.is_number_integer())
+    {
+        long count = tracks.get<long>();
+        if (count < 1)
+        {
+            r.warnings.push_back(path + ": \"" + key + "\" must be 1 or greater");
+            return 1;
+        }
+        return static_cast<size_t>(count);
+    }
+
+    if (tracks.is_array() && !tracks.empty())
+    {
+        for (size_t i = 0; i < tracks.size(); ++i)
+        {
+            if (!tracks[i].is_number() || tracks[i].get<double>() < 0.0)
+            {
+                r.warnings.push_back(path + ": \"" + key + "\"[" + std::to_string(i) +
+                                     "] must be a non-negative number");
+            }
+        }
+        return tracks.size();
+    }
+
+    r.warnings.push_back(path + ": \"" + key + "\" must be a positive integer or a non-empty array of weights");
+    return 1;
+}
+
+// Grid placement problems are warnings, not errors: ui::layout::resolve() is total, so the
+// page still builds and draws -- just with the offending gauge missing or overlapped. Refusing
+// the whole config over one bad span would take the dash down mid-session for a cosmetic fault.
+void checkGridPlacement(const nlohmann::json& node,
+                        const ParentContext& parent,
+                        const std::string& path,
+                        ValidationResult& r)
+{
+    auto positive = [&](const char* key) -> std::optional<long>
+    {
+        if (!node.contains(key))
+        {
+            return std::nullopt;
+        }
+        if (!node.at(key).is_number_integer())
+        {
+            r.warnings.push_back(path + ": \"" + std::string(key) + "\" must be an integer");
+            return std::nullopt;
+        }
+
+        long value = node.at(key).get<long>();
+        if (value < 1)
+        {
+            r.warnings.push_back(path + ": \"" + std::string(key) + "\" is 1-based, so it must be 1 or greater");
+            return std::nullopt;
+        }
+        return value;
+    };
+
+    auto row = positive("row");
+    auto col = positive("col");
+    long rowSpan = positive("rowSpan").value_or(1);
+    long colSpan = positive("colSpan").value_or(1);
+
+    if (row && static_cast<size_t>(*row) + static_cast<size_t>(rowSpan) - 1 > parent.rows)
+    {
+        r.warnings.push_back(path + ": row " + std::to_string(*row) + " with rowSpan " + std::to_string(rowSpan) +
+                             " runs past the grid's " + std::to_string(parent.rows) + " row(s)");
+    }
+    if (col && static_cast<size_t>(*col) + static_cast<size_t>(colSpan) - 1 > parent.cols)
+    {
+        r.warnings.push_back(path + ": col " + std::to_string(*col) + " with colSpan " + std::to_string(colSpan) +
+                             " runs past the grid's " + std::to_string(parent.cols) + " column(s)");
+    }
+}
+
+void checkContainer(const nlohmann::json& node, const std::string& path, ValidationResult& r, int depth)
+{
+    std::string type = node.value<std::string>("type", "absolute");
+
+    ParentContext childContext;
+
+    if (type == "grid")
+    {
+        childContext.kind = ParentKind::Grid;
+        childContext.rows = checkTracks(node, "rows", path, r);
+        childContext.cols = checkTracks(node, "cols", path, r);
+
+        for (const char* key : {"gap", "padding"})
+        {
+            if (node.contains(key) && !node.at(key).is_number())
+            {
+                r.warnings.push_back(path + ": \"" + std::string(key) + "\" must be a number (pixels)");
+            }
+        }
+    }
+
+    if (!node.contains("children"))
+    {
+        r.warnings.push_back(path + ": \"" + type + "\" container has no \"children\"");
+        return;
+    }
+
+    if (!node.at("children").is_array())
+    {
+        r.errors.push_back(path + ".children: must be an array");
+        return;
+    }
+
+    const auto& children = node.at("children");
+    for (size_t i = 0; i < children.size(); ++i)
+    {
+        checkNode(children[i], childContext, path + ".children[" + std::to_string(i) + "]", r, depth + 1);
+    }
+
+    if (type != "grid")
+    {
+        return;
+    }
+
+    // Run the real placement algorithm rather than a second copy of it here: whether a child
+    // fits depends on what auto-flow has already claimed, which isn't visible per-child above.
+    const auto diagnosis = ui::layout::diagnoseGrid(node);
+
+    for (size_t i : diagnosis.unplaced)
+    {
+        r.warnings.push_back(path + ".children[" + std::to_string(i) +
+                             "]: no free cell in the grid, so it will not be drawn");
+    }
+    for (size_t i : diagnosis.overlapping)
+    {
+        r.warnings.push_back(path + ".children[" + std::to_string(i) + "]: overlaps a cell an earlier child took");
+    }
+}
+
+void checkNode(const nlohmann::json& node,
+               const ParentContext& parent,
+               const std::string& path,
+               ValidationResult& r,
+               int depth)
+{
+    if (!node.is_object())
+    {
+        r.errors.push_back(path + ": must be an object");
+        return;
+    }
+
+    if (depth > kMaxDepth)
+    {
+        r.warnings.push_back(path + ": nested more than " + std::to_string(kMaxDepth) +
+                             " containers deep; it will not be drawn");
+        return;
+    }
+
+    if (parent.kind == ParentKind::Absolute)
+    {
+        // Still errors, even though ui::layout::resolve() no longer throws on a missing key
+        // the way parseGauge()'s .at() calls used to: a gauge with no position or size is
+        // never intentional, and refusing the reload keeps the last known-good config on
+        // screen rather than silently drawing nothing.
+        requireNumber(node, "center_x", path, r);
+        requireNumber(node, "center_y", path, r);
+        requireNumber(node, "width", path, r);
+        requireNumber(node, "height", path, r);
+    }
+    else
+    {
+        checkGridPlacement(node, parent, path, r);
+    }
+
+    if (ui::layout::isContainer(node.value<std::string>("type", "digital_gauge")))
+    {
+        checkContainer(node, path, r, depth);
+    }
+    else
+    {
+        checkGaugeBody(node, path, r);
+    }
+}
+
+// A page's or overlay's layout tree. `gauges` is the legacy spelling of an absolute
+// container's children, and is checked as exactly that.
+void checkLayoutSection(const nlohmann::json& owner, const std::string& pathPrefix, ValidationResult& r)
+{
+    if (owner.contains("layout") && owner.contains("gauges"))
+    {
+        r.warnings.push_back(pathPrefix + ": has both \"layout\" and \"gauges\"; \"gauges\" is ignored");
+    }
+
+    if (owner.contains("layout"))
+    {
+        // The root is positioned by the page, not by a parent, so it has no placement keys of
+        // its own -- go straight to the container check.
+        const auto& root = owner.at("layout");
+        if (!root.is_object())
+        {
+            r.errors.push_back(pathPrefix + ".layout: must be an object");
+            return;
+        }
+        if (!ui::layout::isContainer(root.value<std::string>("type", "absolute")))
+        {
+            r.warnings.push_back(pathPrefix + ".layout: \"type\" must be a container (\"grid\" or \"absolute\")");
+        }
+
+        checkContainer(root, pathPrefix + ".layout", r, 0);
+        return;
+    }
+
+    if (!owner.contains("gauges"))
+    {
+        return;
+    }
+
+    if (!owner.at("gauges").is_array())
     {
         r.errors.push_back(pathPrefix + ".gauges: must be an array");
         return;
     }
 
+    const auto& gauges = owner.at("gauges");
+    const ParentContext absolute;
+
     for (size_t i = 0; i < gauges.size(); ++i)
     {
-        checkGauge(gauges[i], pathPrefix + ".gauges[" + std::to_string(i) + "]", r);
+        checkNode(gauges[i], absolute, pathPrefix + ".gauges[" + std::to_string(i) + "]", r, 0);
     }
 }
 
@@ -143,10 +382,7 @@ void checkPages(const nlohmann::json& config, ValidationResult& r)
             continue;
         }
 
-        if (page.contains("gauges"))
-        {
-            checkGaugesArray(page.at("gauges"), pagePath, r);
-        }
+        checkLayoutSection(page, pagePath, r);
     }
 }
 
@@ -166,10 +402,7 @@ void checkOverlay(const nlohmann::json& config, ValidationResult& r)
         return;
     }
 
-    if (overlay.contains("gauges"))
-    {
-        checkGaugesArray(overlay.at("gauges"), "overlay", r);
-    }
+    checkLayoutSection(overlay, "overlay", r);
 }
 
 // src/io/can_channel_provider.cpp:31,60,66,71-73

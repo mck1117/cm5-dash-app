@@ -93,7 +93,7 @@ std::optional<nlohmann::json> readAndValidate(const std::string& configPath, std
     nlohmann::json config;
     try
     {
-        config = nlohmann::json::parse(cfgFile);
+        config = nlohmann::json::parse(cfgFile, nullptr, true, true);
     }
     catch (const nlohmann::json::exception& e)
     {

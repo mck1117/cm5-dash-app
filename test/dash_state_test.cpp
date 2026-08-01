@@ -183,6 +183,124 @@ TEST_F(DashStateTest, OverlayGaugeIsValidatedLikePageGauge)
     EXPECT_FALSE(result.ok());
 }
 
+// -----------------------------------------------------------------------------
+// layout containers
+// -----------------------------------------------------------------------------
+
+TEST_F(DashStateTest, GaugeInAGridNeedsNoCenterCoordinates)
+{
+    // The whole point of the grid: children are positioned by the container, so the placement
+    // keys an absolute container demands must not be required here.
+    json config = minimalConfig(writeFile("grid1.csv", kValidCsv));
+    config["pages"] = json::array({{{"name", "page1"},
+                                    {"layout",
+                                     {{"type", "grid"},
+                                      {"rows", 2},
+                                      {"cols", 2},
+                                      {"gap", 8},
+                                      {"padding", 12},
+                                      {"children", json::array({{{"channel", "A"}}, {{"channel", "B"}}})}}}}});
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << result.warnings.front();
+}
+
+TEST_F(DashStateTest, GaugeInAnAbsoluteContainerStillNeedsPlacement)
+{
+    json config = minimalConfig(writeFile("grid2.csv", kValidCsv));
+    config["pages"] = json::array(
+        {{{"name", "page1"},
+          {"layout", {{"type", "absolute"}, {"children", json::array({{{"channel", "A"}, {"width", 0.1}}})}}}}});
+
+    auto result = validate(config);
+
+    EXPECT_FALSE(result.ok());
+}
+
+TEST_F(DashStateTest, GridSpanRunningPastTheGridIsWarningNotError)
+{
+    // ui::layout::resolve() is total -- the gauge is simply dropped -- so the rest of the page
+    // must still build rather than the reload being refused.
+    json config = minimalConfig(writeFile("grid3.csv", kValidCsv));
+    config["pages"] = json::array(
+        {{{"name", "page1"},
+          {"layout",
+           {{"type", "grid"},
+            {"rows", 1},
+            {"cols", 3},
+            {"children", json::array({{{"channel", "A"}, {"row", 1}, {"col", 1}, {"colSpan", 9}}})}}}}});
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok());
+    EXPECT_FALSE(result.warnings.empty());
+}
+
+TEST_F(DashStateTest, GridChildrenClaimingTheSameCellIsWarned)
+{
+    json config = minimalConfig(writeFile("grid4.csv", kValidCsv));
+    config["pages"] = json::array({{{"name", "page1"},
+                                    {"layout",
+                                     {{"type", "grid"},
+                                      {"rows", 2},
+                                      {"cols", 2},
+                                      {"children",
+                                       json::array({{{"channel", "A"}, {"row", 1}, {"col", 1}},
+                                                    {{"channel", "B"}, {"row", 1}, {"col", 1}}})}}}}});
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok());
+    EXPECT_FALSE(result.warnings.empty());
+}
+
+TEST_F(DashStateTest, NestedContainerChildrenAreValidated)
+{
+    // A gauge buried two containers deep still gets its missing "channel" reported.
+    json config = minimalConfig(writeFile("grid5.csv", kValidCsv));
+    config["pages"] = json::array({{{"name", "page1"},
+                                    {"layout",
+                                     {{"type", "absolute"},
+                                      {"children",
+                                       json::array({{{"type", "grid"},
+                                                     {"cols", 2},
+                                                     {"center_x", 0.5},
+                                                     {"center_y", 0.5},
+                                                     {"width", 1.0},
+                                                     {"height", 1.0},
+                                                     {"children", json::array({json::object()})}}})}}}}});
+
+    auto result = validate(config);
+
+    EXPECT_FALSE(result.ok());
+}
+
+TEST_F(DashStateTest, HavingBothLayoutAndGaugesIsWarned)
+{
+    json config = minimalConfig(writeFile("grid6.csv", kValidCsv));
+    config["pages"] = json::array({{{"name", "page1"},
+                                    {"layout", {{"type", "grid"}, {"children", json::array({{{"channel", "A"}}})}}},
+                                    {"gauges", json::array()}}});
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok());
+    EXPECT_FALSE(result.warnings.empty());
+}
+
+TEST_F(DashStateTest, OverlayAcceptsALayoutToo)
+{
+    json config = minimalConfig(writeFile("grid7.csv", kValidCsv));
+    config["overlay"] = json{{"layout", {{"type", "grid"}, {"children", json::array({{{"channel", "A"}}})}}}};
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty()) << result.warnings.front();
+}
+
 // =============================================================================
 // buildDashState()
 // =============================================================================
