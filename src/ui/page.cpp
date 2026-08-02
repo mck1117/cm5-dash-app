@@ -241,10 +241,10 @@ Page::Page(const nlohmann::json& j,
     // A legacy "gauges" array is exactly an absolute container's children, so it's rewritten
     // into one rather than given its own code path. `root` has to outlive the loop below:
     // layout::Item::node points into it.
-    nlohmann::json root = j.contains("layout")
-                              ? j.at("layout")
-                              : nlohmann::json{{"type", "absolute"},
-                                               {"children", j.value("gauges", nlohmann::json::array())}};
+    nlohmann::json root =
+        j.contains("layout")
+            ? j.at("layout")
+            : nlohmann::json{{"type", "absolute"}, {"children", j.value("gauges", nlohmann::json::array())}};
 
     const auto items = layout::resolve(root, Rectangle{0.0f, 0.0f, dims.width, dims.height});
     elements_.reserve(items.size());

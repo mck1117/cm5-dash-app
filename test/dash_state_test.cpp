@@ -224,13 +224,13 @@ TEST_F(DashStateTest, GridSpanRunningPastTheGridIsWarningNotError)
     // ui::layout::resolve() is total -- the gauge is simply dropped -- so the rest of the page
     // must still build rather than the reload being refused.
     json config = minimalConfig(writeFile("grid3.csv", kValidCsv));
-    config["pages"] = json::array(
-        {{{"name", "page1"},
-          {"layout",
-           {{"type", "grid"},
-            {"rows", 1},
-            {"cols", 3},
-            {"children", json::array({{{"channel", "A"}, {"row", 1}, {"col", 1}, {"colSpan", 9}}})}}}}});
+    config["pages"] =
+        json::array({{{"name", "page1"},
+                      {"layout",
+                       {{"type", "grid"},
+                        {"rows", 1},
+                        {"cols", 3},
+                        {"children", json::array({{{"channel", "A"}, {"row", 1}, {"col", 1}, {"colSpan", 9}}})}}}}});
 
     auto result = validate(config);
 

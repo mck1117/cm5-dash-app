@@ -219,11 +219,8 @@ private:
 // irrelevant to those: `{"row": 2, "colSpan": 3}` means "the first three free columns of row 2"
 // and `{"col": 2, "rowSpan": 2}` means "the first two free rows of column 2", whichever
 // direction auto-flow happens to run.
-std::optional<std::pair<size_t, size_t>> findFree(const Occupancy& occupancy,
-                                                  std::optional<size_t> row,
-                                                  std::optional<size_t> col,
-                                                  size_t rowSpan,
-                                                  size_t colSpan)
+std::optional<std::pair<size_t, size_t>> findFree(
+    const Occupancy& occupancy, std::optional<size_t> row, std::optional<size_t> col, size_t rowSpan, size_t colSpan)
 {
     const size_t firstRow = row.value_or(0);
     const size_t lastRow = row ? *row : (occupancy.rows() == 0 ? 0 : occupancy.rows() - 1);
@@ -407,8 +404,8 @@ void walk(const nlohmann::json& container, Rectangle bounds, int depth, std::vec
     }
 
     const nlohmann::json& children = container.at("children");
-    const std::vector<Rectangle> rects = typeOf(container) == "grid" ? resolveGrid(container, bounds, children)
-                                                                    : resolveAbsolute(bounds, children);
+    const std::vector<Rectangle> rects =
+        typeOf(container) == "grid" ? resolveGrid(container, bounds, children) : resolveAbsolute(bounds, children);
 
     // Document order, regardless of the order placement resolved in.
     for (size_t i = 0; i < children.size(); ++i)

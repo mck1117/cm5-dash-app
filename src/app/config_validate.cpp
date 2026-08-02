@@ -59,11 +59,8 @@ struct ParentContext
 // Matches ui::layout's own cap, so validation and the resolver agree on what's too deep.
 constexpr int kMaxDepth = 16;
 
-void checkNode(const nlohmann::json& node,
-               const ParentContext& parent,
-               const std::string& path,
-               ValidationResult& r,
-               int depth);
+void checkNode(
+    const nlohmann::json& node, const ParentContext& parent, const std::string& path, ValidationResult& r, int depth);
 
 // Everything about a gauge that doesn't depend on where it sits.
 void checkGaugeBody(const nlohmann::json& gauge, const std::string& path, ValidationResult& r)
@@ -262,11 +259,8 @@ void checkContainer(const nlohmann::json& node, const std::string& path, Validat
     }
 }
 
-void checkNode(const nlohmann::json& node,
-               const ParentContext& parent,
-               const std::string& path,
-               ValidationResult& r,
-               int depth)
+void checkNode(
+    const nlohmann::json& node, const ParentContext& parent, const std::string& path, ValidationResult& r, int depth)
 {
     if (!node.is_object())
     {
