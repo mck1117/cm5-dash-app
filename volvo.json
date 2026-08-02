@@ -22,23 +22,22 @@
                                 "digits": 0
                             },
                             {
+                                "name": "EngineRunActive",
+                                "bitpos": 7,
+                                "length": 1
+                            },
+                            {
                                 "name": "AccelPedal",
                                 "unit": "%",
                                 "bitpos": 39,
                                 "length": 8,
                                 "factor": 0.392157
-                            }
-                        ]
-                    },
-                    {
-                        "id": 249,
-                        "channels": [
+                            },
                             {
-                                "name": "TransmissionOutputSpeed",
-                                "unit": "rpm",
+                                "name": "AccelPedalValid",
                                 "bitpos": 31,
-                                "length": 16,
-                                "factor": 0.25
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -54,12 +53,24 @@
                                 "offset": -848
                             },
                             {
+                                "name": "EngineTorqueActualValid",
+                                "bitpos": 4,
+                                "length": 1,
+                                "invert": true
+                            },
+                            {
                                 "name": "EngineTorqueDriverRequested",
                                 "unit": "Nm",
                                 "bitpos": 19,
                                 "length": 12,
                                 "factor": 0.5,
                                 "offset": -848
+                            },
+                            {
+                                "name": "EngineTorqueDriverRequestedValid",
+                                "bitpos": 20,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -91,9 +102,21 @@
                                 "factor": 0.392157
                             },
                             {
+                                "name": "ClutchPedalPositionValid",
+                                "bitpos": 55,
+                                "length": 1,
+                                "invert": true
+                            },
+                            {
                                 "name": "TransmissionGear",
                                 "bitpos": 3,
                                 "length": 4
+                            },
+                            {
+                                "name": "TransmissionGearValid",
+                                "bitpos": 4,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -122,6 +145,12 @@
                                 "bitpos": 55,
                                 "length": 8,
                                 "factor": 0.5
+                            },
+                            {
+                                "name": "ManifoldAbsolutePressureValid",
+                                "bitpos": 7,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -134,6 +163,12 @@
                                 "bitpos": 15,
                                 "length": 8,
                                 "factor": 0.392157
+                            },
+                            {
+                                "name": "ThrottlePositionValid",
+                                "bitpos": 7,
+                                "length": 1,
+                                "invert": true
                             },
                             {
                                 "name": "CoastFuelCutActive",
@@ -173,6 +208,12 @@
                                 "bitpos": 6,
                                 "length": 15,
                                 "factor": 0.015625
+                            },
+                            {
+                                "name": "VehicleSpeedValid",
+                                "bitpos": 7,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -209,11 +250,23 @@
                                 "offset": -40
                             },
                             {
+                                "name": "CoolantTempValid",
+                                "bitpos": 6,
+                                "length": 1,
+                                "invert": true
+                            },
+                            {
                                 "name": "IntakeTemp",
                                 "unit": "C",
                                 "bitpos": 31,
                                 "length": 8,
                                 "offset": -40
+                            },
+                            {
+                                "name": "IntakeTempValid",
+                                "bitpos": 5,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -226,6 +279,12 @@
                                 "bitpos": 15,
                                 "length": 8,
                                 "offset": -40
+                            },
+                            {
+                                "name": "TransTempValid",
+                                "bitpos": 7,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -239,6 +298,12 @@
                                 "bitpos": 23,
                                 "length": 8,
                                 "factor": 0.04
+                            },
+                            {
+                                "name": "OilPressValid",
+                                "bitpos": 6,
+                                "length": 1,
+                                "invert": true
                             }
                         ]
                     },
@@ -561,18 +626,18 @@
                                 }
                             },
                             {
-                                "channel": "lap.deltaFromBest",
-                                "label": "Delta to Best",
-                                "format": {
-                                    "digits": 2
-                                }
-                            },
-                            {
                                 "channel": "lap.predictedTime",
                                 "label": "Predicted Lap",
                                 "format": {
                                     "type": "time",
                                     "digits": 1
+                                }
+                            },
+                            {
+                                "channel": "lap.deltaFromBest",
+                                "label": "Delta to Best",
+                                "format": {
+                                    "digits": 2
                                 }
                             },
                             {
