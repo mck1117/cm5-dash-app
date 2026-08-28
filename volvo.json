@@ -668,12 +668,25 @@
                 "channel": "OilPress",
                 "text": "OIL PRESS LOW",
                 "level": "critical",
-                "below": 3,
+                "below": 1,
                 "delayMs": 500,
                 "and": [
                     {
                         "channel": "EngineSpeed",
                         "above": 500
+                    }
+                ]
+            },
+            {
+                "channel": "OilPress",
+                "text": "OIL PRESS LOW",
+                "level": "critical",
+                "below": 3,
+                "delayMs": 500,
+                "and": [
+                    {
+                        "channel": "EngineSpeed",
+                        "above": 2000
                     }
                 ]
             },
@@ -716,6 +729,60 @@
                     }
                 ],
                 "delayMs": 1000
+            },
+            {
+                "text": "ACC PEDAL FAIL",
+                "level": "critical",
+                "channel": "AccelPedalValid",
+                "equals": 0
+            },
+            {
+                "text": "CLUTCH POS FAIL",
+                "level": "warn",
+                "channel": "ClutchPedalPositionValid",
+                "equals": 0
+            },
+            {
+                "text": "TPS FAIL",
+                "level": "critical",
+                "channel": "ThrottlePositionValid",
+                "equals": 0
+            },
+            {
+                "text": "VSS FAIL",
+                "level": "warn",
+                "channel": "VehicleSpeedValid",
+                "equals": 0
+            },
+            {
+                "text": "MAP FAIL",
+                "level": "critical",
+                "channel": "ManifoldAbsolutePressureValid",
+                "equals": 0
+            },
+            {
+                "text": "CLT FAIL",
+                "level": "critical",
+                "channel": "CoolantTempValid",
+                "equals": 0
+            },
+            {
+                "text": "IAT FAIL",
+                "level": "critical",
+                "channel": "IntakeTempValid",
+                "equals": 0
+            },
+            {
+                "text": "XMSN TEMP FAIL",
+                "level": "critical",
+                "channel": "TransTempValid",
+                "equals": 0
+            },
+            {
+                "text": "OIL PRESS FAIL",
+                "level": "critical",
+                "channel": "OilPressValid",
+                "equals": 0
             }
         ]
     }
