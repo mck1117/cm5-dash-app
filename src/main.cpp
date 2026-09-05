@@ -250,7 +250,7 @@ int main(int argc, char** argv)
     {
         cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
         cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
-        cam.rotation = 90.0f;
+        cam.rotation = -90.0f;
         cam.zoom = 1.0f;
     }
 
