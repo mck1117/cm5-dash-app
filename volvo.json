@@ -8,8 +8,31 @@
         "gpsd": {},
         "can": [
             {
-                "interface": "vcan0",
+                "interface": "can0",
                 "messages": [
+                    {
+                        "id": 100,
+                        "channels": [
+                            {
+                                "name": "gps_rc.latitude",
+                                "bitpos": 0,
+                                "length": 32,
+                                "big_endian": false,
+                                "digits": 8,
+                                "factor": 1e-7,
+                                "type": "signed"
+                            },
+                            {
+                                "name": "gps_rc.longitude",
+                                "bitpos": 32,
+                                "length": 32,
+                                "big_endian": false,
+                                "digits": 8,
+                                "factor": -1e-7,
+                                "type": "signed"
+                            }
+                        ]
+                    },
                     {
                         "id": 201,
                         "channels": [
@@ -500,14 +523,25 @@
             }
         ]
     },
-    "lap_timer": {
-        "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
-        "latitudeChannel": "gps.latitude",
-        "longitudeChannel": "gps.longitude",
-        "distanceIntervalM": 5,
-        "filterTimeConstant": 1,
-        "resetChannel": "FuelResetButton"
-    },
+    "lap_timer": [
+        {
+            "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
+            "latitudeChannel": "gps.latitude",
+            "longitudeChannel": "gps.longitude",
+            "distanceIntervalM": 5,
+            "filterTimeConstant": 1,
+            "resetChannel": "FuelResetButton"
+        },
+        {
+            "prefix": "lap_rc",
+            "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
+            "latitudeChannel": "gps_rc.latitude",
+            "longitudeChannel": "gps_rc.longitude",
+            "distanceIntervalM": 5,
+            "filterTimeConstant": 1,
+            "resetChannel": "FuelResetButton"
+        }
+    ],
     "pages": [
         {
             "name": "main",
