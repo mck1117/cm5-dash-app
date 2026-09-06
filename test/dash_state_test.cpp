@@ -165,8 +165,8 @@ TEST_F(DashStateTest, MissingLapTimerTrackPathIsReported)
 TEST_F(DashStateTest, LapTimerArrayIsValidatedEntryByEntry)
 {
     json config = minimalConfig(writeFile("laps.csv", kValidCsv));
-    config["lap_timer"] = json::array({{{"trackPath", "a.csv"}, {"prefix", "gpsd"}},
-                                       {{"latitudeChannel", "lat"}, {"prefix", "can"}}});
+    config["lap_timer"] =
+        json::array({{{"trackPath", "a.csv"}, {"prefix", "gpsd"}}, {{"latitudeChannel", "lat"}, {"prefix", "can"}}});
 
     auto result = validate(config);
 
@@ -189,8 +189,8 @@ TEST_F(DashStateTest, TwoLapTimersWithDistinctPrefixesValidate)
 TEST_F(DashStateTest, DuplicateLapTimerPrefixIsReported)
 {
     json config = minimalConfig(writeFile("laps3.csv", kValidCsv));
-    config["lap_timer"] = json::array({{{"trackPath", "a.csv"}, {"prefix", "can"}},
-                                       {{"trackPath", "a.csv"}, {"prefix", "can"}}});
+    config["lap_timer"] =
+        json::array({{{"trackPath", "a.csv"}, {"prefix", "can"}}, {{"trackPath", "a.csv"}, {"prefix", "can"}}});
 
     auto result = validate(config);
 
@@ -424,11 +424,9 @@ TEST_F(DashStateTest, TwoLapTimersEachPublishTheirOwnChannels)
                                           "Time,latitude,longitude,canLat,canLon,E\n"
                                           "0.00,47.2500,-123.2000,47.2500,-123.2000,50.0\n"
                                           "0.10,47.2501,-123.2001,47.2501,-123.2001,51.0\n"));
-    config["lap_timer"] = json::array({{{"trackPath", trackPath}},
-                                       {{"trackPath", trackPath},
-                                        {"prefix", "can"},
-                                        {"latitudeChannel", "canLat"},
-                                        {"longitudeChannel", "canLon"}}});
+    config["lap_timer"] = json::array(
+        {{{"trackPath", trackPath}},
+         {{"trackPath", trackPath}, {"prefix", "can"}, {"latitudeChannel", "canLat"}, {"longitudeChannel", "canLon"}}});
 
     ASSERT_TRUE(validate(config).ok());
 

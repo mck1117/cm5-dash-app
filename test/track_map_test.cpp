@@ -213,7 +213,9 @@ TEST(TrackMapTest, PrefixPicksWhichTimerTheMapDraws)
     channels.add(std::move(second));
 
     auto pageWith = [&](const nlohmann::json& map)
-    { return ui::Page(nlohmann::json{{"gauges", nlohmann::json::array({map})}}, channels, nullptr, timers); };
+    {
+        return ui::Page(nlohmann::json{{"gauges", nlohmann::json::array({map})}}, channels, nullptr, timers);
+    };
 
     const nlohmann::json placement = {
         {"type", "track_map"}, {"center_x", 0.5}, {"center_y", 0.5}, {"width", 0.5}, {"height", 0.5}};
