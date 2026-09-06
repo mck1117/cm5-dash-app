@@ -30,14 +30,15 @@ struct PageDimensions
 class Page
 {
 public:
-    // annunciator and lapTimer are optional and may be null; pages containing an
+    // annunciator and lapTimers are optional and may be null/empty; pages containing an
     // annunciator panel need the first, a track map needs the second (for the track
-    // geometry it already loaded), everything else ignores both.
+    // geometry a timer already loaded), everything else ignores both. A track map picks
+    // its timer out of the list by "prefix", defaulting to the first one.
     Page(const nlohmann::json& j,
          const data::ChannelProvider& channels,
          const annunciator::Annunciator* annunciator = nullptr,
-         const lap_timer::LapTimer* lapTimer = nullptr)
-        : Page(j, channels, PageDimensions{}, annunciator, lapTimer)
+         const std::vector<lap_timer::LapTimer*>& lapTimers = {})
+        : Page(j, channels, PageDimensions{}, annunciator, lapTimers)
     {
     }
 
@@ -45,7 +46,7 @@ public:
          const data::ChannelProvider& channels,
          PageDimensions dims,
          const annunciator::Annunciator* annunciator = nullptr,
-         const lap_timer::LapTimer* lapTimer = nullptr);
+         const std::vector<lap_timer::LapTimer*>& lapTimers = {});
 
     // noexcept move so this can go inside a vector
     Page(Page&&) noexcept = default;

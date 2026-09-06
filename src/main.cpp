@@ -256,7 +256,7 @@ int main(int argc, char** argv)
 
     if (state && lastConfig.contains("overlay"))
     {
-        secondaryViewport.emplace(lastConfig.at("overlay"), *state->channelManager, state->lapTimer);
+        secondaryViewport.emplace(lastConfig.at("overlay"), *state->channelManager, state->lapTimers);
     }
 
     // Debounce state for the mtime-triggered reload below.
@@ -326,7 +326,7 @@ int main(int argc, char** argv)
                         if (lastConfig.contains("overlay"))
                         {
                             secondaryViewport.emplace(
-                                lastConfig.at("overlay"), *state->channelManager, state->lapTimer, inheritedFd);
+                                lastConfig.at("overlay"), *state->channelManager, state->lapTimers, inheritedFd);
                             inheritedFd = -1; // ownership taken by new viewport
                         }
                     }
@@ -351,9 +351,12 @@ int main(int argc, char** argv)
             state->csvProvider->update();
         }
 
-        if (state && state->lapTimer)
+        if (state)
         {
-            state->lapTimer->update();
+            for (auto* lapTimer : state->lapTimers)
+            {
+                lapTimer->update();
+            }
         }
 
         if (state && state->annunciatorSystem)

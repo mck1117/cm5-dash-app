@@ -11,6 +11,8 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace lap_timer
@@ -31,17 +33,22 @@ public:
     // trackPoints are the control points the findPosition spline was built from, in
     // track-local metres. The timer itself doesn't need them -- they're kept so the UI
     // can draw the track without loading and converting the track file a second time.
+    //
+    // prefix names every channel this timer publishes ("lap" gives "lap.bestTime")
     explicit LapTimer(std::function<std::optional<Vector2>()> getPosition,
                       std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                       double distanceIntervalM,
                       double filterTimeConstant,
                       data::Channel* resetChannel = nullptr,
-                      std::vector<Vector2> trackPoints = {});
+                      std::vector<Vector2> trackPoints = {},
+                      std::string prefix = "lap");
     void update();
     void update(std::chrono::steady_clock::time_point now);
 
     // Empty when the timer was built without geometry (as the unit tests do).
     const std::vector<Vector2>& trackPoints() const { return trackPoints_; }
+
+    const std::string& prefix() const { return prefix_; }
 
 private:
     std::optional<FindPositionResult> updatePosition();
@@ -67,6 +74,7 @@ private:
     std::function<std::optional<FindPositionResult>(Vector2)> findPosition_;
 
     // Configuration
+    const std::string prefix_;
     const double distanceIntervalM_;
     const std::vector<Vector2> trackPoints_;
     data::Channel* resetChannel_;
@@ -126,5 +134,14 @@ private:
 };
 
 std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::ChannelProvider& channels);
+
+// Builds every timer in a "lap_timer" config section, which is either a single object or an
+// array of them -- one per position source, each with its own "prefix". Timers that fail to
+// build are skipped (makeLapTimer logs why), so the result can be shorter than the input.
+std::vector<std::unique_ptr<LapTimer>> makeLapTimers(const nlohmann::json& j, const data::ChannelProvider& channels);
+
+// Picks the timer a UI element should read: the one publishing channels under `prefix`, or
+// the first configured timer when `prefix` is empty. Null if there's no such timer.
+const LapTimer* findTimer(const std::vector<LapTimer*>& timers, std::string_view prefix);
 
 } // namespace lap_timer

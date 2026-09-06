@@ -14,6 +14,7 @@
 #include <set>
 #include <string_view>
 #include <thread>
+#include <vector>
 #include <nlohmann/json.hpp>
 
 namespace
@@ -63,14 +64,13 @@ int runReplay(const nlohmann::json& config, bool realtime)
         return 1;
     }
 
-    // Set up lap timer (optional)
-    lap_timer::LapTimer* lapTimer = nullptr;
+    // Set up lap timers (optional; one per entry when the section is an array)
+    std::vector<lap_timer::LapTimer*> lapTimers;
     if (config.contains("lap_timer"))
     {
-        auto timer = lap_timer::makeLapTimer(config.at("lap_timer"), *channelManager);
-        if (timer)
+        for (auto& timer : lap_timer::makeLapTimers(config.at("lap_timer"), *channelManager))
         {
-            lapTimer = timer.get();
+            lapTimers.push_back(timer.get());
             channelManager->add(std::move(timer));
         }
     }
@@ -124,11 +124,14 @@ int runReplay(const nlohmann::json& config, bool realtime)
             }
         }
 
-        if (lapTimer)
+        if (!lapTimers.empty())
         {
             auto simTime = epoch + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                        std::chrono::duration<double>(*t));
-            lapTimer->update(simTime);
+            for (auto* lapTimer : lapTimers)
+            {
+                lapTimer->update(simTime);
+            }
         }
 
         logger.step();

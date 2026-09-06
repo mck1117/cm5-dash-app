@@ -69,10 +69,9 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
 
     if (config.contains("lap_timer"))
     {
-        auto timer = lap_timer::makeLapTimer(config.at("lap_timer"), *state->channelManager);
-        if (timer)
+        for (auto& timer : lap_timer::makeLapTimers(config.at("lap_timer"), *state->channelManager))
         {
-            state->lapTimer = timer.get();
+            state->lapTimers.push_back(timer.get());
             state->channelManager->add(std::move(timer));
         }
     }
@@ -106,7 +105,7 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
                              config.value("pager", nlohmann::json::object()),
                              *state->channelManager,
                              state->annunciatorSystem.get(),
-                             state->lapTimer);
+                             state->lapTimers);
     }
 
     if (config.contains("log"))

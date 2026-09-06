@@ -570,13 +570,52 @@ void checkLapTimer(const nlohmann::json& config, ValidationResult& r)
     }
 
     const auto& lapTimer = config.at("lap_timer");
-    if (!lapTimer.is_object())
+    if (!lapTimer.is_object() && !lapTimer.is_array())
     {
-        r.errors.push_back("lap_timer: must be an object");
+        r.errors.push_back("lap_timer: must be an object, or an array of them");
         return;
     }
 
-    requireString(lapTimer, "trackPath", "lap_timer", r);
+    // Every timer publishes channels named after its prefix, so two timers sharing one would
+    // collide in the channel manager (src/laps/lap_timer.cpp:53 onwards).
+    std::set<std::string> prefixes;
+
+    // A lone object is the single-timer case: same rules, no index in the path.
+    size_t count = lapTimer.is_array() ? lapTimer.size() : 1;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto& entry = lapTimer.is_array() ? lapTimer[i] : lapTimer;
+        std::string path = lapTimer.is_array() ? "lap_timer[" + std::to_string(i) + "]" : "lap_timer";
+
+        if (!entry.is_object())
+        {
+            r.errors.push_back(path + ": must be an object");
+            continue;
+        }
+
+        requireString(entry, "trackPath", path, r);
+
+        // src/laps/lap_timer.cpp:366 -- absent means "lap".
+        std::string prefix = "lap";
+        if (entry.contains("prefix"))
+        {
+            if (!requireString(entry, "prefix", path, r))
+            {
+                continue;
+            }
+            prefix = entry.at("prefix").get<std::string>();
+            if (prefix.empty())
+            {
+                r.errors.push_back(path + ": \"prefix\" must not be empty");
+                continue;
+            }
+        }
+
+        if (!prefixes.insert(prefix).second)
+        {
+            r.errors.push_back(path + ": duplicate prefix \"" + prefix + "\"");
+        }
+    }
 }
 
 // src/annunciator/channel_annunciator_provider.cpp:22,65 -- both the primary condition and

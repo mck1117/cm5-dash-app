@@ -406,40 +406,19 @@
       }
     },
     "lap_timer": {
-      "description": "Lap timing using GPS position against a spline-based track model. Provides lap.* channels.",
-      "type": "object",
-      "required": [
-        "trackPath"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "trackPath": {
-          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line",
-          "type": "string"
+      "description": "Lap timing using GPS position against a spline-based track model. A single object provides lap.* channels; an array runs one timer per entry, each publishing under its own \"prefix\", so the same track can be timed off several position sources at once and compared afterwards.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/lapTimer"
         },
-        "latitudeChannel": {
-          "description": "Channel name for GPS latitude",
-          "type": "string",
-          "default": "latitude"
-        },
-        "longitudeChannel": {
-          "description": "Channel name for GPS longitude",
-          "type": "string",
-          "default": "longitude"
-        },
-        "distanceIntervalM": {
-          "description": "Distance between lap profile sample points in metres. Smaller = more resolution, more memory.",
-          "type": "number",
-          "default": 10.0,
-          "exclusiveMinimum": 0
-        },
-        "filterTimeConstant": {
-          "description": "EMA filter time constant (seconds) applied to predicted lap time and delta channels",
-          "type": "number",
-          "default": 0.2,
-          "minimum": 0
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/lapTimer"
+          }
         }
-      }
+      ]
     },
     "font": {
       "description": "Path to a TrueType font file. Defaults to the bundled B612 font (assets/B612-Regular.ttf) if omitted.",
@@ -530,6 +509,52 @@
     }
   },
   "definitions": {
+    "lapTimer": {
+      "description": "One lap timer: a track model plus the position channels to run against it.",
+      "type": "object",
+      "required": [
+        "trackPath"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "trackPath": {
+          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line",
+          "type": "string"
+        },
+        "prefix": {
+          "description": "Names every channel this timer publishes: \"lap\" gives lap.bestTime, lap.positionX, and so on. Must be unique across timers, since two timers sharing a prefix would publish colliding channel names.",
+          "type": "string",
+          "minLength": 1,
+          "default": "lap"
+        },
+        "latitudeChannel": {
+          "description": "Channel name for GPS latitude",
+          "type": "string",
+          "default": "latitude"
+        },
+        "longitudeChannel": {
+          "description": "Channel name for GPS longitude",
+          "type": "string",
+          "default": "longitude"
+        },
+        "resetChannel": {
+          "description": "Channel that clears lap counts and best-lap data on a rising edge (any non-zero value)",
+          "type": "string"
+        },
+        "distanceIntervalM": {
+          "description": "Distance between lap profile sample points in metres. Smaller = more resolution, more memory.",
+          "type": "number",
+          "default": 10.0,
+          "exclusiveMinimum": 0
+        },
+        "filterTimeConstant": {
+          "description": "EMA filter time constant (seconds) applied to predicted lap time and delta channels",
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0
+        }
+      }
+    },
     "gaugeInAbsolute": {
       "description": "A gauge positioned by hand, as the legacy \"gauges\" array does it.",
       "allOf": [
@@ -676,7 +701,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws the lap timer's track (so it requires a \"lap_timer\" section) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\".",
+          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws a lap timer's track (so it requires a \"lap_timer\" section, picked by \"prefix\" when there is more than one) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\".",
           "type": "string",
           "enum": [
             "digital_gauge",
@@ -831,13 +856,17 @@
           "type": "boolean",
           "default": false
         },
+        "prefix": {
+          "description": "[track_map only] Which lap timer's track geometry to draw, by its \"prefix\". Omit to use the first configured timer, which is the only one unless \"lap_timer\" is an array.",
+          "type": "string"
+        },
         "x_channel": {
-          "description": "[track_map only] Channel carrying the car's east/west position in track-local metres",
+          "description": "[track_map only] Channel carrying the car's east/west position in track-local metres. Defaults to positionX under the chosen timer's prefix.",
           "type": "string",
           "default": "lap.positionX"
         },
         "y_channel": {
-          "description": "[track_map only] Channel carrying the car's north/south position in track-local metres",
+          "description": "[track_map only] Channel carrying the car's north/south position in track-local metres. Defaults to positionY under the chosen timer's prefix.",
           "type": "string",
           "default": "lap.positionY"
         },

@@ -78,7 +78,7 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
                                          const data::ChannelProvider& channels,
                                          Rectangle rect,
                                          const annunciator::Annunciator* annunciator,
-                                         const lap_timer::LapTimer* lapTimer)
+                                         const std::vector<lap_timer::LapTimer*>& lapTimers)
 {
     Vector2 topLeft = {rect.x, rect.y};
     Vector2 size = {rect.width, rect.height};
@@ -102,17 +102,22 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
     // doesn't go through the single-"channel" lookup below either.
     if (type == "track_map")
     {
-        // Geometry comes from the LapTimer, which already loaded and converted the track
+        // Geometry comes from a LapTimer, which already loaded and converted the track
         // file -- that also guarantees the map and the position channels share a frame.
+        // "prefix" picks which timer when several are configured; absent means the first.
+        std::string prefix = j.value<std::string>("prefix", "");
+        const lap_timer::LapTimer* lapTimer = lap_timer::findTimer(lapTimers, prefix);
+
         if (!lapTimer || lapTimer->trackPoints().empty())
         {
-            std::cout << "track map configured but no lap_timer section in config" << std::endl;
+            std::cout << "track map configured but no matching lap_timer section in config"
+                      << (prefix.empty() ? "" : " for prefix " + prefix) << std::endl;
             return nullptr;
         }
 
-        auto positionChannel = [&](const char* key, const char* defaultName) -> const data::Channel*
+        auto positionChannel = [&](const char* key, const char* suffix) -> const data::Channel*
         {
-            std::string name = j.value<std::string>(key, defaultName);
+            std::string name = j.value<std::string>(key, lapTimer->prefix() + suffix);
             auto* found = channels.getChannel(name);
             if (!found)
             {
@@ -122,8 +127,8 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
         };
 
         return std::make_unique<ui::TrackMap>(lap_timer::sampleSplinePath(lapTimer->trackPoints()),
-                                              positionChannel("x_channel", "lap.positionX"),
-                                              positionChannel("y_channel", "lap.positionY"),
+                                              positionChannel("x_channel", ".positionX"),
+                                              positionChannel("y_channel", ".positionY"),
                                               topLeft,
                                               size,
                                               j.value<float>("rotation", 0.0f));
@@ -235,7 +240,7 @@ Page::Page(const nlohmann::json& j,
            const data::ChannelProvider& channels,
            PageDimensions dims,
            const annunciator::Annunciator* annunciator,
-           const lap_timer::LapTimer* lapTimer)
+           const std::vector<lap_timer::LapTimer*>& lapTimers)
     : name_(j.value<std::string>("name", ""))
 {
     // A legacy "gauges" array is exactly an absolute container's children, so it's rewritten
@@ -251,7 +256,7 @@ Page::Page(const nlohmann::json& j,
 
     for (const auto& item : items)
     {
-        auto gauge = parseGauge(*item.node, channels, item.rect, annunciator, lapTimer);
+        auto gauge = parseGauge(*item.node, channels, item.rect, annunciator, lapTimers);
         if (gauge)
         {
             add(std::move(gauge));

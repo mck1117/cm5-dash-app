@@ -2,6 +2,7 @@
 
 #include "app/config_validate.h"
 #include "app/dash_state.h"
+#include "laps/lap_timer.h"
 
 #include <filesystem>
 #include <fstream>
@@ -159,6 +160,60 @@ TEST_F(DashStateTest, MissingLapTimerTrackPathIsReported)
     auto result = validate(config);
 
     EXPECT_FALSE(result.ok());
+}
+
+TEST_F(DashStateTest, LapTimerArrayIsValidatedEntryByEntry)
+{
+    json config = minimalConfig(writeFile("laps.csv", kValidCsv));
+    config["lap_timer"] = json::array({{{"trackPath", "a.csv"}, {"prefix", "gpsd"}},
+                                       {{"latitudeChannel", "lat"}, {"prefix", "can"}}});
+
+    auto result = validate(config);
+
+    EXPECT_FALSE(result.ok());
+    ASSERT_FALSE(result.errors.empty());
+    EXPECT_NE(result.errors[0].find("lap_timer[1]"), std::string::npos) << result.errors[0];
+    EXPECT_NE(result.errors[0].find("trackPath"), std::string::npos) << result.errors[0];
+}
+
+TEST_F(DashStateTest, TwoLapTimersWithDistinctPrefixesValidate)
+{
+    json config = minimalConfig(writeFile("laps2.csv", kValidCsv));
+    config["lap_timer"] = json::array({{{"trackPath", "a.csv"}}, // defaults to "lap"
+                                       {{"trackPath", "a.csv"}, {"prefix", "can"}}});
+
+    EXPECT_TRUE(validate(config).ok());
+}
+
+// Both timers would publish "lap.bestTime" and collide in the channel manager.
+TEST_F(DashStateTest, DuplicateLapTimerPrefixIsReported)
+{
+    json config = minimalConfig(writeFile("laps3.csv", kValidCsv));
+    config["lap_timer"] = json::array({{{"trackPath", "a.csv"}, {"prefix", "can"}},
+                                       {{"trackPath", "a.csv"}, {"prefix", "can"}}});
+
+    auto result = validate(config);
+
+    EXPECT_FALSE(result.ok());
+    ASSERT_FALSE(result.errors.empty());
+    EXPECT_NE(result.errors[0].find("duplicate prefix"), std::string::npos) << result.errors[0];
+}
+
+// An unprefixed entry is "lap", so this is the same collision spelled differently.
+TEST_F(DashStateTest, DuplicateDefaultLapTimerPrefixIsReported)
+{
+    json config = minimalConfig(writeFile("laps4.csv", kValidCsv));
+    config["lap_timer"] = json::array({{{"trackPath", "a.csv"}}, {{"trackPath", "a.csv"}, {"prefix", "lap"}}});
+
+    EXPECT_FALSE(validate(config).ok());
+}
+
+TEST_F(DashStateTest, EmptyLapTimerPrefixIsReported)
+{
+    json config = minimalConfig(writeFile("laps5.csv", kValidCsv));
+    config["lap_timer"] = json{{"trackPath", "a.csv"}, {"prefix", ""}};
+
+    EXPECT_FALSE(validate(config).ok());
 }
 
 TEST_F(DashStateTest, PagerSelectorModeMissingChannelIsReported)
@@ -351,7 +406,64 @@ TEST_F(DashStateTest, ValidatedConfigThatFailsAtBuildTimeDoesNotThrow)
     EXPECT_NO_THROW(state = buildDashState(config));
 
     ASSERT_NE(state, nullptr);
-    EXPECT_EQ(state->lapTimer, nullptr);
+    EXPECT_TRUE(state->lapTimers.empty());
+}
+
+// The comparison case: the same track timed off two position sources at once. Each timer owns
+// its own set of channels, so the log ends up with both and they can be diffed afterwards.
+TEST_F(DashStateTest, TwoLapTimersEachPublishTheirOwnChannels)
+{
+    // A square kilometre-ish loop is enough geometry for makeTrackPositionFinder().
+    auto trackPath = writeFile("track.csv",
+                               "47.2500000,-123.2000000\n"
+                               "47.2500000,-123.1900000\n"
+                               "47.2570000,-123.1900000\n"
+                               "47.2570000,-123.2000000\n");
+
+    json config = minimalConfig(writeFile("twogps.csv",
+                                          "Time,latitude,longitude,canLat,canLon,E\n"
+                                          "0.00,47.2500,-123.2000,47.2500,-123.2000,50.0\n"
+                                          "0.10,47.2501,-123.2001,47.2501,-123.2001,51.0\n"));
+    config["lap_timer"] = json::array({{{"trackPath", trackPath}},
+                                       {{"trackPath", trackPath},
+                                        {"prefix", "can"},
+                                        {"latitudeChannel", "canLat"},
+                                        {"longitudeChannel", "canLon"}}});
+
+    ASSERT_TRUE(validate(config).ok());
+
+    auto state = buildDashState(config);
+    ASSERT_NE(state, nullptr);
+    ASSERT_EQ(state->lapTimers.size(), 2u);
+    EXPECT_EQ(state->lapTimers[0]->prefix(), "lap");
+    EXPECT_EQ(state->lapTimers[1]->prefix(), "can");
+
+    for (const char* name : {"lap.bestTime", "lap.positionX", "can.bestTime", "can.positionX"})
+    {
+        EXPECT_NE(state->channelManager->getChannel(name), nullptr) << name;
+    }
+}
+
+// A lone object is still the single-timer case every existing config is written as.
+TEST_F(DashStateTest, SingleLapTimerObjectStillBuilds)
+{
+    auto trackPath = writeFile("track_single.csv",
+                               "47.2500000,-123.2000000\n"
+                               "47.2500000,-123.1900000\n"
+                               "47.2570000,-123.1900000\n"
+                               "47.2570000,-123.2000000\n");
+
+    json config = minimalConfig(writeFile("onegps.csv",
+                                          "Time,latitude,longitude,C,D,E\n"
+                                          "0.00,47.2500,-123.2000,30.0,40.0,50.0\n"
+                                          "0.10,47.2501,-123.2001,31.0,41.0,51.0\n"));
+    config["lap_timer"] = json{{"trackPath", trackPath}};
+
+    auto state = buildDashState(config);
+    ASSERT_NE(state, nullptr);
+    ASSERT_EQ(state->lapTimers.size(), 1u);
+    EXPECT_EQ(state->lapTimers[0]->prefix(), "lap");
+    EXPECT_NE(state->channelManager->getChannel("lap.bestTime"), nullptr);
 }
 
 TEST_F(DashStateTest, CallerCanRebuildFromPreviousConfigAfterABuildFailure)

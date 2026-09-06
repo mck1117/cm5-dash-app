@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace data
 {
@@ -44,7 +45,9 @@ struct DashState
     // update() without walking the channel manager to find them again.
     data::BuiltinChannels* builtinChannels = nullptr;
     io::CsvChannelProvider* csvProvider = nullptr;
-    lap_timer::LapTimer* lapTimer = nullptr;
+
+    // One per entry in the "lap_timer" config section, in config orders
+    std::vector<lap_timer::LapTimer*> lapTimers;
 };
 
 // Builds a full DashState from an already-parsed config. Touches no globals and leaves

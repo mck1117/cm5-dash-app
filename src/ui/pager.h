@@ -27,7 +27,7 @@ public:
           const nlohmann::json& pagerConfig,
           const data::ChannelProvider& channels,
           const annunciator::Annunciator* annunciator = nullptr,
-          const lap_timer::LapTimer* lapTimer = nullptr);
+          const std::vector<lap_timer::LapTimer*>& lapTimers = {});
 
     Pager(const Pager&) = delete;
     Pager& operator=(const Pager&) = delete;

@@ -3,6 +3,7 @@
 #include "laps/lap_timer.h"
 #include "test_helpers.h"
 #include "ui/gauges/track_map.h"
+#include "ui/page.h"
 
 #include <algorithm>
 #include <cmath>
@@ -183,6 +184,52 @@ TEST(TrackMapTest, RealTrackPutsTheCarOnTheDrawnPath)
     // Ridge is ~2.5km across a 480px gauge, so a pixel is several metres: the dot lands
     // on the line, not somewhere else on the page.
     EXPECT_LT(nearest, 3.0f) << "car dot is " << nearest << "px off the drawn track";
+}
+
+// With more than one lap timer configured, a track map says which one's geometry it draws
+// with "prefix"; leaving it out takes the first. Page only exposes how many gauges survived
+// construction, which is what distinguishes "found a timer" from "didn't".
+TEST(TrackMapTest, PrefixPicksWhichTimerTheMapDraws)
+{
+    data::ChannelManager channels;
+
+    auto gps = std::make_unique<ControllableChannelProvider>();
+    gps->addChannel("latitude");
+    gps->addChannel("longitude");
+    channels.add(std::move(gps));
+
+    const nlohmann::json trackPath = {{"trackPath", "../test_data/tracks/ridge_new/ridge.csv"}};
+
+    nlohmann::json canConfig = trackPath;
+    canConfig["prefix"] = "can";
+
+    auto first = lap_timer::makeLapTimer(trackPath, channels);
+    auto second = lap_timer::makeLapTimer(canConfig, channels);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+
+    std::vector<lap_timer::LapTimer*> timers{first.get(), second.get()};
+    channels.add(std::move(first));
+    channels.add(std::move(second));
+
+    auto pageWith = [&](const nlohmann::json& map)
+    { return ui::Page(nlohmann::json{{"gauges", nlohmann::json::array({map})}}, channels, nullptr, timers); };
+
+    const nlohmann::json placement = {
+        {"type", "track_map"}, {"center_x", 0.5}, {"center_y", 0.5}, {"width", 0.5}, {"height", 0.5}};
+
+    nlohmann::json canMap = placement;
+    canMap["prefix"] = "can";
+
+    nlohmann::json missingMap = placement;
+    missingMap["prefix"] = "nope";
+
+    EXPECT_EQ(pageWith(placement).gaugeCount(), 1u); // no prefix -> first timer
+    EXPECT_EQ(pageWith(canMap).gaugeCount(), 1u);
+    EXPECT_EQ(pageWith(missingMap).gaugeCount(), 0u);
+
+    // With no timers at all there's no geometry to draw, prefix or not.
+    EXPECT_EQ(ui::Page(nlohmann::json{{"gauges", nlohmann::json::array({placement})}}, channels).gaugeCount(), 0u);
 }
 
 TEST(TrackMapTest, EmptyTrackIsHarmless)
