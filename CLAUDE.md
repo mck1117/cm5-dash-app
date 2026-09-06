@@ -87,7 +87,9 @@ Or from the build directory:
      whose canonical orientation isn't north up; scaled uniformly to fit the gauge rect.
      Track geometry comes from `LapTimer::trackPoints()` — the track file is loaded once,
      by the lap timer, and the `Pager`/`Page`/`SecondaryViewport` constructors pass the
-     `LapTimer*` down to the gauge factory the same way they pass the `Annunciator*`.
+     `vector<LapTimer*>` down to the gauge factory the same way they pass the `Annunciator*`.
+     With more than one timer configured, `prefix` picks which one's geometry is drawn
+     (`lap_timer::findTimer()`); no prefix takes the first.
      The spline is sampled densely in track metres, then simplified (Douglas-Peucker,
      sub-pixel tolerance) once in the constructor, after projection to screen space. That
      ties the vertex count to the size the gauge is actually drawn at — a thumbnail keeps
@@ -110,14 +112,18 @@ The application is entirely configured via JSON:
   - `lm-sensors`: Array of system sensor mappings (chip, feature, name)
   - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`)
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
-- **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under providers)
+- **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under
+  providers). Either one object, or an array of them to run several timers at once — one per
+  position source (gpsd vs CAN, say), each with its own `prefix` (default `lap`) naming its
+  channels, so the log carries both and they can be compared afterwards. Prefixes must be unique.
 - **pages**: UI layout — either a `gauges` array (hand-placed) or a `layout` tree (see below)
   - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`,
     `shift_lights`
   - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
-    loaded, plus optional `x_channel`/`y_channel` (default `lap.positionX`/`lap.positionY`)
-    and `rotation`. Sampling resolution isn't configurable: the path is simplified in screen
-    space to suit the size the gauge is actually drawn at.
+    loaded, plus optional `prefix` (which timer, when several are configured),
+    `x_channel`/`y_channel` (default `<prefix>.positionX`/`<prefix>.positionY`) and `rotation`.
+    Sampling resolution isn't configurable: the path is simplified in screen space to suit the
+    size the gauge is actually drawn at.
   - Formatters support `type` ("decimal" or "time") and `digits`
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
@@ -181,10 +187,15 @@ The lap timing system uses GPS position to calculate track position and lap time
 2. **Position Finding**: Converts GPS to local coordinates, then finds closest point on spline to determine track fraction, distance from start, and cross-track error.
 3. **Predictive Timing**: Records elapsed time at fixed distance intervals during each lap. Compares current lap profile against best lap to predict finish time and show delta.
 
-Channels provided by LapTimer:
+Channels provided by LapTimer (`lap` here is the timer's `prefix`; every channel it publishes is
+named from it, so two timers never collide):
 - `lap.fraction`, `lap.distance`, `lap.crossTrack` - Track position
 - `lap.number`, `lap.current`, `lap.last`, `lap.best` - Lap counts and times
 - `lap.predicted`, `lap.delta` - Predictive timing vs best lap
+
+Each timer is an independent `ChannelProvider` with its own lap state, so several can run at once
+against the same track from different position sources. `makeLapTimers()` builds them all from the
+`lap_timer` section (object or array); `main.cpp`/`replay.cpp` drive every one per frame or row.
 
 ### CSV Playback
 
