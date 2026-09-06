@@ -7,10 +7,12 @@
 #include "gauges/annunciator_panel.h"
 #include "gauges/bargraph.h"
 #include "gauges/digital_gauge.h"
+#include "gauges/history_graph.h"
 #include "gauges/shift_lights.h"
 #include "gauges/tape_gauge.h"
 #include "gauges/track_map.h"
 #include "laps/lap_timer.h"
+#include "ui/colors.h"
 
 #include <cmath>
 #include <iostream>
@@ -132,6 +134,50 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
                                               topLeft,
                                               size,
                                               j.value<float>("rotation", 0.0f));
+    }
+
+    // A history graph overlays several channels, each with its own range and colour, so it
+    // takes a "channels" array instead of the single "channel" the lookup below expects.
+    if (type == "history_graph")
+    {
+        std::vector<ui::HistoryGraph::Trace> traces;
+
+        for (const auto& entry : j.value("channels", nlohmann::json::array()))
+        {
+            std::string name = entry.value<std::string>("channel", "");
+            const data::Channel* found = name.empty() ? nullptr : channels.getChannel(name);
+            if (!found)
+            {
+                std::cout << "history_graph: channel not found: " << name << std::endl;
+                continue;
+            }
+
+            std::string colorName = entry.value<std::string>("color", "white");
+            auto color = ui::colorFromName(colorName);
+            if (!color)
+            {
+                std::cout << "history_graph: unknown color: " << colorName << std::endl;
+            }
+
+            traces.push_back({found,
+                              entry.value<std::string>("label", name),
+                              entry.value<double>("min", 0.0),
+                              entry.value<double>("max", 100.0),
+                              color.value_or(WHITE)});
+        }
+
+        if (traces.empty())
+        {
+            std::cout << "history_graph configured with no usable channels" << std::endl;
+            return nullptr;
+        }
+
+        return std::make_unique<ui::HistoryGraph>(std::move(traces),
+                                                  j.value<double>("seconds", 10.0),
+                                                  topLeft,
+                                                  size,
+                                                  j.value<float>("line_width", 2.0f),
+                                                  j.value<bool>("show_labels", true));
     }
 
     std::string channelName = j.at("channel").get<std::string>();

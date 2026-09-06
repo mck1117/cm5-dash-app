@@ -81,6 +81,17 @@ Or from the build directory:
      RPM) climbs from `min` to `max`; the whole strip flashes at and above `flash` (default
      `max`). Block colours default to green/yellow/red thirds and can be named individually
      via `colors`, which also sets the block count. Unlit blocks are drawn as dim outlines.
+   - `HistoryGraph`: Scrolling strip chart of one or more channels over a fixed time window,
+     iRacing pedal-trace style — newest data at the right edge. Takes a `channels` array
+     instead of a single `channel`, each entry with its own `channel`/`min`/`max`/`color`
+     (plus optional `label`), so traces in unrelated units overlay on one plot with no
+     shared y-axis. `seconds` sets the window width. History is kept as one column per
+     horizontal pixel rather than one entry per frame, which bounds both memory and the
+     vertex count whatever the frame rate does; frames faster than the column rate
+     overwrite the open column, slower ones fill every column the gap spanned. Sampling
+     happens inside `draw()` (the buffer is `mutable`), so a page that isn't on screen
+     isn't accumulating — coming back after longer than the window clears the history
+     rather than bridging the gap with a straight line.
    - `ChannelTable`: Debug view of every channel in a grid, filling the whole page
    - `TrackMap`: Plan view of the track with the car's position from
      `lap.positionX`/`lap.positionY`. Rotatable (`rotation`, degrees clockwise) for tracks
@@ -118,12 +129,15 @@ The application is entirely configured via JSON:
   channels, so the log carries both and they can be compared afterwards. Prefixes must be unique.
 - **pages**: UI layout — either a `gauges` array (hand-placed) or a `layout` tree (see below)
   - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`,
-    `shift_lights`
+    `shift_lights`, `history_graph`
   - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
     loaded, plus optional `prefix` (which timer, when several are configured),
     `x_channel`/`y_channel` (default `<prefix>.positionX`/`<prefix>.positionY`) and `rotation`.
     Sampling resolution isn't configurable: the path is simplified in screen space to suit the
     size the gauge is actually drawn at.
+  - `history_graph` takes no `channel` either: `seconds` is the window width and `channels`
+    is the list of traces, each `{ "channel", "min", "max", "color" }` with an optional
+    `label` for the legend. `line_width` and `show_labels` are optional.
   - Formatters support `type` ("decimal" or "time") and `digits`
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
@@ -259,6 +273,7 @@ src/
         ├── bargraph.*       - Bar graph display
         ├── track_map.*      - Track plan view with car position
         ├── shift_lights.*   - Sequential RPM shift light strip
+        ├── history_graph.*  - Scrolling multi-channel strip chart
         └── formatter.h      - Number formatting (decimal vs time)
 ```
 

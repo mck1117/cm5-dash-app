@@ -68,18 +68,57 @@ void checkGaugeBody(const nlohmann::json& gauge, const std::string& path, Valida
     std::string type = gauge.value<std::string>("type", "digital_gauge");
 
     static const std::set<std::string> knownTypes = {
-        "digital_gauge", "bargraph", "tape_gauge", "annunciator", "track_map", "shift_lights"};
+        "digital_gauge", "bargraph", "tape_gauge", "annunciator", "track_map", "shift_lights", "history_graph"};
     if (!knownTypes.count(type))
     {
         // Not fatal -- src/ui/page.cpp:227 drops an unrecognised type and returns nullptr.
         r.warnings.push_back(path + ": unknown gauge type \"" + type + "\"");
     }
 
-    // The annunciator panel and track map don't take a "channel" (src/ui/page.cpp:93,105);
-    // every other gauge type looks one up at src/ui/page.cpp:135.
-    if (type != "annunciator" && type != "track_map")
+    // The annunciator panel and track map don't take a "channel" (src/ui/page.cpp:93,105),
+    // and the history graph takes a "channels" array instead; every other gauge type looks
+    // a single one up at src/ui/page.cpp:184.
+    if (type != "annunciator" && type != "track_map" && type != "history_graph")
     {
         requireString(gauge, "channel", path, r);
+    }
+
+    if (type == "history_graph")
+    {
+        // src/ui/page.cpp:145 iterates "channels" and skips entries it can't use, so an
+        // empty or absent list leaves nothing to draw and the gauge is dropped entirely.
+        if (!gauge.contains("channels"))
+        {
+            r.errors.push_back(path + ": missing required key \"channels\"");
+        }
+        else if (!gauge.at("channels").is_array() || gauge.at("channels").empty())
+        {
+            r.errors.push_back(path + ".channels: must be a non-empty array");
+        }
+        else
+        {
+            size_t i = 0;
+            for (const auto& entry : gauge.at("channels"))
+            {
+                const std::string entryPath = path + ".channels[" + std::to_string(i) + "]";
+                if (!entry.is_object())
+                {
+                    r.errors.push_back(entryPath + ": must be an object");
+                }
+                else
+                {
+                    requireString(entry, "channel", entryPath, r);
+                    requireNumber(entry, "min", entryPath, r);
+                    requireNumber(entry, "max", entryPath, r);
+                }
+                ++i;
+            }
+        }
+
+        if (gauge.contains("seconds") && (!gauge.at("seconds").is_number() || gauge.at("seconds").get<double>() <= 0.0))
+        {
+            r.errors.push_back(path + ".seconds: must be a positive number");
+        }
     }
 
     if (type == "shift_lights" && gauge.contains("colors"))

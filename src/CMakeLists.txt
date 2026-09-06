@@ -28,6 +28,7 @@ target_sources(libraydash
         ui/gauges/bargraph.cpp
         ui/gauges/channel_table.cpp
         ui/gauges/digital_gauge.cpp
+        ui/gauges/history_graph.cpp
         ui/gauges/shift_lights.cpp
         ui/gauges/tape_gauge.cpp
         ui/gauges/track_map.cpp

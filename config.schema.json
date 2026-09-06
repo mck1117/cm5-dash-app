@@ -701,7 +701,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws a lap timer's track (so it requires a \"lap_timer\" section, picked by \"prefix\" when there is more than one) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\".",
+          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws a lap timer's track (so it requires a \"lap_timer\" section, picked by \"prefix\" when there is more than one) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\". \"history_graph\" scrolls a fixed time window of one or more channels across the gauge, iRacing pedal-trace style, and takes a \"channels\" array rather than a single \"channel\".",
           "type": "string",
           "enum": [
             "digital_gauge",
@@ -709,12 +709,13 @@
             "tape_gauge",
             "annunciator",
             "track_map",
-            "shift_lights"
+            "shift_lights",
+            "history_graph"
           ],
           "default": "digital_gauge"
         },
         "channel": {
-          "description": "Name of the channel to display. Required for every type except \"annunciator\" and \"track_map\".",
+          "description": "Name of the channel to display. Required for every type except \"annunciator\", \"track_map\" and \"history_graph\".",
           "type": "string"
         },
         "label": {
@@ -903,6 +904,60 @@
           "type": "integer",
           "minimum": 1,
           "default": 100
+        },
+        "seconds": {
+          "description": "[history_graph only] Width of the history window in seconds. The newest sample is at the right edge; older ones scroll off the left.",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "default": 10.0
+        },
+        "channels": {
+          "description": "[history_graph only] The traces to overlay, drawn in order. Each has its own min/max, so channels in unrelated units still share the plot -- there is no common y-axis.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "channel",
+              "min",
+              "max"
+            ],
+            "properties": {
+              "channel": {
+                "description": "Name of the channel to trace.",
+                "type": "string"
+              },
+              "min": {
+                "description": "Value drawn at the bottom of the gauge. Values below it are clamped to the bottom edge.",
+                "type": "number"
+              },
+              "max": {
+                "description": "Value drawn at the top of the gauge. Values above it are clamped to the top edge.",
+                "type": "number"
+              },
+              "color": {
+                "description": "Trace colour, as a raylib colour name (matched ignoring case, spaces and underscores). Unknown names log and fall back to white.",
+                "type": "string",
+                "default": "white"
+              },
+              "label": {
+                "description": "Legend text for this trace. Defaults to the channel name.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "line_width": {
+          "description": "[history_graph only] Thickness of each trace in pixels.",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "default": 2.0
+        },
+        "show_labels": {
+          "description": "[history_graph only] Draw the legend down the top left of the plot, each name in its trace colour.",
+          "type": "boolean",
+          "default": true
         }
       },
       "allOf": [
@@ -913,7 +968,8 @@
                 "type": {
                   "enum": [
                     "annunciator",
-                    "track_map"
+                    "track_map",
+                    "history_graph"
                   ]
                 }
               },
@@ -925,6 +981,23 @@
           "then": {
             "required": [
               "channel"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "history_graph"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "channels"
             ]
           }
         }
