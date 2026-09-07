@@ -263,10 +263,21 @@ int main(int argc, char** argv)
     Camera2D cam{};
     if (!headless)
     {
-        cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
-        cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
-        cam.rotation = 90.0f;
-        cam.zoom = 1.0f;
+        int screenW = GetScreenWidth();
+        int screenH = GetScreenHeight();
+        rotateDisplay = screenH > screenW;
+
+        // Logical space: always landscape (wider than tall)
+        logicalW = rotateDisplay ? screenH : screenW;
+        logicalH = rotateDisplay ? screenW : screenH;
+
+        if (rotateDisplay)
+        {
+            cam.target = Vector2{logicalW / 2.0f, logicalH / 2.0f};
+            cam.offset = Vector2{screenW / 2.0f, screenH / 2.0f};
+            cam.rotation = 90.0f;
+            cam.zoom = 1.0f;
+        }
     }
 
     if (state && lastConfig.contains("overlay"))
