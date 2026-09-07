@@ -1,0 +1,12 @@
+[Unit]
+Description=cm5dash
+After=basic.target
+
+[Service]
+Type=simple
+User=pi
+Restart=on-failure
+ExecStart=/home/pi/source/cm5-dash-app/build/src/raydash /home/pi/source/cm5-dash-app/test_data/ridge_replay.json
+
+[Install]
+WantedBy=multi-user.target

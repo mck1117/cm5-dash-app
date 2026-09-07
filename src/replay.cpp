@@ -1,3 +1,4 @@
+#include "app/config_validate.h"
 #include "data/builtin_channels.h"
 #include "data/channel_manager.h"
 #include "io/csv_channel_provider.h"
@@ -5,51 +6,22 @@
 #include "log/logger.h"
 #include "log/racecapture_uploader.h"
 
+#include <chrono>
+#include <format>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <thread>
+#include <vector>
 #include <nlohmann/json.hpp>
 
-int main(int argc, char** argv)
+namespace
 {
-    bool realtime = false;
-    std::string configPath;
 
-    for (int i = 1; i < argc; ++i)
-    {
-        std::string_view arg(argv[i]);
-        if (arg == "--realtime" || arg == "-r")
-        {
-            realtime = true;
-        }
-        else if (configPath.empty())
-        {
-            configPath = argv[i];
-        }
-        else
-        {
-            std::cerr << "Usage: rayreplay [--realtime] <config.json>" << std::endl;
-            return 1;
-        }
-    }
-
-    if (configPath.empty())
-    {
-        std::cerr << "Usage: rayreplay [--realtime] <config.json>" << std::endl;
-        return 1;
-    }
-
-    std::ifstream cfgFile(configPath);
-    if (!cfgFile.is_open())
-    {
-        std::cerr << "Could not open config: " << configPath << std::endl;
-        return 1;
-    }
-
-    nlohmann::json config = nlohmann::json::parse(cfgFile);
-
+int runReplay(const nlohmann::json& config, bool realtime)
+{
     auto channelManager = std::make_unique<data::ChannelManager>();
 
     data::BuiltinChannels* builtinChannels;
@@ -92,14 +64,13 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    // Set up lap timer (optional)
-    lap_timer::LapTimer* lapTimer = nullptr;
+    // Set up lap timers (optional; one per entry when the section is an array)
+    std::vector<lap_timer::LapTimer*> lapTimers;
     if (config.contains("lap_timer"))
     {
-        auto timer = lap_timer::makeLapTimer(config.at("lap_timer"), *channelManager);
-        if (timer)
+        for (auto& timer : lap_timer::makeLapTimers(config.at("lap_timer"), *channelManager))
         {
-            lapTimer = timer.get();
+            lapTimers.push_back(timer.get());
             channelManager->add(std::move(timer));
         }
     }
@@ -153,11 +124,14 @@ int main(int argc, char** argv)
             }
         }
 
-        if (lapTimer)
+        if (!lapTimers.empty())
         {
             auto simTime = epoch + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                        std::chrono::duration<double>(*t));
-            lapTimer->update(simTime);
+            for (auto* lapTimer : lapTimers)
+            {
+                lapTimer->update(simTime);
+            }
         }
 
         logger.step();
@@ -167,4 +141,81 @@ int main(int argc, char** argv)
               << std::endl;
 
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    bool realtime = false;
+    std::string configPath;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        std::string_view arg(argv[i]);
+        if (arg == "--realtime" || arg == "-r")
+        {
+            realtime = true;
+        }
+        else if (configPath.empty())
+        {
+            configPath = argv[i];
+        }
+        else
+        {
+            std::cerr << "Usage: rayreplay [--realtime] <config.json>" << std::endl;
+            return 1;
+        }
+    }
+
+    if (configPath.empty())
+    {
+        std::cerr << "Usage: rayreplay [--realtime] <config.json>" << std::endl;
+        return 1;
+    }
+
+    std::ifstream cfgFile(configPath);
+    if (!cfgFile.is_open())
+    {
+        std::cerr << "Could not open config: " << configPath << std::endl;
+        return 1;
+    }
+
+    nlohmann::json config;
+    try
+    {
+        config = nlohmann::json::parse(cfgFile);
+    }
+    catch (const nlohmann::json::exception& e)
+    {
+        std::cerr << "JSON parse error: " << e.what() << std::endl;
+        return 1;
+    }
+
+    // Not a full replacement for buildDashState()'s construction path -- replay.cpp has its
+    // own, separate one -- but it catches the same class of typo/missing-key mistakes before
+    // they turn into an uncaught exception.
+    auto validation = app::validate(config);
+    for (const auto& warning : validation.warnings)
+    {
+        std::cerr << "warning: " << warning << std::endl;
+    }
+    if (!validation.ok())
+    {
+        for (const auto& error : validation.errors)
+        {
+            std::cerr << "error: " << error << std::endl;
+        }
+        return 1;
+    }
+
+    try
+    {
+        return runReplay(config, realtime);
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << "Replay failed: " << e.what() << std::endl;
+        return 1;
+    }
 }

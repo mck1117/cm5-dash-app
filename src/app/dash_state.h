@@ -1,0 +1,63 @@
+#pragma once
+
+#include "annunciator/annunciator.h"
+#include "data/channel_manager.h"
+#include "log/logger.h"
+#include "log/racecapture_uploader.h"
+#include "ui/pager.h"
+
+#include <nlohmann/json.hpp>
+
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace data
+{
+class BuiltinChannels;
+}
+
+namespace io
+{
+class CsvChannelProvider;
+}
+
+namespace lap_timer
+{
+class LapTimer;
+}
+
+namespace app
+{
+
+// Everything reload() in main.cpp used to own directly, minus SecondaryViewport: that needs a
+// live window and the pipe-fd hand-off across reloads (see releasePipe() at the main.cpp call
+// site), so it stays owned by main.cpp itself.
+struct DashState
+{
+    std::unique_ptr<data::ChannelManager> channelManager;
+    std::optional<ui::Pager> pager;
+    std::optional<logging::Logger> logger;
+    std::optional<logging::RaceCaptureUploader> rcUploader;
+    std::unique_ptr<annunciator::Annunciator> annunciatorSystem;
+
+    // Non-owning, into channelManager -- kept so the main loop can drive their per-frame
+    // update() without walking the channel manager to find them again.
+    data::BuiltinChannels* builtinChannels = nullptr;
+    io::CsvChannelProvider* csvProvider = nullptr;
+
+    // One per entry in the "lap_timer" config section, in config orders
+    std::vector<lap_timer::LapTimer*> lapTimers;
+};
+
+// Builds a full DashState from an already-parsed config. Touches no globals and leaves
+// whatever it was given untouched on failure -- it only ever constructs a new, independent
+// state.
+//
+// Config should already have passed validate() (see config_validate.h), but that only rules
+// out the specific keys the builder assumes exist; a provider constructor can still throw for
+// reasons validate() can't see (a CAN interface that doesn't exist, a track file it can't
+// read, ...). Callers should catch and fall back to a previous good config.
+std::unique_ptr<DashState> buildDashState(const nlohmann::json& config);
+
+} // namespace app

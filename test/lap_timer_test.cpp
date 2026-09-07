@@ -64,7 +64,7 @@ protected:
     ControllableChannel resetChannel_{"reset", "", 0};
     std::chrono::steady_clock::time_point currentTime_{};
 
-    std::unique_ptr<LapTimer> makeTimer(data::Channel* resetCh = nullptr)
+    std::unique_ptr<LapTimer> makeTimer(data::Channel* resetCh = nullptr, std::string prefix = "lap")
     {
         return std::make_unique<LapTimer>(
             [this]() -> std::optional<Vector2>
@@ -85,7 +85,9 @@ protected:
             },
             10.0,
             0.2,
-            resetCh);
+            resetCh,
+            std::vector<Vector2>{},
+            std::move(prefix));
     }
 
     // Drive from just past start/finish through the full lap and cross the line.
@@ -635,4 +637,73 @@ TEST_F(LapTimerTest, AfterReset_NewLapsAccumulate)
 
     EXPECT_TRUE(get(*timer, "lap.bestTime").has_value());
     EXPECT_GT(get(*timer, "lap.bestTime").value(), 0.0);
+}
+
+// =============================================================================
+// Channel prefix — one timer per position source, running the same track
+// =============================================================================
+
+TEST_F(LapTimerTest, PrefixRenamesEveryPublishedChannel)
+{
+    auto timer = makeTimer(nullptr, "gps2");
+    completeTwoLaps(*timer);
+
+    for (const char* suffix : {".trackFraction",
+                               ".distanceFromStart",
+                               ".crossTrack",
+                               ".positionX",
+                               ".positionY",
+                               ".number",
+                               ".currentTime",
+                               ".lastTime",
+                               ".bestTime",
+                               ".predictedTime",
+                               ".deltaFromBest",
+                               ".crossTrackDelta",
+                               ".trackSpeed",
+                               ".dDeltaDt"})
+    {
+        EXPECT_NE(timer->getChannel(std::string("gps2") + suffix), nullptr) << suffix;
+        EXPECT_EQ(timer->getChannel(std::string("lap") + suffix), nullptr) << suffix;
+    }
+
+    EXPECT_EQ(timer->prefix(), "gps2");
+    EXPECT_TRUE(get(*timer, "gps2.bestTime").has_value());
+}
+
+TEST_F(LapTimerTest, TwoTimersKeepSeparateLapState)
+{
+    auto slow = makeTimer(nullptr, "lap");
+    auto fast = makeTimer(nullptr, "gps2");
+
+    // The same lap driven twice, once at half the sample rate, so the two timers have to
+    // disagree about the lap time -- neither can be reading the other's state.
+    auto lapStart = currentTime_;
+    completeTwoLaps(*slow, 200ms);
+
+    currentTime_ = lapStart;
+    completeTwoLaps(*fast, 100ms);
+
+    auto slowBest = get(*slow, "lap.bestTime");
+    auto fastBest = get(*fast, "gps2.bestTime");
+    ASSERT_TRUE(slowBest.has_value());
+    ASSERT_TRUE(fastBest.has_value());
+
+    EXPECT_NEAR(*slowBest, 2 * *fastBest, 0.01);
+    EXPECT_EQ(slow->getChannel("gps2.bestTime"), nullptr);
+    EXPECT_EQ(fast->getChannel("lap.bestTime"), nullptr);
+}
+
+// findTimer() is how a track map picks the timer whose geometry it draws.
+TEST(FindTimerTest, EmptyPrefixTakesTheFirstTimer)
+{
+    LapTimer first(nullptr, nullptr, 10.0, 0.2, nullptr, {}, "lap");
+    LapTimer second(nullptr, nullptr, 10.0, 0.2, nullptr, {}, "gps2");
+    std::vector<LapTimer*> timers{&first, &second};
+
+    EXPECT_EQ(lap_timer::findTimer(timers, ""), &first);
+    EXPECT_EQ(lap_timer::findTimer(timers, "lap"), &first);
+    EXPECT_EQ(lap_timer::findTimer(timers, "gps2"), &second);
+    EXPECT_EQ(lap_timer::findTimer(timers, "nope"), nullptr);
+    EXPECT_EQ(lap_timer::findTimer({}, ""), nullptr);
 }

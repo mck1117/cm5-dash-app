@@ -41,12 +41,12 @@ namespace ui
 class SecondaryViewport
 {
 public:
-    // lapTimer: optional, only needed by an overlay page carrying a track map.
+    // lapTimers: optional, only needed by an overlay page carrying a track map.
     // inheritedFd: open pipe fd from a previous instance (survives config reload).
     // Pass -1 (default) to open a fresh connection.
     SecondaryViewport(const nlohmann::json& cfg,
                       const data::ChannelProvider& channels,
-                      const lap_timer::LapTimer* lapTimer = nullptr,
+                      const std::vector<lap_timer::LapTimer*>& lapTimers = {},
                       int inheritedFd = -1);
     ~SecondaryViewport();
 

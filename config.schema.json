@@ -230,11 +230,15 @@
             "type": "string"
           },
           "gauges": {
-            "description": "Gauges to display on this page",
+            "description": "Gauges to display on this page, each positioned by hand. Shorthand for a \"layout\" holding one \"absolute\" container; use \"layout\" instead for grids or nesting.",
             "type": "array",
             "items": {
-              "$ref": "#/definitions/gauge"
+              "$ref": "#/definitions/gaugeInAbsolute"
             }
+          },
+          "layout": {
+            "description": "Layout tree for this page. Takes precedence over \"gauges\" if both are present.",
+            "$ref": "#/definitions/container"
           }
         }
       }
@@ -402,40 +406,19 @@
       }
     },
     "lap_timer": {
-      "description": "Lap timing using GPS position against a spline-based track model. Provides lap.* channels.",
-      "type": "object",
-      "required": [
-        "trackPath"
-      ],
-      "additionalProperties": false,
-      "properties": {
-        "trackPath": {
-          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line",
-          "type": "string"
+      "description": "Lap timing using GPS position against a spline-based track model. A single object provides lap.* channels; an array runs one timer per entry, each publishing under its own \"prefix\", so the same track can be timed off several position sources at once and compared afterwards.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/lapTimer"
         },
-        "latitudeChannel": {
-          "description": "Channel name for GPS latitude",
-          "type": "string",
-          "default": "latitude"
-        },
-        "longitudeChannel": {
-          "description": "Channel name for GPS longitude",
-          "type": "string",
-          "default": "longitude"
-        },
-        "distanceIntervalM": {
-          "description": "Distance between lap profile sample points in metres. Smaller = more resolution, more memory.",
-          "type": "number",
-          "default": 10.0,
-          "exclusiveMinimum": 0
-        },
-        "filterTimeConstant": {
-          "description": "EMA filter time constant (seconds) applied to predicted lap time and delta channels",
-          "type": "number",
-          "default": 0.2,
-          "minimum": 0
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/lapTimer"
+          }
         }
-      }
+      ]
     },
     "font": {
       "description": "Path to a TrueType font file. Defaults to the bundled B612 font (assets/B612-Regular.ttf) if omitted.",
@@ -515,37 +498,224 @@
           "description": "Gauges to render into the overlay (same format as pages[].gauges)",
           "type": "array",
           "items": {
-            "$ref": "#/definitions/gauge"
+            "$ref": "#/definitions/gaugeInAbsolute"
           }
+        },
+        "layout": {
+          "description": "Layout tree for the overlay (same format as pages[].layout). Takes precedence over \"gauges\".",
+          "$ref": "#/definitions/container"
         }
       }
     }
   },
   "definitions": {
-    "gauge": {
-      "description": "A single gauge widget placed on a page or overlay",
+    "lapTimer": {
+      "description": "One lap timer: a track model plus the position channels to run against it.",
       "type": "object",
       "required": [
-        "center_x",
-        "center_y",
-        "width",
-        "height"
+        "trackPath"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "trackPath": {
+          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line",
+          "type": "string"
+        },
+        "prefix": {
+          "description": "Names every channel this timer publishes: \"lap\" gives lap.bestTime, lap.positionX, and so on. Must be unique across timers, since two timers sharing a prefix would publish colliding channel names.",
+          "type": "string",
+          "minLength": 1,
+          "default": "lap"
+        },
+        "latitudeChannel": {
+          "description": "Channel name for GPS latitude",
+          "type": "string",
+          "default": "latitude"
+        },
+        "longitudeChannel": {
+          "description": "Channel name for GPS longitude",
+          "type": "string",
+          "default": "longitude"
+        },
+        "resetChannel": {
+          "description": "Channel that clears lap counts and best-lap data on a rising edge (any non-zero value)",
+          "type": "string"
+        },
+        "distanceIntervalM": {
+          "description": "Distance between lap profile sample points in metres. Smaller = more resolution, more memory.",
+          "type": "number",
+          "default": 10.0,
+          "exclusiveMinimum": 0
+        },
+        "filterTimeConstant": {
+          "description": "EMA filter time constant (seconds) applied to predicted lap time and delta channels",
+          "type": "number",
+          "default": 0.2,
+          "minimum": 0
+        }
+      }
+    },
+    "gaugeInAbsolute": {
+      "description": "A gauge positioned by hand, as the legacy \"gauges\" array does it.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/gauge"
+        },
+        {
+          "required": [
+            "center_x",
+            "center_y",
+            "width",
+            "height"
+          ]
+        }
+      ]
+    },
+    "layoutNode": {
+      "description": "Either a container, which positions children, or a gauge, which fills the rect its container gives it.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/container"
+        },
+        {
+          "$ref": "#/definitions/gauge"
+        }
+      ]
+    },
+    "container": {
+      "description": "Positions its children and nests freely: a container is placed by its own parent using that parent's placement keys, exactly like a gauge.",
+      "type": "object",
+      "required": [
+        "type"
       ],
       "properties": {
         "type": {
-          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws the lap timer's track (so it requires a \"lap_timer\" section) and takes the car's position from \"x_channel\"/\"y_channel\".",
+          "description": "\"grid\" splits its area into weighted rows and columns; \"absolute\" positions each child by center_x/center_y/width/height, as pages have always worked.",
+          "type": "string",
+          "enum": [
+            "grid",
+            "absolute"
+          ]
+        },
+        "children": {
+          "description": "Nodes to lay out: gauges, or further containers.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/layoutNode"
+          }
+        },
+        "rows": {
+          "description": "[grid] Row tracks: an integer for that many equal rows, or an array of relative weights. Weights are proportional, so [1, 8, 1] and [0.1, 0.8, 0.1] are the same layout. Row 1 is the top.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/gridTracks"
+            }
+          ]
+        },
+        "cols": {
+          "description": "[grid] Column tracks: an integer for that many equal columns, or an array of relative weights. Column 1 is the left.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/gridTracks"
+            }
+          ]
+        },
+        "gap": {
+          "description": "[grid] Pixels between adjacent rows and columns. Not applied at the container's edges -- N tracks have N-1 gaps.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "padding": {
+          "description": "[grid] Pixels of inset between the container's own bounds and its children, applied once on each of the four sides.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "center_x": {
+          "description": "[inside an absolute container] Horizontal centre, as a fraction of the parent (0.0 = left edge, 1.0 = right edge)",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "center_y": {
+          "description": "[inside an absolute container] Vertical centre, as a fraction of the parent (0.0 = bottom edge, 1.0 = top edge)",
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "width": {
+          "description": "[inside an absolute container] Width as a fraction of the parent's width",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0
+        },
+        "height": {
+          "description": "[inside an absolute container] Height as a fraction of the parent's height",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0
+        },
+        "row": {
+          "description": "[inside a grid] 1-based row, counting from the top",
+          "type": "integer",
+          "minimum": 1
+        },
+        "col": {
+          "description": "[inside a grid] 1-based column, counting from the left",
+          "type": "integer",
+          "minimum": 1
+        },
+        "rowSpan": {
+          "description": "[inside a grid] Number of rows to cover",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "colSpan": {
+          "description": "[inside a grid] Number of columns to cover",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    },
+    "gridTracks": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      ]
+    },
+    "gauge": {
+      "description": "A single gauge widget. Which placement keys it needs depends on the container it sits in: center_x/center_y/width/height inside an \"absolute\" container, row/col/rowSpan/colSpan inside a \"grid\".",
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "Gauge widget type. \"annunciator\" draws the annunciator panel and needs no channel; \"track_map\" draws a lap timer's track (so it requires a \"lap_timer\" section, picked by \"prefix\" when there is more than one) and takes the car's position from \"x_channel\"/\"y_channel\"; \"shift_lights\" fills a row of blocks left to right as its channel climbs from \"min\" to \"max\". \"history_graph\" scrolls a fixed time window of one or more channels across the gauge, iRacing pedal-trace style, and takes a \"channels\" array rather than a single \"channel\".",
           "type": "string",
           "enum": [
             "digital_gauge",
             "bargraph",
             "tape_gauge",
             "annunciator",
-            "track_map"
+            "track_map",
+            "shift_lights",
+            "history_graph"
           ],
           "default": "digital_gauge"
         },
         "channel": {
-          "description": "Name of the channel to display. Required for every type except \"annunciator\" and \"track_map\".",
+          "description": "Name of the channel to display. Required for every type except \"annunciator\", \"track_map\" and \"history_graph\".",
           "type": "string"
         },
         "label": {
@@ -576,6 +746,28 @@
           "exclusiveMinimum": 0.0,
           "maximum": 1.0
         },
+        "row": {
+          "description": "[inside a grid] 1-based row, counting from the top. Omit both row and col to auto-flow into the next free cell (column-major: down each column, then on to the next). Setting \"row\" alone pins the row and flows across its free columns.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "col": {
+          "description": "[inside a grid] 1-based column, counting from the left. Omit both row and col to auto-flow into the next free cell. Setting \"col\" alone pins the column and flows down its free rows.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "rowSpan": {
+          "description": "[inside a grid] Number of rows to cover. Spanned cells include the gaps between them.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "colSpan": {
+          "description": "[inside a grid] Number of columns to cover. Spanned cells include the gaps between them.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
         "format": {
           "description": "Overrides how the channel value is formatted. Omit to use the channel's default digit count.",
           "type": "object",
@@ -599,12 +791,12 @@
           }
         },
         "min": {
-          "description": "[bargraph, tape_gauge] Value mapped to the empty/left end of the tape or bar",
+          "description": "[bargraph, tape_gauge, shift_lights] Value mapped to the empty/left end of the tape or bar. For shift_lights, the value at which the first block lights.",
           "type": "number",
           "default": 0.0
         },
         "max": {
-          "description": "[bargraph, tape_gauge] Value mapped to the full/right end of the tape or bar",
+          "description": "[bargraph, tape_gauge, shift_lights] Value mapped to the full/right end of the tape or bar. For shift_lights, the value at which the last block lights -- i.e. the shift point.",
           "type": "number",
           "default": 100.0
         },
@@ -665,13 +857,17 @@
           "type": "boolean",
           "default": false
         },
+        "prefix": {
+          "description": "[track_map only] Which lap timer's track geometry to draw, by its \"prefix\". Omit to use the first configured timer, which is the only one unless \"lap_timer\" is an array.",
+          "type": "string"
+        },
         "x_channel": {
-          "description": "[track_map only] Channel carrying the car's east/west position in track-local metres",
+          "description": "[track_map only] Channel carrying the car's east/west position in track-local metres. Defaults to positionX under the chosen timer's prefix.",
           "type": "string",
           "default": "lap.positionX"
         },
         "y_channel": {
-          "description": "[track_map only] Channel carrying the car's north/south position in track-local metres",
+          "description": "[track_map only] Channel carrying the car's north/south position in track-local metres. Defaults to positionY under the chosen timer's prefix.",
           "type": "string",
           "default": "lap.positionY"
         },
@@ -680,11 +876,88 @@
           "type": "number",
           "default": 0.0
         },
-        "points_per_segment": {
-          "description": "[track_map only] Spline sampling resolution: points drawn per track segment. Higher is smoother.",
+        "count": {
+          "description": "[shift_lights only] Number of blocks in the strip. Ignored when \"colors\" is given, since that list sets the count.",
           "type": "integer",
           "minimum": 1,
-          "default": 12
+          "default": 8
+        },
+        "colors": {
+          "description": "[shift_lights only] Optional. Colour of each block when lit, as raylib colour names (matched ignoring case, spaces and underscores). The length of this list also sets the number of blocks. Omit for the default green/yellow/red thirds; unknown names log and fall back to white.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "flash": {
+          "description": "[shift_lights only] Value at and above which the whole strip flashes. Defaults to \"max\", so the strip fills and starts flashing together; set it higher (a limiter, say) to leave a band where the strip is solidly full before flashing.",
+          "type": "number"
+        },
+        "flash_color": {
+          "description": "[shift_lights only] Colour every block takes while flashing, as a raylib colour name.",
+          "type": "string",
+          "default": "blue"
+        },
+        "flash_ms": {
+          "description": "[shift_lights only] Half-period of the flash, in milliseconds",
+          "type": "integer",
+          "minimum": 1,
+          "default": 100
+        },
+        "seconds": {
+          "description": "[history_graph only] Width of the history window in seconds. The newest sample is at the right edge; older ones scroll off the left.",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "default": 10.0
+        },
+        "channels": {
+          "description": "[history_graph only] The traces to overlay, drawn in order. Each has its own min/max, so channels in unrelated units still share the plot -- there is no common y-axis.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "channel",
+              "min",
+              "max"
+            ],
+            "properties": {
+              "channel": {
+                "description": "Name of the channel to trace.",
+                "type": "string"
+              },
+              "min": {
+                "description": "Value drawn at the bottom of the gauge. Values below it are clamped to the bottom edge.",
+                "type": "number"
+              },
+              "max": {
+                "description": "Value drawn at the top of the gauge. Values above it are clamped to the top edge.",
+                "type": "number"
+              },
+              "color": {
+                "description": "Trace colour, as a raylib colour name (matched ignoring case, spaces and underscores). Unknown names log and fall back to white.",
+                "type": "string",
+                "default": "white"
+              },
+              "label": {
+                "description": "Legend text for this trace. Defaults to the channel name.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "line_width": {
+          "description": "[history_graph only] Thickness of each trace in pixels.",
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "default": 2.0
+        },
+        "show_labels": {
+          "description": "[history_graph only] Draw the legend down the top left of the plot, each name in its trace colour.",
+          "type": "boolean",
+          "default": true
         }
       },
       "allOf": [
@@ -695,7 +968,8 @@
                 "type": {
                   "enum": [
                     "annunciator",
-                    "track_map"
+                    "track_map",
+                    "history_graph"
                   ]
                 }
               },
@@ -707,6 +981,23 @@
           "then": {
             "required": [
               "channel"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "history_graph"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "channels"
             ]
           }
         }

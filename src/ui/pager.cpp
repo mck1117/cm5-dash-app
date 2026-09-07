@@ -13,13 +13,13 @@ Pager::Pager(const nlohmann::json& pagesJson,
              const nlohmann::json& pagerConfig,
              const data::ChannelProvider& channels,
              const annunciator::Annunciator* annunciator,
-             const lap_timer::LapTimer* lapTimer)
+             const std::vector<lap_timer::LapTimer*>& lapTimers)
 {
     pages_.reserve(pagesJson.size() + 1);
 
     for (const auto& pageJson : pagesJson)
     {
-        pages_.emplace_back(pageJson, channels, annunciator, lapTimer);
+        pages_.emplace_back(pageJson, channels, annunciator, lapTimers);
     }
 
     // Debug page, always appended after the configured ones: every channel in the system

@@ -17,13 +17,13 @@ namespace ui
 
 SecondaryViewport::SecondaryViewport(const nlohmann::json& cfg,
                                      const data::ChannelProvider& channels,
-                                     const lap_timer::LapTimer* lapTimer,
+                                     const std::vector<lap_timer::LapTimer*>& lapTimers,
                                      int inheritedFd)
     : width_(cfg.value("width", 1280))
     , height_(cfg.value("height", 720))
     , pipePath_(cfg.value("pipe", "/tmp/raydash_overlay"))
     , renderTex_(LoadRenderTexture(width_, height_))
-    , page_(cfg, channels, PageDimensions{static_cast<float>(width_), static_cast<float>(height_)}, nullptr, lapTimer)
+    , page_(cfg, channels, PageDimensions{static_cast<float>(width_), static_cast<float>(height_)}, nullptr, lapTimers)
     , pipeFd_(inheritedFd)
     , pixelBuf_(static_cast<size_t>(width_) * static_cast<size_t>(height_) * 4)
     , frameBuffer_(static_cast<size_t>(width_) * static_cast<size_t>(height_) * 4)

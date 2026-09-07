@@ -1,15 +1,18 @@
 #include "page.h"
 #include "drawable.h"
+#include "layout.h"
 
 #include <raylib.h>
 
 #include "gauges/annunciator_panel.h"
 #include "gauges/bargraph.h"
 #include "gauges/digital_gauge.h"
+#include "gauges/history_graph.h"
 #include "gauges/shift_lights.h"
 #include "gauges/tape_gauge.h"
 #include "gauges/track_map.h"
 #include "laps/lap_timer.h"
+#include "ui/colors.h"
 
 #include <cmath>
 #include <iostream>
@@ -71,20 +74,16 @@ std::optional<std::string> timeFormatter(const data::Channel& channel, size_t di
     }
 }
 
+// `rect` is where the layout pass decided this gauge goes; every gauge below takes it as a
+// top-left plus a size.
 std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
                                          const data::ChannelProvider& channels,
-                                         ui::PageDimensions dims,
+                                         Rectangle rect,
                                          const annunciator::Annunciator* annunciator,
-                                         const lap_timer::LapTimer* lapTimer)
+                                         const std::vector<lap_timer::LapTimer*>& lapTimers)
 {
-    float centerX = j.at("center_x").get<float>() * dims.width;
-    float centerY = dims.height - j.at("center_y").get<float>() * dims.height;
-
-    float width = j.at("width").get<float>() * dims.width;
-    float height = j.at("height").get<float>() * dims.height;
-
-    Vector2 size = {width, height};
-    Vector2 topLeft = {centerX - (width / 2.0f), centerY - (height / 2.0f)};
+    Vector2 topLeft = {rect.x, rect.y};
+    Vector2 size = {rect.width, rect.height};
 
     std::string type = j.value<std::string>("type", "digital_gauge");
 
@@ -105,17 +104,22 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
     // doesn't go through the single-"channel" lookup below either.
     if (type == "track_map")
     {
-        // Geometry comes from the LapTimer, which already loaded and converted the track
+        // Geometry comes from a LapTimer, which already loaded and converted the track
         // file -- that also guarantees the map and the position channels share a frame.
+        // "prefix" picks which timer when several are configured; absent means the first.
+        std::string prefix = j.value<std::string>("prefix", "");
+        const lap_timer::LapTimer* lapTimer = lap_timer::findTimer(lapTimers, prefix);
+
         if (!lapTimer || lapTimer->trackPoints().empty())
         {
-            std::cout << "track map configured but no lap_timer section in config" << std::endl;
+            std::cout << "track map configured but no matching lap_timer section in config"
+                      << (prefix.empty() ? "" : " for prefix " + prefix) << std::endl;
             return nullptr;
         }
 
-        auto positionChannel = [&](const char* key, const char* defaultName) -> const data::Channel*
+        auto positionChannel = [&](const char* key, const char* suffix) -> const data::Channel*
         {
-            std::string name = j.value<std::string>(key, defaultName);
+            std::string name = j.value<std::string>(key, lapTimer->prefix() + suffix);
             auto* found = channels.getChannel(name);
             if (!found)
             {
@@ -125,11 +129,55 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
         };
 
         return std::make_unique<ui::TrackMap>(lap_timer::sampleSplinePath(lapTimer->trackPoints()),
-                                              positionChannel("x_channel", "lap.positionX"),
-                                              positionChannel("y_channel", "lap.positionY"),
+                                              positionChannel("x_channel", ".positionX"),
+                                              positionChannel("y_channel", ".positionY"),
                                               topLeft,
                                               size,
                                               j.value<float>("rotation", 0.0f));
+    }
+
+    // A history graph overlays several channels, each with its own range and colour, so it
+    // takes a "channels" array instead of the single "channel" the lookup below expects.
+    if (type == "history_graph")
+    {
+        std::vector<ui::HistoryGraph::Trace> traces;
+
+        for (const auto& entry : j.value("channels", nlohmann::json::array()))
+        {
+            std::string name = entry.value<std::string>("channel", "");
+            const data::Channel* found = name.empty() ? nullptr : channels.getChannel(name);
+            if (!found)
+            {
+                std::cout << "history_graph: channel not found: " << name << std::endl;
+                continue;
+            }
+
+            std::string colorName = entry.value<std::string>("color", "white");
+            auto color = ui::colorFromName(colorName);
+            if (!color)
+            {
+                std::cout << "history_graph: unknown color: " << colorName << std::endl;
+            }
+
+            traces.push_back({found,
+                              entry.value<std::string>("label", name),
+                              entry.value<double>("min", 0.0),
+                              entry.value<double>("max", 100.0),
+                              color.value_or(WHITE)});
+        }
+
+        if (traces.empty())
+        {
+            std::cout << "history_graph configured with no usable channels" << std::endl;
+            return nullptr;
+        }
+
+        return std::make_unique<ui::HistoryGraph>(std::move(traces),
+                                                  j.value<double>("seconds", 10.0),
+                                                  topLeft,
+                                                  size,
+                                                  j.value<float>("line_width", 2.0f),
+                                                  j.value<bool>("show_labels", true));
     }
 
     std::string channelName = j.at("channel").get<std::string>();
@@ -238,15 +286,23 @@ Page::Page(const nlohmann::json& j,
            const data::ChannelProvider& channels,
            PageDimensions dims,
            const annunciator::Annunciator* annunciator,
-           const lap_timer::LapTimer* lapTimer)
+           const std::vector<lap_timer::LapTimer*>& lapTimers)
     : name_(j.value<std::string>("name", ""))
 {
-    const auto& gaugeJsons = j.value<std::vector<nlohmann::json>>("gauges", {});
-    elements_.reserve(gaugeJsons.size());
+    // A legacy "gauges" array is exactly an absolute container's children, so it's rewritten
+    // into one rather than given its own code path. `root` has to outlive the loop below:
+    // layout::Item::node points into it.
+    nlohmann::json root =
+        j.contains("layout")
+            ? j.at("layout")
+            : nlohmann::json{{"type", "absolute"}, {"children", j.value("gauges", nlohmann::json::array())}};
 
-    for (const auto& gaugeJson : gaugeJsons)
+    const auto items = layout::resolve(root, Rectangle{0.0f, 0.0f, dims.width, dims.height});
+    elements_.reserve(items.size());
+
+    for (const auto& item : items)
     {
-        auto gauge = parseGauge(gaugeJson, channels, dims, annunciator, lapTimer);
+        auto gauge = parseGauge(*item.node, channels, item.rect, annunciator, lapTimers);
         if (gauge)
         {
             add(std::move(gauge));

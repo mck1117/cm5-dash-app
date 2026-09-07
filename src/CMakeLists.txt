@@ -5,6 +5,9 @@ target_sources(libraydash
         annunciator/annunciator.cpp
         annunciator/channel_annunciator_provider.cpp
 
+        app/config_validate.cpp
+        app/dash_state.cpp
+
         data/builtin_channels.cpp
 
         io/can_channel_provider.cpp
@@ -16,6 +19,7 @@ target_sources(libraydash
         log/racecapture_uploader.cpp
 
         ui/colors.cpp
+        ui/layout.cpp
         ui/page.cpp
         ui/pager.cpp
         ui/secondary_viewport.cpp
@@ -24,6 +28,7 @@ target_sources(libraydash
         ui/gauges/bargraph.cpp
         ui/gauges/channel_table.cpp
         ui/gauges/digital_gauge.cpp
+        ui/gauges/history_graph.cpp
         ui/gauges/shift_lights.cpp
         ui/gauges/tape_gauge.cpp
         ui/gauges/track_map.cpp

@@ -40,9 +40,11 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
                    double distanceIntervalM,
                    double filterTimeConstant,
                    data::Channel* resetChannel,
-                   std::vector<Vector2> trackPoints)
+                   std::vector<Vector2> trackPoints,
+                   std::string prefix)
     : getPosition_(std::move(getPosition))
     , findPosition_(std::move(findPosition))
+    , prefix_(std::move(prefix))
     , distanceIntervalM_(distanceIntervalM)
     , trackPoints_(std::move(trackPoints))
     , resetChannel_(resetChannel)
@@ -50,22 +52,22 @@ LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
     , deltaFilter_(filterTimeConstant)
     , speedFilter_(filterTimeConstant)
     // Track position channels
-    , trackFractionChannel_(*makeChannel(channels_, "lap.trackFraction", "", 1000, 3))
-    , distanceFromStartChannel_(*makeChannel(channels_, "lap.distanceFromStart", "m", 1000, 3))
-    , crossTrackChannel_(*makeChannel(channels_, "lap.crossTrack", "m", 1000, 3))
-    , positionXChannel_(*makeChannel(channels_, "lap.positionX", "m", 1000, 3))
-    , positionYChannel_(*makeChannel(channels_, "lap.positionY", "m", 1000, 3))
+    , trackFractionChannel_(*makeChannel(channels_, prefix_ + ".trackFraction", "", 1000, 3))
+    , distanceFromStartChannel_(*makeChannel(channels_, prefix_ + ".distanceFromStart", "m", 1000, 3))
+    , crossTrackChannel_(*makeChannel(channels_, prefix_ + ".crossTrack", "m", 1000, 3))
+    , positionXChannel_(*makeChannel(channels_, prefix_ + ".positionX", "m", 1000, 3))
+    , positionYChannel_(*makeChannel(channels_, prefix_ + ".positionY", "m", 1000, 3))
     // Lap timing channels
-    , lapNumberChannel_(*makeChannel(channels_, "lap.number", "", kNoExpire, 0))
-    , currentTimeChannel_(*makeChannel(channels_, "lap.currentTime", "sec", 1000, 3))
-    , lastTimeChannel_(*makeChannel(channels_, "lap.lastTime", "sec", kNoExpire, 3))
-    , bestTimeChannel_(*makeChannel(channels_, "lap.bestTime", "sec", kNoExpire, 3))
-    , predictedTimeChannel_(*makeChannel(channels_, "lap.predictedTime", "sec", kNoExpire, 3))
-    , deltaFromBestChannel_(*makeChannel(channels_, "lap.deltaFromBest", "sec", 1000, 3))
-    , crossTrackDeltaChannel_(*makeChannel(channels_, "lap.crossTrackDelta", "m", 1000, 3))
+    , lapNumberChannel_(*makeChannel(channels_, prefix_ + ".number", "", kNoExpire, 0))
+    , currentTimeChannel_(*makeChannel(channels_, prefix_ + ".currentTime", "sec", 1000, 3))
+    , lastTimeChannel_(*makeChannel(channels_, prefix_ + ".lastTime", "sec", kNoExpire, 3))
+    , bestTimeChannel_(*makeChannel(channels_, prefix_ + ".bestTime", "sec", kNoExpire, 3))
+    , predictedTimeChannel_(*makeChannel(channels_, prefix_ + ".predictedTime", "sec", kNoExpire, 3))
+    , deltaFromBestChannel_(*makeChannel(channels_, prefix_ + ".deltaFromBest", "sec", 1000, 3))
+    , crossTrackDeltaChannel_(*makeChannel(channels_, prefix_ + ".crossTrackDelta", "m", 1000, 3))
     // Speed channels
-    , trackSpeedChannel_(*makeChannel(channels_, "lap.trackSpeed", "m/s", 1000, 1))
-    , dDeltaDtChannel_(*makeChannel(channels_, "lap.dDeltaDt", "", 1000, 2))
+    , trackSpeedChannel_(*makeChannel(channels_, prefix_ + ".trackSpeed", "m/s", 1000, 1))
+    , dDeltaDtChannel_(*makeChannel(channels_, prefix_ + ".dDeltaDt", "", 1000, 2))
 {
 }
 
@@ -287,7 +289,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
             // Only compute lap time after we've started a lap
             auto lapTime = std::chrono::duration<double>(crossTime - *lapStartTime_).count();
 
-            std::cout << std::format("Lap {} time {}", lapCount_, lapTime) << std::endl;
+            std::cout << std::format("[{}] Lap {} time {}", prefix_, lapCount_, lapTime) << std::endl;
 
             // Update lap time channels
             lastLapTime_ = lapTime;
@@ -307,7 +309,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
         }
         else
         {
-            std::cout << "crossed start finish on first lap" << std::endl;
+            std::cout << std::format("[{}] crossed start finish on first lap", prefix_) << std::endl;
 
             lapCount_ = 1;
         }
@@ -363,12 +365,14 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
 {
     using data::Channel;
 
+    std::string prefix = j.value("prefix", "lap");
+
     Channel* lat = channels.getChannel(j.value("latitudeChannel", "latitude"));
     Channel* lon = channels.getChannel(j.value("longitudeChannel", "longitude"));
 
     if (!lat || !lon)
     {
-        std::cerr << "Couldn't find latitude/longitude channels" << std::endl;
+        std::cerr << prefix << ": couldn't find latitude/longitude channels" << std::endl;
         return nullptr;
     }
 
@@ -390,7 +394,7 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         resetChannel = channels.getChannel(j.at("resetChannel").get<std::string>());
         if (!resetChannel)
         {
-            std::cerr << "Couldn't find lap timer reset channel: " << j.at("resetChannel") << std::endl;
+            std::cerr << prefix << ": couldn't find lap timer reset channel: " << j.at("resetChannel") << std::endl;
         }
     }
 
@@ -420,7 +424,45 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         distanceIntervalM,
         filterTimeConstant,
         resetChannel,
-        std::move(track->points));
+        std::move(track->points),
+        std::move(prefix));
+}
+
+std::vector<std::unique_ptr<LapTimer>> makeLapTimers(const nlohmann::json& j, const data::ChannelProvider& channels)
+{
+    std::vector<std::unique_ptr<LapTimer>> timers;
+
+    // A single object is the one-timer case, which is what every config wrote before there
+    // could be more than one.
+    const nlohmann::json entries = j.is_array() ? j : nlohmann::json::array({j});
+
+    for (const auto& entry : entries)
+    {
+        if (auto timer = makeLapTimer(entry, channels))
+        {
+            timers.push_back(std::move(timer));
+        }
+    }
+
+    return timers;
+}
+
+const LapTimer* findTimer(const std::vector<LapTimer*>& timers, std::string_view prefix)
+{
+    if (prefix.empty())
+    {
+        return timers.empty() ? nullptr : timers.front();
+    }
+
+    for (const LapTimer* timer : timers)
+    {
+        if (timer->prefix() == prefix)
+        {
+            return timer;
+        }
+    }
+
+    return nullptr;
 }
 
 } // namespace lap_timer

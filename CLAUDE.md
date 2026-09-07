@@ -81,13 +81,31 @@ Or from the build directory:
      RPM) climbs from `min` to `max`; the whole strip flashes at and above `flash` (default
      `max`). Block colours default to green/yellow/red thirds and can be named individually
      via `colors`, which also sets the block count. Unlit blocks are drawn as dim outlines.
+   - `HistoryGraph`: Scrolling strip chart of one or more channels over a fixed time window,
+     iRacing pedal-trace style — newest data at the right edge. Takes a `channels` array
+     instead of a single `channel`, each entry with its own `channel`/`min`/`max`/`color`
+     (plus optional `label`), so traces in unrelated units overlay on one plot with no
+     shared y-axis. `seconds` sets the window width. History is kept as one column per
+     horizontal pixel rather than one entry per frame, which bounds both memory and the
+     vertex count whatever the frame rate does; frames faster than the column rate
+     overwrite the open column, slower ones fill every column the gap spanned. Sampling
+     happens inside `draw()` (the buffer is `mutable`), so a page that isn't on screen
+     isn't accumulating — coming back after longer than the window clears the history
+     rather than bridging the gap with a straight line.
    - `ChannelTable`: Debug view of every channel in a grid, filling the whole page
    - `TrackMap`: Plan view of the track with the car's position from
      `lap.positionX`/`lap.positionY`. Rotatable (`rotation`, degrees clockwise) for tracks
      whose canonical orientation isn't north up; scaled uniformly to fit the gauge rect.
      Track geometry comes from `LapTimer::trackPoints()` — the track file is loaded once,
      by the lap timer, and the `Pager`/`Page`/`SecondaryViewport` constructors pass the
-     `LapTimer*` down to the gauge factory the same way they pass the `Annunciator*`.
+     `vector<LapTimer*>` down to the gauge factory the same way they pass the `Annunciator*`.
+     With more than one timer configured, `prefix` picks which one's geometry is drawn
+     (`lap_timer::findTimer()`); no prefix takes the first.
+     The spline is sampled densely in track metres, then simplified (Douglas-Peucker,
+     sub-pixel tolerance) once in the constructor, after projection to screen space. That
+     ties the vertex count to the size the gauge is actually drawn at — a thumbnail keeps
+     ~70 points where the raw sampling has ~1900 — which matters because every thick line
+     segment costs six vertices in raylib's batch.
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
    - `Pager` always appends one extra page after the configured ones: a full-page `ChannelTable`
      debug view. It is not configurable, so page indices in `pages` are unaffected, but the page
@@ -105,17 +123,75 @@ The application is entirely configured via JSON:
   - `lm-sensors`: Array of system sensor mappings (chip, feature, name)
   - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`)
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
-- **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under providers)
-- **pages**: UI layout with gauge positions (normalized 0-1 coordinates), sizes, channel references
+- **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under
+  providers). Either one object, or an array of them to run several timers at once — one per
+  position source (gpsd vs CAN, say), each with its own `prefix` (default `lap`) naming its
+  channels, so the log carries both and they can be compared afterwards. Prefixes must be unique.
+- **pages**: UI layout — either a `gauges` array (hand-placed) or a `layout` tree (see below)
   - Gauge types: `digital_gauge` (default), `bargraph`, `tape_gauge`, `annunciator`, `track_map`,
-    `shift_lights`
+    `shift_lights`, `history_graph`
   - `track_map` takes no `channel`: it draws the track geometry the `lap_timer` section already
-    loaded, plus optional `x_channel`/`y_channel` (default `lap.positionX`/`lap.positionY`),
-    `rotation`, and `points_per_segment`
+    loaded, plus optional `prefix` (which timer, when several are configured),
+    `x_channel`/`y_channel` (default `<prefix>.positionX`/`<prefix>.positionY`) and `rotation`.
+    Sampling resolution isn't configurable: the path is simplified in screen space to suit the
+    size the gauge is actually drawn at.
+  - `history_graph` takes no `channel` either: `seconds` is the window width and `channels`
+    is the list of traces, each `{ "channel", "min", "max", "color" }` with an optional
+    `label` for the legend. `line_width` and `show_labels` are optional.
   - Formatters support `type` ("decimal" or "time") and `digits`
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
 The config file is hot-reloadable - changes are detected and applied without restarting.
+
+### Page Layout
+
+A page is a tree of **nodes**, each with a `type`. Containers position children; gauges fill the
+rect their container gives them. The key rule: **placement properties are interpreted by the
+parent, not the node** — so a subtree neither knows nor cares what laid out its parent, which is
+what makes containers nest freely.
+
+Two container types:
+- `absolute` — children carry `center_x`, `center_y`, `width`, `height` as fractions of the
+  container. This is the original hand-placed model.
+- `grid` — `rows`/`cols` (an integer for equal tracks, or an array of relative weights), `gap`
+  and `padding` **in pixels**, and children carrying 1-based `row`/`col` with optional
+  `rowSpan`/`colSpan`. A child with no `row`/`col` auto-flows into the next free cell,
+  **column-major** — down each column before starting the next. Setting `row` alone pins the row
+  and flows across its free columns; setting `col` alone pins the column and flows down its free
+  rows. Explicitly placed children claim their cells before auto-flow runs, so document order
+  doesn't affect them.
+
+**Watch the y-axis convention**: grid `row` 1 is the **top**, but absolute `center_y` is measured
+from the **bottom** (`center_y: 0` is the bottom edge). The two disagree deliberately — every
+existing config was authored against the bottom-up `center_y`, so it can't change.
+
+Weights are proportional, so there are no fixed-pixel *tracks*: `[1, 8, 1]` and `[0.1, 0.8, 0.1]`
+lay out identically. Only `gap`/`padding` are pixels.
+
+A page's legacy `gauges` array is exactly an `absolute` container's children, and `Page` rewrites
+it into one rather than keeping a second code path. `layout` wins if both are present. `overlay`
+takes the same keys — `SecondaryViewport` builds a `Page` from its own config object.
+
+```json
+"layout": {
+  "type": "grid", "rows": [1, 8, 1], "cols": 1, "gap": 8, "padding": 12,
+  "children": [
+    { "type": "shift_lights", "channel": "RPM" },
+    { "type": "grid", "rows": 2, "cols": 3, "gap": 4, "children": [
+        { "row": 1, "col": 1, "channel": "OilPress" },
+        { "row": 1, "col": 2, "colSpan": 2, "type": "tape_gauge", "channel": "CoolantTemp" },
+        { "row": 2, "colSpan": 3, "type": "track_map" } ] },
+    { "type": "annunciator" }
+  ]
+}
+```
+
+Layout is resolved **once, at config load** (`ui::layout::resolve()`), not per frame: gauges
+receive a fixed top-left and size in their constructors, exactly as before. `resolve()` is a pure
+function of (json, bounds) and never throws — malformed nodes are skipped, and `app::validate()`
+reports them into the on-screen config banner. `layout::Item::node` points into the json passed
+in, so the root has to outlive the returned vector; the rvalue overload of `resolve()` is deleted
+to make that a compile error rather than a dangling read.
 
 ### Lap Timing System
 
@@ -125,10 +201,15 @@ The lap timing system uses GPS position to calculate track position and lap time
 2. **Position Finding**: Converts GPS to local coordinates, then finds closest point on spline to determine track fraction, distance from start, and cross-track error.
 3. **Predictive Timing**: Records elapsed time at fixed distance intervals during each lap. Compares current lap profile against best lap to predict finish time and show delta.
 
-Channels provided by LapTimer:
+Channels provided by LapTimer (`lap` here is the timer's `prefix`; every channel it publishes is
+named from it, so two timers never collide):
 - `lap.fraction`, `lap.distance`, `lap.crossTrack` - Track position
 - `lap.number`, `lap.current`, `lap.last`, `lap.best` - Lap counts and times
 - `lap.predicted`, `lap.delta` - Predictive timing vs best lap
+
+Each timer is an independent `ChannelProvider` with its own lap state, so several can run at once
+against the same track from different position sources. `makeLapTimers()` builds them all from the
+`lap_timer` section (object or array); `main.cpp`/`replay.cpp` drive every one per frame or row.
 
 ### CSV Playback
 
@@ -184,6 +265,7 @@ src/
 └── ui/
     ├── pager.*              - Page management
     ├── page.*               - Single page of gauges
+    ├── layout.*             - Resolves a container tree into gauge rects (pure, no drawing)
     ├── drawable.h           - Base interface for renderable objects
     ├── colors.*             - Raylib colour lookup by name, for colours set in config
     └── gauges/
@@ -191,6 +273,7 @@ src/
         ├── bargraph.*       - Bar graph display
         ├── track_map.*      - Track plan view with car position
         ├── shift_lights.*   - Sequential RPM shift light strip
+        ├── history_graph.*  - Scrolling multi-channel strip chart
         └── formatter.h      - Number formatting (decimal vs time)
 ```
 
@@ -206,7 +289,13 @@ All new code in `src/` and `test/` must pass the format check.
 
 ## Adding New Features
 
-**New Gauge Type**: Inherit from `Drawable`, add factory logic to `Page` constructor to parse JSON and instantiate.
+**New Gauge Type**: Inherit from `Drawable`, add factory logic to `parseGauge()` in `page.cpp` to
+parse JSON and instantiate. It receives the rect the layout pass assigned, so nothing needs to
+know how the gauge was positioned. Add the type name to the `knownTypes` set in
+`app/config_validate.cpp` and to the schema's gauge `type` enum.
+
+**New Container Type**: Add a `resolve*()` function in `ui/layout.cpp`, list the name in
+`isContainer()`, and handle it in `checkContainer()` in `app/config_validate.cpp`.
 
 **New Channel Source**: Inherit from `ChannelProviderBase`, add factory logic in `reload()` function in main.cpp.
 
