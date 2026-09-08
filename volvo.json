@@ -22,21 +22,23 @@
                         "channels": [
                             {
                                 "name": "gps_rc.latitude",
+                                "unit": "deg",
                                 "bitpos": 0,
                                 "length": 32,
-                                "big_endian": false,
-                                "digits": 8,
                                 "factor": 1e-7,
-                                "type": "signed"
+                                "type": "signed",
+                                "big_endian": false,
+                                "digits": 8
                             },
                             {
                                 "name": "gps_rc.longitude",
+                                "unit": "deg",
                                 "bitpos": 32,
                                 "length": 32,
-                                "big_endian": false,
-                                "digits": 8,
                                 "factor": -1e-7,
-                                "type": "signed"
+                                "type": "signed",
+                                "big_endian": false,
+                                "digits": 8
                             }
                         ]
                     },
