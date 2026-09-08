@@ -529,7 +529,7 @@
             "source": "FuelInjectedRollingCount",
             "max": 2.0,
             "unit": "L",
-            "digits": 1
+            "digits": 2
         }
     ],
     "lap_timer": [
@@ -566,8 +566,8 @@
                     {
                         "channel": "EngineSpeed",
                         "type": "shift_lights",
-                        "min": 4000,
-                        "max": 5800,
+                        "min": 5000,
+                        "max": 7100,
                         "count": 12
                     },
                     {
@@ -580,7 +580,7 @@
                     {
                         "type": "grid",
                         "rows": 2,
-                        "cols": 3,
+                        "cols": 4,
                         "gap": 12,
                         "padding": 12,
                         "children": [
@@ -626,6 +626,27 @@
                                     "type": "time",
                                     "digits": 1
                                 }
+                            },
+                            {
+                                "type": "history_graph",
+                                "rowSpan": 2,
+                                "seconds": 12,
+                                "channels": [
+                                    {
+                                        "channel": "Brake Pressure (Input)",
+                                        "label": "BRP",
+                                        "min": 0,
+                                        "max": 75,
+                                        "color": "red"
+                                    },
+                                    {
+                                        "channel": "AccelPedal",
+                                        "label": "THR",
+                                        "min": 0,
+                                        "max": 100,
+                                        "color": "green"
+                                    }
+                                ]
                             }
                         ]
                     },
