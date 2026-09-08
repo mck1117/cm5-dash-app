@@ -63,6 +63,6 @@ private:
 // rather than throwing, since accumulators are diagnostic sugar, not load-bearing for the rest of
 // the dash.
 std::vector<std::unique_ptr<RolloverAccumulator>> makeAccumulators(const nlohmann::json& j,
-                                                                    const ChannelProvider& channels);
+                                                                   const ChannelProvider& channels);
 
 } // namespace data

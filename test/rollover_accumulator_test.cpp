@@ -189,8 +189,8 @@ TEST(MakeAccumulatorsTest, ArrayBuildsMultipleAccumulators)
     channels.addChannel("A")->set(0.0);
     channels.addChannel("B")->set(0.0);
 
-    nlohmann::json cfg = nlohmann::json::array({{{"name", "TotalA"}, {"source", "A"}, {"max", 2.0}},
-                                                {{"name", "TotalB"}, {"source", "B"}, {"max", 10.0}}});
+    nlohmann::json cfg = nlohmann::json::array(
+        {{{"name", "TotalA"}, {"source", "A"}, {"max", 2.0}}, {{"name", "TotalB"}, {"source", "B"}, {"max", 10.0}}});
 
     auto accumulators = data::makeAccumulators(cfg, channels);
 

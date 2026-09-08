@@ -118,8 +118,7 @@ std::unique_ptr<RolloverAccumulator> makeAccumulator(const nlohmann::json& j, co
         resetChannel = channels.getChannel(j.at("resetChannel").get<std::string>());
         if (!resetChannel)
         {
-            std::cerr << name << ": couldn't find accumulator reset channel: " << j.at("resetChannel")
-                      << std::endl;
+            std::cerr << name << ": couldn't find accumulator reset channel: " << j.at("resetChannel") << std::endl;
         }
     }
 
@@ -129,7 +128,7 @@ std::unique_ptr<RolloverAccumulator> makeAccumulator(const nlohmann::json& j, co
 } // anonymous namespace
 
 std::vector<std::unique_ptr<RolloverAccumulator>> makeAccumulators(const nlohmann::json& j,
-                                                                    const ChannelProvider& channels)
+                                                                   const ChannelProvider& channels)
 {
     std::vector<std::unique_ptr<RolloverAccumulator>> result;
 
