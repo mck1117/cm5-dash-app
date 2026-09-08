@@ -214,6 +214,31 @@
                 "type": "string"
               }
             }
+          }        },
+        "net": {
+          "description": "Channels received over the local network from another raydash instance's \"broadcast\" publisher. The channel list is fixed at construction from the publisher's metadata; if the publisher's list later changes, the dash rebuilds itself. See docs/network_channels.md.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "port": {
+              "description": "UDP port to listen on. Must match the publisher's port.",
+              "type": "integer",
+              "default": 7373,
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "timeoutMs": {
+              "description": "Timeout for the received channels. Staleness on the sending side is carried in each frame, so in practice this only fires when the publisher or the network goes away entirely.",
+              "type": "number",
+              "default": 500,
+              "exclusiveMinimum": 0
+            },
+            "discoveryTimeoutMs": {
+              "description": "How long construction waits for the publisher's metadata before coming up with no channels. A publisher that appears later triggers a rebuild.",
+              "type": "number",
+              "default": 2000,
+              "exclusiveMinimum": 0
+            }
           }
         }
       }
@@ -483,6 +508,42 @@
           "description": "Upload frequency in Hz",
           "type": "number",
           "default": 10,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "broadcast": {
+      "description": "Publishes every channel to the local network as UDP broadcast, for another raydash instance running \"providers.net\" to receive. See docs/network_channels.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interface": {
+          "description": "Network interface to broadcast on, e.g. \"eth0\". Optional when exactly one up, broadcast-capable interface exists; required when there is more than one.",
+          "type": "string"
+        },
+        "port": {
+          "description": "UDP port to broadcast to",
+          "type": "integer",
+          "default": 7373,
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "rate": {
+          "description": "Data frame frequency in Hz",
+          "type": "number",
+          "default": 30,
+          "exclusiveMinimum": 0
+        },
+        "metadataRate": {
+          "description": "Metadata frame frequency in Hz. This is what a receiver joining late waits for, so it bounds how long a receiver takes to come up.",
+          "type": "number",
+          "default": 2,
+          "exclusiveMinimum": 0
+        },
+        "maxPayload": {
+          "description": "Largest UDP payload to send, in bytes. Frames larger than this are split across datagrams rather than left to IP fragmentation.",
+          "type": "number",
+          "default": 1400,
           "exclusiveMinimum": 0
         }
       }
