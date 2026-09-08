@@ -19,6 +19,11 @@ target_sources(libraydash
         log/logger.cpp
         log/racecapture_uploader.cpp
 
+        net/channel_publisher.cpp
+        net/interfaces.cpp
+        net/network_channel_provider.cpp
+        net/protocol.cpp
+
         ui/colors.cpp
         ui/layout.cpp
         ui/page.cpp

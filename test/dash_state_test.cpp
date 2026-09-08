@@ -143,6 +143,49 @@ TEST_F(DashStateTest, MissingRaceCaptureDeviceIdIsReported)
     EXPECT_FALSE(result.ok());
 }
 
+TEST_F(DashStateTest, BroadcastAndNetProviderValidate)
+{
+    json config = minimalConfig(writeFile("net.csv", kValidCsv));
+    config["broadcast"] = json{{"interface", "eth0"}, {"port", 7373}, {"rate", 30}};
+    config["providers"]["net"] = json{{"port", 7373}};
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok()) << (result.errors.empty() ? "" : result.errors.front());
+    EXPECT_TRUE(result.warnings.empty());
+}
+
+// Which interfaces exist is left to the publisher's constructor, so validate() accepts a name it
+// can't check; everything about the shape of the section, it does check.
+TEST_F(DashStateTest, MalformedBroadcastIsReported)
+{
+    auto csvPath = writeFile("broadcast.csv", kValidCsv);
+
+    for (const json& broadcast : {json{{"interface", 5}},
+                                  json{{"port", 0}},
+                                  json{{"port", 70000}},
+                                  json{{"port", "7373"}},
+                                  json{{"rate", -1}},
+                                  json{{"metadataRate", 0}},
+                                  json::array()})
+    {
+        json config = minimalConfig(csvPath);
+        config["broadcast"] = broadcast;
+
+        EXPECT_FALSE(validate(config).ok()) << broadcast.dump();
+    }
+}
+
+TEST_F(DashStateTest, MalformedNetProviderIsReported)
+{
+    for (const json& net : {json{{"port", 0}}, json{{"timeoutMs", -1}}, json{{"discoveryTimeoutMs", 0}}, json::array()})
+    {
+        json config = {{"providers", {{"net", net}}}};
+
+        EXPECT_FALSE(validate(config).ok()) << net.dump();
+    }
+}
+
 TEST_F(DashStateTest, MissingCsvFileIsReported)
 {
     json config = {{"providers", {{"csv", json::object()}}}};

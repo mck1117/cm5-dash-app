@@ -12,6 +12,8 @@ target_sources(raydash_test
         lap_timer_test.cpp
         layout_test.cpp
         logger_test.cpp
+        net_channels_test.cpp
+        net_protocol_test.cpp
         page_test.cpp
         pager_test.cpp
         rollover_accumulator_test.cpp

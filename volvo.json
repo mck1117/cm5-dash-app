@@ -4,6 +4,12 @@
     "log": {
         "rate": 50
     },
+    "broadcast": {
+        "interface": "eth0",
+        "rate": 20,
+        "metadataRate": 1,
+        "port": 7373
+    },
     "providers": {
         "gpsd": {},
         "can": [
