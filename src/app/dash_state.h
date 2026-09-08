@@ -15,6 +15,7 @@
 namespace data
 {
 class BuiltinChannels;
+class RolloverAccumulator;
 }
 
 namespace io
@@ -48,6 +49,9 @@ struct DashState
 
     // One per entry in the "lap_timer" config section, in config orders
     std::vector<lap_timer::LapTimer*> lapTimers;
+
+    // One per entry in the "accumulators" config section, in config order
+    std::vector<data::RolloverAccumulator*> accumulators;
 };
 
 // Builds a full DashState from an already-parsed config. Touches no globals and leaves

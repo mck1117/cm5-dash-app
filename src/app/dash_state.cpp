@@ -2,6 +2,7 @@
 
 #include "annunciator/channel_annunciator_provider.h"
 #include "data/builtin_channels.h"
+#include "data/rollover_accumulator.h"
 #include "io/can_channel_provider.h"
 #include "io/csv_channel_provider.h"
 #include "io/gpsd_channel_provider.h"
@@ -73,6 +74,15 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
         {
             state->lapTimers.push_back(timer.get());
             state->channelManager->add(std::move(timer));
+        }
+    }
+
+    if (config.contains("accumulators"))
+    {
+        for (auto& accumulator : data::makeAccumulators(config.at("accumulators"), *state->channelManager))
+        {
+            state->accumulators.push_back(accumulator.get());
+            state->channelManager->add(std::move(accumulator));
         }
     }
 

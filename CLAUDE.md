@@ -65,6 +65,8 @@ Or from the build directory:
    - `BuiltinChannels`: Provides system uptime and time channels (updated each frame)
    - `CsvChannelProvider`: Plays back recorded CSV data for testing/development (supports variable rate, skip, field filtering)
    - `LapTimer`: Calculates lap timing from GPS position using spline-based track model
+   - `RolloverAccumulator`: Unwraps a wrapping counter channel from any other provider into a
+     monotonically increasing total channel (see Rollover Accumulators below)
 
 2. **ChannelManager** - Composite pattern that aggregates multiple providers and looks up channels by name
 
@@ -139,6 +141,8 @@ The application is entirely configured via JSON:
     is the list of traces, each `{ "channel", "min", "max", "color" }` with an optional
     `label` for the legend. `line_width` and `show_labels` are optional.
   - Formatters support `type` ("decimal" or "time") and `digits`
+- **accumulators**: Unwraps a rolling counter channel into a monotonically increasing total (see
+  Rollover Accumulators below). Either one object, or an array of them.
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
 The config file is hot-reloadable - changes are detected and applied without restarting.
@@ -211,6 +215,38 @@ Each timer is an independent `ChannelProvider` with its own lap state, so severa
 against the same track from different position sources. `makeLapTimers()` builds them all from the
 `lap_timer` section (object or array); `main.cpp`/`replay.cpp` drive every one per frame or row.
 
+### Rollover Accumulators
+
+Some CAN signals are rolling counters: they count up over a fixed range (e.g. litres of fuel
+injected since the counter last wrapped) and then reset back to their minimum rather than
+continuing to grow, because the field is too narrow to hold a whole trip's worth of value.
+Summing raw deltas from such a channel misreads every wrap as a huge negative (or positive) jump.
+
+`RolloverAccumulator` fixes this generically, independent of where the source channel comes from
+(CAN, CSV, another accumulator, ...): each `update()` diffs the source's current value against its
+previous sample, and treats a decrease as exactly one wrap, correcting it by adding the counter's
+period (`max - min`) before adding it to a running total, which it publishes as a new channel. A
+decrease still present after that correction is treated as noise (source jumped backward by more
+than a full period) and ignored, so the total never goes backward. An optional `resetChannel`
+zeroes the total on a rising edge, the same convention `lap_timer`'s `resetChannel` uses.
+
+```json
+"accumulators": [
+  {
+    "name": "FuelUsed",
+    "source": "FuelInjectedRollingCount",
+    "max": 2.0,
+    "resetChannel": "FuelResetButton"
+  }
+]
+```
+
+`unit`/`digits` default to the source channel's own; `min` defaults to 0; `timeoutMs` (default
+500) controls how long the published total stays valid after the source goes stale.
+`makeAccumulators()` builds them all from the `accumulators` section (object or array, same
+convention as `lap_timer`); `main.cpp`/`replay.cpp` drive every one's `update()` per frame or row,
+after lap timers so an accumulator can source from lap-timer-published channels too.
+
 ### CSV Playback
 
 `CsvChannelProvider` enables testing and development without live CAN data:
@@ -249,7 +285,8 @@ src/
 ├── data/
 │   ├── channel.h            - Channel interface and TimeoutChannel
 │   ├── channel_manager.h    - ChannelProvider composite pattern
-│   └── builtin_channels.*   - System time/uptime channels
+│   ├── builtin_channels.*   - System time/uptime channels
+│   └── rollover_accumulator.* - Unwraps a wrapping counter channel into a running total
 ├── io/
 │   ├── can_channel_provider.* - CAN bus reading and message decoding
 │   ├── can.h                 - CAN frame structures

@@ -523,6 +523,15 @@
             }
         ]
     },
+    "accumulators": [
+        {
+            "name": "FuelUsed",
+            "source": "FuelInjectedRollingCount",
+            "max": 2.0,
+            "unit": "L",
+            "digits": 1
+        }
+    ],
     "lap_timer": [
         {
             "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
@@ -666,14 +675,16 @@
                             },
                             {
                                 "type": "tape_gauge",
-                                "channel": "LambdaTemperature",
-                                "label": "LAMBDA T",
+                                "channel": "FuelUsed",
+                                "label": "Fuel Used",
                                 "show_value": true,
-                                "min": 700,
-                                "max": 860,
-                                "normal_min": 760,
-                                "high_warning": 800,
-                                "high_critical": 840
+                                "min": 0,
+                                "max": 80,
+                                "normal_max": 0,
+                                "high_warning": 70,
+                                "format": {
+                                    "digits": 1
+                                }
                             },
                             {
                                 "type": "tape_gauge",

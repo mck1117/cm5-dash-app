@@ -14,6 +14,7 @@ target_sources(raydash_test
         logger_test.cpp
         page_test.cpp
         pager_test.cpp
+        rollover_accumulator_test.cpp
         shift_lights_test.cpp
         track_map_test.cpp
     )

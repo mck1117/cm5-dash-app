@@ -657,6 +657,47 @@ void checkLapTimer(const nlohmann::json& config, ValidationResult& r)
     }
 }
 
+// src/data/rollover_accumulator.cpp -- an entry with an unresolvable "source" or
+// "resetChannel" name is skipped (with a stderr warning) rather than throwing, so those aren't
+// checked here; only the shape of the config itself is.
+void checkAccumulators(const nlohmann::json& config, ValidationResult& r)
+{
+    if (!config.contains("accumulators"))
+    {
+        return;
+    }
+
+    const auto& accumulators = config.at("accumulators");
+    if (!accumulators.is_object() && !accumulators.is_array())
+    {
+        r.errors.push_back("accumulators: must be an object, or an array of them");
+        return;
+    }
+
+    // A lone object is the single-accumulator case, same convention as "lap_timer".
+    size_t count = accumulators.is_array() ? accumulators.size() : 1;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto& entry = accumulators.is_array() ? accumulators[i] : accumulators;
+        std::string path = accumulators.is_array() ? "accumulators[" + std::to_string(i) + "]" : "accumulators";
+
+        if (!entry.is_object())
+        {
+            r.errors.push_back(path + ": must be an object");
+            continue;
+        }
+
+        requireString(entry, "name", path, r);
+        requireString(entry, "source", path, r);
+        requireNumber(entry, "max", path, r);
+
+        if (entry.contains("min") && !entry.at("min").is_number())
+        {
+            r.errors.push_back(path + ".min: must be a number");
+        }
+    }
+}
+
 // src/annunciator/channel_annunciator_provider.cpp:22,65 -- both the primary condition and
 // each "and" guard require a "channel" key.
 void checkAnnunciator(const nlohmann::json& config, ValidationResult& r)
@@ -801,6 +842,7 @@ ValidationResult validate(const nlohmann::json& config)
     checkPages(config, result);
     checkOverlay(config, result);
     checkLapTimer(config, result);
+    checkAccumulators(config, result);
     checkAnnunciator(config, result);
     checkPager(config, result);
     checkRaceCapture(config, result);

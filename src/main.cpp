@@ -1,6 +1,7 @@
 #include "app/config_validate.h"
 #include "app/dash_state.h"
 #include "data/builtin_channels.h"
+#include "data/rollover_accumulator.h"
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
 #include "ui/secondary_viewport.h"
@@ -356,6 +357,11 @@ int main(int argc, char** argv)
             for (auto* lapTimer : state->lapTimers)
             {
                 lapTimer->update();
+            }
+
+            for (auto* accumulator : state->accumulators)
+            {
+                accumulator->update();
             }
         }
 

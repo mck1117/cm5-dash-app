@@ -9,6 +9,7 @@ target_sources(libraydash
         app/dash_state.cpp
 
         data/builtin_channels.cpp
+        data/rollover_accumulator.cpp
 
         io/can_channel_provider.cpp
         io/csv_channel_provider.cpp
