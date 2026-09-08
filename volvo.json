@@ -2,6 +2,7 @@
     "$schema": "config.schema.json",
     "font": "/home/pi/source/cm5-dash-app/assets/B612-Regular.ttf",
     "log": {
+        "dir": "/home/pi/logs/",
         "rate": 50
     },
     "broadcast": {
@@ -493,6 +494,11 @@
                                 "name": "FuelResetButton",
                                 "bitpos": 40,
                                 "length": 1
+                            },
+                            {
+                                "name": "SteerLevel",
+                                "bitpos": 56,
+                                "length": 4
                             }
                         ]
                     },
@@ -727,12 +733,9 @@
                                 }
                             },
                             {
-                                "type": "tape_gauge",
-                                "channel": "Brake Pressure (Input)",
-                                "label": "BRAKE P",
-                                "show_value": true,
-                                "min": 0,
-                                "max": 80
+                                "type": "digital_gauge",
+                                "channel": "SteerLevel",
+                                "label": "STEER LEVEL"
                             },
                             {
                                 "type": "tape_gauge",
