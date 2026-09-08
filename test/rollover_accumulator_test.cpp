@@ -75,7 +75,9 @@ TEST_F(RolloverAccumulatorTest, MultipleWrapsKeepAccumulating)
     EXPECT_NEAR(acc.getChannel("total")->get().value(), 3.5, 1e-9);
 }
 
-TEST_F(RolloverAccumulatorTest, StaleSourceHoldsLastTotal)
+// The total is a historical fact, not a live reading -- it must not itself go stale just
+// because the source paused, however long that lasts (engine off is an indefinite pause).
+TEST_F(RolloverAccumulatorTest, StaleSourceHoldsLastTotalIndefinitely)
 {
     auto* source = channels_.addChannel("raw");
     RolloverAccumulator acc(source, /*period=*/2.0, "total", "L", 3, 500);
@@ -84,11 +86,60 @@ TEST_F(RolloverAccumulatorTest, StaleSourceHoldsLastTotal)
     acc.update();
     source->set(0.8);
     acc.update();
+    ASSERT_NEAR(acc.getChannel("total")->get().value(), 0.6, 1e-9);
 
     source->clear();
-    acc.update();
+    for (int i = 0; i < 5; ++i)
+    {
+        acc.update();
+        EXPECT_NEAR(acc.getChannel("total")->get().value(), 0.6, 1e-9);
+    }
+}
 
-    EXPECT_NEAR(acc.getChannel("total")->get().value(), 0.6, 1e-9);
+// The scenario from the bug report: drive, consume 5L, shut the engine off (source goes stale
+// for longer than any timeout), start again, and drive another 5L. The total should read 5L
+// throughout the outage and 10L at the end -- and critically, a real ECU restart often resets
+// the rolling counter close to zero, which must not be misread as a wrap.
+TEST_F(RolloverAccumulatorTest, RestartAfterEngineOffContinuesRatherThanJumping)
+{
+    auto* source = channels_.addChannel("raw");
+    RolloverAccumulator acc(source, /*period=*/2.0, "total", "L", 3, 500);
+
+    // First drive: wraps twice, nets 5L.
+    source->set(0.0);
+    acc.update(); // baseline
+    source->set(1.5);
+    acc.update(); // +1.5 -> 1.5
+    source->set(0.5);
+    acc.update(); // wrap: +1.0 -> 2.5
+    source->set(1.5);
+    acc.update(); // +1.0 -> 3.5
+    source->set(1.0);
+    acc.update(); // wrap: +1.5 -> 5.0
+    ASSERT_NEAR(acc.getChannel("total")->get().value(), 5.0, 1e-9);
+
+    // Engine off: source goes stale. Total holds at 5L.
+    source->clear();
+    acc.update();
+    EXPECT_NEAR(acc.getChannel("total")->get().value(), 5.0, 1e-9);
+
+    // ECU restarts with its counter reset close to zero -- NOT a continuation of 1.0. Without
+    // gap-awareness this reads as a ~1L-short-of-a-wrap decrease and adds a bogus ~1L.
+    source->set(0.05);
+    acc.update();
+    EXPECT_NEAR(acc.getChannel("total")->get().value(), 5.0, 1e-9);
+
+    // Second drive: nets another 5L from the new baseline.
+    source->set(1.55);
+    acc.update(); // +1.5 -> 6.5
+    source->set(0.55);
+    acc.update(); // wrap: +1.0 -> 7.5
+    source->set(1.55);
+    acc.update(); // +1.0 -> 8.5
+    source->set(1.05);
+    acc.update(); // wrap: +1.5 -> 10.0
+
+    EXPECT_NEAR(acc.getChannel("total")->get().value(), 10.0, 1e-9);
 }
 
 TEST_F(RolloverAccumulatorTest, ResetChannelZeroesTotalOnRisingEdge)

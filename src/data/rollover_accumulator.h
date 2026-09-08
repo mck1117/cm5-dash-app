@@ -19,6 +19,14 @@ namespace data
 // wrap and corrected by adding the counter's period (max - min), so summing the (normally small)
 // deltas never mistakes a wrap for a huge negative reading. Works for any wrapping counter
 // regardless of source (CAN, CSV, ...) since it only depends on the Channel interface.
+//
+// The source going stale (engine off, CAN dropout, ...) is not itself a wrap: we have no idea
+// what the counter did while we couldn't see it, and on real ECUs a power cycle often resets it
+// to zero, which would otherwise look just like a wrap and add a bogus ~period to the total. So a
+// gap always rebaselines rather than being diffed across -- the sample right after a gap sets
+// lastRaw_ but contributes no delta. The published total itself is not tied to the source's
+// freshness: once it has a value, every update() republishes it, gap or not, so it keeps reading
+// (say) 5L across an engine-off period instead of timing out to unavailable.
 class RolloverAccumulator : public ChannelProviderBase
 {
 public:
@@ -44,6 +52,7 @@ private:
 
     std::optional<double> lastRaw_;
     double total_{0};
+    bool hasTotal_{false}; // true once total_ is a meaningful value worth (re)publishing
 
     TimeoutChannel* const totalChannel_;
 };

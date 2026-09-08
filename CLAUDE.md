@@ -230,6 +230,14 @@ decrease still present after that correction is treated as noise (source jumped 
 than a full period) and ignored, so the total never goes backward. An optional `resetChannel`
 zeroes the total on a rising edge, the same convention `lap_timer`'s `resetChannel` uses.
 
+The source going stale (engine off, CAN dropout) is deliberately *not* treated as a wrap: we have
+no idea what the counter did while it was unreachable, and a real ECU power cycle often resets it
+near zero, which would otherwise look exactly like a wrap and add a bogus ~period to the total. So
+any gap rebaselines instead -- the sample right after a gap sets the new baseline but contributes
+no delta -- while the published total itself keeps reading its last known value across the gap,
+however long it lasts, rather than timing out just because the source did. Turn the engine off
+mid-drive and the total holds; restart and it resumes from there, not from a spurious jump.
+
 ```json
 "accumulators": [
   {
@@ -242,7 +250,9 @@ zeroes the total on a rising edge, the same convention `lap_timer`'s `resetChann
 ```
 
 `unit`/`digits` default to the source channel's own; `min` defaults to 0; `timeoutMs` (default
-500) controls how long the published total stays valid after the source goes stale.
+500) is the published total channel's own `TimeoutChannel` timeout, which in practice only matters
+if `update()` itself stops being called (the process wedged) -- every normal tick republishes the
+total regardless of the source's state, so it doesn't expire just because the source did.
 `makeAccumulators()` builds them all from the `accumulators` section (object or array, same
 convention as `lap_timer`); `main.cpp`/`replay.cpp` drive every one's `update()` per frame or row,
 after lap timers so an accumulator can source from lap-timer-published channels too.

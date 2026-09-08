@@ -46,6 +46,7 @@ void RolloverAccumulator::update()
         {
             total_ = 0;
             lastRaw_.reset();
+            hasTotal_ = true; // 0 is a meaningful, publishable total from this point on
         }
         lastResetActive_ = resetActive;
     }
@@ -53,8 +54,17 @@ void RolloverAccumulator::update()
     auto raw = source_->get();
     if (!raw)
     {
-        // Source is stale/unavailable -- leave the total alone and let totalChannel_ time out on
-        // its own if this drags on, same as any other channel would.
+        // Source is stale (engine off, CAN dropout, ...). We don't know what the counter did
+        // while we couldn't see it -- on a real ECU a power cycle often resets it to zero, which
+        // would otherwise look exactly like a wrap -- so drop the baseline and rebaseline on
+        // whatever the first post-gap sample turns out to be, rather than risking a bogus
+        // near-full-period jump. The total itself isn't stale just because the source is, so
+        // keep republishing it every tick, gap or not.
+        lastRaw_.reset();
+        if (hasTotal_)
+        {
+            totalChannel_->set(total_);
+        }
         return;
     }
 
@@ -77,6 +87,7 @@ void RolloverAccumulator::update()
     }
 
     lastRaw_ = raw;
+    hasTotal_ = true;
     totalChannel_->set(total_);
 }
 
