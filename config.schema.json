@@ -420,6 +420,21 @@
         }
       ]
     },
+    "accumulators": {
+      "description": "Unwraps a rolling counter channel (one that counts up over a fixed range then wraps back to its start, e.g. a fuel-injected-volume counter that counts 0..2 litres then resets to 0) into a new, monotonically increasing total channel. A single object publishes one total channel; an array publishes one per entry.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/accumulator"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/accumulator"
+          }
+        }
+      ]
+    },
     "font": {
       "description": "Path to a TrueType font file. Defaults to the bundled B612 font (assets/B612-Regular.ttf) if omitted.",
       "type": "string"
@@ -509,6 +524,54 @@
     }
   },
   "definitions": {
+    "accumulator": {
+      "description": "One rollover accumulator: a source channel to unwrap plus the range it wraps over.",
+      "type": "object",
+      "required": [
+        "name",
+        "source",
+        "max"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Name of the new total channel this publishes",
+          "type": "string"
+        },
+        "source": {
+          "description": "Name of the wrapping counter channel to unwrap",
+          "type": "string"
+        },
+        "min": {
+          "description": "Lower bound of the source counter's range",
+          "type": "number",
+          "default": 0.0
+        },
+        "max": {
+          "description": "Upper bound of the source counter's range -- the value it wraps from, back down to \"min\"",
+          "type": "number"
+        },
+        "unit": {
+          "description": "Unit label for the total channel. Defaults to the source channel's unit.",
+          "type": "string"
+        },
+        "digits": {
+          "description": "Display precision for the total channel. Defaults to the source channel's digits.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeoutMs": {
+          "description": "How long the total channel stays valid after its last update with no fresh source data",
+          "type": "integer",
+          "default": 500,
+          "exclusiveMinimum": 0
+        },
+        "resetChannel": {
+          "description": "Channel that zeroes the total on a rising edge (any non-zero value)",
+          "type": "string"
+        }
+      }
+    },
     "lapTimer": {
       "description": "One lap timer: a track model plus the position channels to run against it.",
       "type": "object",
