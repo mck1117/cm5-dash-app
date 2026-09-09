@@ -9,6 +9,7 @@ target_sources(libraydash
         app/dash_state.cpp
 
         data/builtin_channels.cpp
+        data/rollover_accumulator.cpp
 
         io/can_channel_provider.cpp
         io/csv_channel_provider.cpp
@@ -17,6 +18,11 @@ target_sources(libraydash
 
         log/logger.cpp
         log/racecapture_uploader.cpp
+
+        net/channel_publisher.cpp
+        net/interfaces.cpp
+        net/network_channel_provider.cpp
+        net/protocol.cpp
 
         ui/colors.cpp
         ui/layout.cpp

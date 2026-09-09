@@ -2,11 +2,13 @@
 
 #include "annunciator/channel_annunciator_provider.h"
 #include "data/builtin_channels.h"
+#include "data/rollover_accumulator.h"
 #include "io/can_channel_provider.h"
 #include "io/csv_channel_provider.h"
 #include "io/gpsd_channel_provider.h"
 #include "io/lm_sensors_provider.h"
 #include "laps/lap_timer.h"
+#include "net/network_channel_provider.h"
 
 #include <iostream>
 #include <set>
@@ -61,6 +63,13 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
             state->csvProvider = provider.get();
             state->channelManager->add(std::move(provider));
         }
+        else if (providerConfig.key() == "net")
+        {
+            auto provider =
+                std::make_unique<net::NetworkChannelProvider>(net::parseProviderOptions(providerConfig.value()));
+            state->netProvider = provider.get();
+            state->channelManager->add(std::move(provider));
+        }
         else
         {
             std::cerr << "Unknown provider type: " << providerConfig.key() << "\n";
@@ -73,6 +82,15 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
         {
             state->lapTimers.push_back(timer.get());
             state->channelManager->add(std::move(timer));
+        }
+    }
+
+    if (config.contains("accumulators"))
+    {
+        for (auto& accumulator : data::makeAccumulators(config.at("accumulators"), *state->channelManager))
+        {
+            state->accumulators.push_back(accumulator.get());
+            state->channelManager->add(std::move(accumulator));
         }
     }
 
@@ -126,6 +144,13 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
         double rcRate = rcConfig.value<double>("rate", 10);
 
         state->rcUploader.emplace(*state->channelManager, std::move(rcHost), rcPort, std::move(rcDeviceId), rcRate);
+    }
+
+    // Last, so the published channel list covers everything above -- lap timers and
+    // accumulators included, not just the raw sources.
+    if (config.contains("broadcast"))
+    {
+        state->publisher.emplace(*state->channelManager, net::parsePublisherOptions(config.at("broadcast")));
     }
 
     return state;

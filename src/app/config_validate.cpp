@@ -547,6 +547,49 @@ void checkCsvProvider(const nlohmann::json& csv, const std::string& path, Valida
     }
 }
 
+// Both ends of the network channel protocol take a port, and both parse it as a uint16.
+void checkPort(const nlohmann::json& owner, const std::string& path, ValidationResult& r)
+{
+    if (!owner.contains("port"))
+    {
+        return;
+    }
+
+    if (!owner.at("port").is_number_integer())
+    {
+        r.errors.push_back(path + ".port: must be an integer");
+        return;
+    }
+
+    long port = owner.at("port").get<long>();
+    if (port < 1 || port > 65535)
+    {
+        r.errors.push_back(path + ".port: must be between 1 and 65535");
+    }
+}
+
+// src/net/network_channel_provider.cpp -- every field is optional and defaulted, so only the
+// shape is checked here. A publisher that never appears isn't an error: the provider comes up
+// with no channels and picks it up later (src/main.cpp's epochChanged() watcher).
+void checkNetProvider(const nlohmann::json& net, const std::string& path, ValidationResult& r)
+{
+    if (!net.is_object())
+    {
+        r.errors.push_back(path + ": must be an object");
+        return;
+    }
+
+    checkPort(net, path, r);
+
+    for (const char* key : {"timeoutMs", "discoveryTimeoutMs"})
+    {
+        if (net.contains(key) && (!net.at(key).is_number() || net.at(key).get<double>() <= 0.0))
+        {
+            r.errors.push_back(path + "." + key + ": must be a positive number");
+        }
+    }
+}
+
 void checkProviders(const nlohmann::json& config, ValidationResult& r)
 {
     if (!config.contains("providers"))
@@ -588,6 +631,10 @@ void checkProviders(const nlohmann::json& config, ValidationResult& r)
         else if (key == "csv")
         {
             checkCsvProvider(value, "providers.csv", r);
+        }
+        else if (key == "net")
+        {
+            checkNetProvider(value, "providers.net", r);
         }
         else
         {
@@ -653,6 +700,47 @@ void checkLapTimer(const nlohmann::json& config, ValidationResult& r)
         if (!prefixes.insert(prefix).second)
         {
             r.errors.push_back(path + ": duplicate prefix \"" + prefix + "\"");
+        }
+    }
+}
+
+// src/data/rollover_accumulator.cpp -- an entry with an unresolvable "source" or
+// "resetChannel" name is skipped (with a stderr warning) rather than throwing, so those aren't
+// checked here; only the shape of the config itself is.
+void checkAccumulators(const nlohmann::json& config, ValidationResult& r)
+{
+    if (!config.contains("accumulators"))
+    {
+        return;
+    }
+
+    const auto& accumulators = config.at("accumulators");
+    if (!accumulators.is_object() && !accumulators.is_array())
+    {
+        r.errors.push_back("accumulators: must be an object, or an array of them");
+        return;
+    }
+
+    // A lone object is the single-accumulator case, same convention as "lap_timer".
+    size_t count = accumulators.is_array() ? accumulators.size() : 1;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto& entry = accumulators.is_array() ? accumulators[i] : accumulators;
+        std::string path = accumulators.is_array() ? "accumulators[" + std::to_string(i) + "]" : "accumulators";
+
+        if (!entry.is_object())
+        {
+            r.errors.push_back(path + ": must be an object");
+            continue;
+        }
+
+        requireString(entry, "name", path, r);
+        requireString(entry, "source", path, r);
+        requireNumber(entry, "max", path, r);
+
+        if (entry.contains("min") && !entry.at("min").is_number())
+        {
+            r.errors.push_back(path + ".min: must be a number");
         }
     }
 }
@@ -785,6 +873,39 @@ void checkRaceCapture(const nlohmann::json& config, ValidationResult& r)
     requireString(raceCapture, "deviceId", "racecapture", r);
 }
 
+// src/net/channel_publisher.cpp. Which interface exists is left to the constructor: it fails
+// with the list of candidates, and applyConfig() falls back to the last known-good config, so
+// there's nothing validate() could add by duplicating the lookup here.
+void checkBroadcast(const nlohmann::json& config, ValidationResult& r)
+{
+    if (!config.contains("broadcast"))
+    {
+        return;
+    }
+
+    const auto& broadcast = config.at("broadcast");
+    if (!broadcast.is_object())
+    {
+        r.errors.push_back("broadcast: must be an object");
+        return;
+    }
+
+    checkPort(broadcast, "broadcast", r);
+
+    if (broadcast.contains("interface") && !broadcast.at("interface").is_string())
+    {
+        r.errors.push_back("broadcast.interface: must be a string");
+    }
+
+    for (const char* key : {"rate", "metadataRate", "maxPayload"})
+    {
+        if (broadcast.contains(key) && (!broadcast.at(key).is_number() || broadcast.at(key).get<double>() <= 0.0))
+        {
+            r.errors.push_back("broadcast." + std::string(key) + ": must be a positive number");
+        }
+    }
+}
+
 } // namespace
 
 ValidationResult validate(const nlohmann::json& config)
@@ -801,9 +922,11 @@ ValidationResult validate(const nlohmann::json& config)
     checkPages(config, result);
     checkOverlay(config, result);
     checkLapTimer(config, result);
+    checkAccumulators(config, result);
     checkAnnunciator(config, result);
     checkPager(config, result);
     checkRaceCapture(config, result);
+    checkBroadcast(config, result);
 
     return result;
 }

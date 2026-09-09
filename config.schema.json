@@ -214,6 +214,31 @@
                 "type": "string"
               }
             }
+          }        },
+        "net": {
+          "description": "Channels received over the local network from another raydash instance's \"broadcast\" publisher. The channel list is fixed at construction from the publisher's metadata; if the publisher's list later changes, the dash rebuilds itself. See docs/network_channels.md.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "port": {
+              "description": "UDP port to listen on. Must match the publisher's port.",
+              "type": "integer",
+              "default": 7373,
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "timeoutMs": {
+              "description": "Timeout for the received channels. Staleness on the sending side is carried in each frame, so in practice this only fires when the publisher or the network goes away entirely.",
+              "type": "number",
+              "default": 500,
+              "exclusiveMinimum": 0
+            },
+            "discoveryTimeoutMs": {
+              "description": "How long construction waits for the publisher's metadata before coming up with no channels. A publisher that appears later triggers a rebuild.",
+              "type": "number",
+              "default": 2000,
+              "exclusiveMinimum": 0
+            }
           }
         }
       }
@@ -420,6 +445,21 @@
         }
       ]
     },
+    "accumulators": {
+      "description": "Unwraps a rolling counter channel (one that counts up over a fixed range then wraps back to its start, e.g. a fuel-injected-volume counter that counts 0..2 litres then resets to 0) into a new, monotonically increasing total channel. A single object publishes one total channel; an array publishes one per entry.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/accumulator"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/accumulator"
+          }
+        }
+      ]
+    },
     "font": {
       "description": "Path to a TrueType font file. Defaults to the bundled B612 font (assets/B612-Regular.ttf) if omitted.",
       "type": "string"
@@ -472,6 +512,42 @@
         }
       }
     },
+    "broadcast": {
+      "description": "Publishes every channel to the local network as UDP broadcast, for another raydash instance running \"providers.net\" to receive. See docs/network_channels.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interface": {
+          "description": "Network interface to broadcast on, e.g. \"eth0\". Optional when exactly one up, broadcast-capable interface exists; required when there is more than one.",
+          "type": "string"
+        },
+        "port": {
+          "description": "UDP port to broadcast to",
+          "type": "integer",
+          "default": 7373,
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "rate": {
+          "description": "Data frame frequency in Hz",
+          "type": "number",
+          "default": 30,
+          "exclusiveMinimum": 0
+        },
+        "metadataRate": {
+          "description": "Metadata frame frequency in Hz. This is what a receiver joining late waits for, so it bounds how long a receiver takes to come up.",
+          "type": "number",
+          "default": 2,
+          "exclusiveMinimum": 0
+        },
+        "maxPayload": {
+          "description": "Largest UDP payload to send, in bytes. Frames larger than this are split across datagrams rather than left to IP fragmentation.",
+          "type": "number",
+          "default": 1400,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
     "overlay": {
       "description": "Secondary viewport that renders a gauge layer to a named pipe as raw RGBA frames (for ffmpeg compositing)",
       "type": "object",
@@ -509,6 +585,54 @@
     }
   },
   "definitions": {
+    "accumulator": {
+      "description": "One rollover accumulator: a source channel to unwrap plus the range it wraps over.",
+      "type": "object",
+      "required": [
+        "name",
+        "source",
+        "max"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Name of the new total channel this publishes",
+          "type": "string"
+        },
+        "source": {
+          "description": "Name of the wrapping counter channel to unwrap",
+          "type": "string"
+        },
+        "min": {
+          "description": "Lower bound of the source counter's range",
+          "type": "number",
+          "default": 0.0
+        },
+        "max": {
+          "description": "Upper bound of the source counter's range -- the value it wraps from, back down to \"min\"",
+          "type": "number"
+        },
+        "unit": {
+          "description": "Unit label for the total channel. Defaults to the source channel's unit.",
+          "type": "string"
+        },
+        "digits": {
+          "description": "Display precision for the total channel. Defaults to the source channel's digits.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeoutMs": {
+          "description": "How long the total channel stays valid after its last update with no fresh source data",
+          "type": "integer",
+          "default": 500,
+          "exclusiveMinimum": 0
+        },
+        "resetChannel": {
+          "description": "Channel that zeroes the total on a rising edge (any non-zero value)",
+          "type": "string"
+        }
+      }
+    },
     "lapTimer": {
       "description": "One lap timer: a track model plus the position channels to run against it.",
       "type": "object",

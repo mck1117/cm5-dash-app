@@ -4,6 +4,7 @@
 #include "data/channel_manager.h"
 #include "log/logger.h"
 #include "log/racecapture_uploader.h"
+#include "net/channel_publisher.h"
 #include "ui/pager.h"
 
 #include <nlohmann/json.hpp>
@@ -15,7 +16,8 @@
 namespace data
 {
 class BuiltinChannels;
-}
+class RolloverAccumulator;
+} // namespace data
 
 namespace io
 {
@@ -25,6 +27,11 @@ class CsvChannelProvider;
 namespace lap_timer
 {
 class LapTimer;
+}
+
+namespace net
+{
+class NetworkChannelProvider;
 }
 
 namespace app
@@ -39,6 +46,7 @@ struct DashState
     std::optional<ui::Pager> pager;
     std::optional<logging::Logger> logger;
     std::optional<logging::RaceCaptureUploader> rcUploader;
+    std::optional<net::ChannelPublisher> publisher;
     std::unique_ptr<annunciator::Annunciator> annunciatorSystem;
 
     // Non-owning, into channelManager -- kept so the main loop can drive their per-frame
@@ -46,8 +54,15 @@ struct DashState
     data::BuiltinChannels* builtinChannels = nullptr;
     io::CsvChannelProvider* csvProvider = nullptr;
 
+    // Non-owning, into channelManager. Kept so the main loop can watch epochChanged() and
+    // rebuild when the publisher's channel list changes underneath us.
+    net::NetworkChannelProvider* netProvider = nullptr;
+
     // One per entry in the "lap_timer" config section, in config orders
     std::vector<lap_timer::LapTimer*> lapTimers;
+
+    // One per entry in the "accumulators" config section, in config order
+    std::vector<data::RolloverAccumulator*> accumulators;
 };
 
 // Builds a full DashState from an already-parsed config. Touches no globals and leaves

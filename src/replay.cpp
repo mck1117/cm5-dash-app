@@ -1,6 +1,7 @@
 #include "app/config_validate.h"
 #include "data/builtin_channels.h"
 #include "data/channel_manager.h"
+#include "data/rollover_accumulator.h"
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
 #include "log/logger.h"
@@ -75,6 +76,17 @@ int runReplay(const nlohmann::json& config, bool realtime)
         }
     }
 
+    // Set up accumulators (optional; one per entry when the section is an array)
+    std::vector<data::RolloverAccumulator*> accumulators;
+    if (config.contains("accumulators"))
+    {
+        for (auto& accumulator : data::makeAccumulators(config.at("accumulators"), *channelManager))
+        {
+            accumulators.push_back(accumulator.get());
+            channelManager->add(std::move(accumulator));
+        }
+    }
+
     // Set up racecapture upload (optional)
     std::optional<logging::RaceCaptureUploader> racecapture;
     if (realtime && config.contains("racecapture"))
@@ -132,6 +144,11 @@ int runReplay(const nlohmann::json& config, bool realtime)
             {
                 lapTimer->update(simTime);
             }
+        }
+
+        for (auto* accumulator : accumulators)
+        {
+            accumulator->update();
         }
 
         logger.step();

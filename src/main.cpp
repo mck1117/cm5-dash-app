@@ -1,8 +1,10 @@
 #include "app/config_validate.h"
 #include "app/dash_state.h"
 #include "data/builtin_channels.h"
+#include "data/rollover_accumulator.h"
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
+#include "net/network_channel_provider.h"
 #include "ui/secondary_viewport.h"
 #include "ui/text.h"
 
@@ -285,6 +287,57 @@ int main(int argc, char** argv)
         secondaryViewport.emplace(lastConfig.at("overlay"), *state->channelManager, state->lapTimers);
     }
 
+    // Rebuilds live state from `parsed`. Taken by value because one caller passes lastConfig
+    // itself, which this assigns to. Shared by the two things that can invalidate the current
+    // state: the config file changing on disk, and a network publisher's channel list changing.
+    auto rebuild = [&](nlohmann::json parsed, std::vector<std::string>& messages)
+    {
+        // Only touch live state once the new config is known-parseable: release the pipe fd
+        // before reload destroys the viewport so ffmpeg's read end stays open across the
+        // reload.
+        int inheritedFd = -1;
+        if (secondaryViewport)
+        {
+            inheritedFd = secondaryViewport->releasePipe();
+        }
+        secondaryViewport.reset();
+
+        auto outcome = applyConfig(state, parsed, lastGoodConfig, messages);
+        if (outcome == ApplyOutcome::Applied)
+        {
+            lastGoodConfig = parsed;
+            lastConfig = std::move(parsed);
+        }
+        else if (outcome == ApplyOutcome::RevertedToFallback)
+        {
+            lastConfig = lastGoodConfig;
+        }
+
+        if (state)
+        {
+            applyFontConfig(lastConfig);
+
+            if (lastConfig.contains("overlay"))
+            {
+                secondaryViewport.emplace(
+                    lastConfig.at("overlay"), *state->channelManager, state->lapTimers, inheritedFd);
+                inheritedFd = -1; // ownership taken by new viewport
+            }
+        }
+
+        if (inheritedFd != -1)
+        {
+            close(inheritedFd); // overlay removed from config, or both builds failed
+        }
+    };
+
+    // A network publisher whose channel list changes invalidates the receiving provider's
+    // channels, and with them every gauge pointer and the log header -- so it forces the same
+    // full rebuild a config change does. Rate-limited because two publishers fighting over one
+    // port would otherwise rebuild the dash every frame.
+    constexpr auto kEpochRebuildInterval = std::chrono::seconds(5);
+    auto lastEpochRebuild = std::chrono::steady_clock::now() - kEpochRebuildInterval;
+
     // Debounce state for the mtime-triggered reload below.
     std::error_code initialEc;
     auto lastSeenTime = std::filesystem::last_write_time(filename, initialEc);
@@ -324,48 +377,23 @@ int main(int argc, char** argv)
 
                 if (parsed)
                 {
-                    // Only touch live state once the new config is known-parseable: release
-                    // the pipe fd before reload destroys the viewport so ffmpeg's read end
-                    // stays open across the reload.
-                    int inheritedFd = -1;
-                    if (secondaryViewport)
-                    {
-                        inheritedFd = secondaryViewport->releasePipe();
-                    }
-                    secondaryViewport.reset();
-
-                    auto outcome = applyConfig(state, *parsed, lastGoodConfig, messages);
-                    if (outcome == ApplyOutcome::Applied)
-                    {
-                        lastGoodConfig = *parsed;
-                        lastConfig = *parsed;
-                    }
-                    else if (outcome == ApplyOutcome::RevertedToFallback)
-                    {
-                        lastConfig = lastGoodConfig;
-                    }
-
-                    if (state)
-                    {
-                        applyFontConfig(lastConfig);
-
-                        if (lastConfig.contains("overlay"))
-                        {
-                            secondaryViewport.emplace(
-                                lastConfig.at("overlay"), *state->channelManager, state->lapTimers, inheritedFd);
-                            inheritedFd = -1; // ownership taken by new viewport
-                        }
-                    }
-
-                    if (inheritedFd != -1)
-                    {
-                        close(inheritedFd); // overlay removed from config, or both builds failed
-                    }
+                    rebuild(*parsed, messages);
                 }
                 // else: validation failed outright, live state and the viewport are untouched.
 
                 configErrors = std::move(messages);
             }
+        }
+
+        if (state && state->netProvider && state->netProvider->epochChanged() &&
+            std::chrono::steady_clock::now() - lastEpochRebuild >= kEpochRebuildInterval)
+        {
+            lastEpochRebuild = std::chrono::steady_clock::now();
+            std::cout << "Network channel list changed, rebuilding..." << std::endl;
+
+            std::vector<std::string> messages;
+            rebuild(lastConfig, messages);
+            configErrors = std::move(messages);
         }
 
         if (state && state->builtinChannels)
@@ -382,6 +410,11 @@ int main(int argc, char** argv)
             for (auto* lapTimer : state->lapTimers)
             {
                 lapTimer->update();
+            }
+
+            for (auto* accumulator : state->accumulators)
+            {
+                accumulator->update();
             }
         }
 

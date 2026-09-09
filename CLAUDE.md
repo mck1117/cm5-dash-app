@@ -65,6 +65,10 @@ Or from the build directory:
    - `BuiltinChannels`: Provides system uptime and time channels (updated each frame)
    - `CsvChannelProvider`: Plays back recorded CSV data for testing/development (supports variable rate, skip, field filtering)
    - `LapTimer`: Calculates lap timing from GPS position using spline-based track model
+   - `RolloverAccumulator`: Unwraps a wrapping counter channel from any other provider into a
+     monotonically increasing total channel (see Rollover Accumulators below)
+   - `net::NetworkChannelProvider`: Receives channels broadcast by another raydash instance over
+     the local network (see Network Channels below)
 
 2. **ChannelManager** - Composite pattern that aggregates multiple providers and looks up channels by name
 
@@ -111,7 +115,10 @@ Or from the build directory:
      debug view. It is not configurable, so page indices in `pages` are unaffected, but the page
      count (and therefore selector clamping and next/prev wrap) includes it.
 
-5. **Logger** - Writes all channels to CSV with date-based filename. Supports two modes:
+5. **net::ChannelPublisher** - The transmit half of the above: broadcasts every channel of a
+   `ChannelProvider` as UDP datagrams. Not a provider itself; like `Logger` it consumes one.
+
+6. **Logger** - Writes all channels to CSV with date-based filename. Supports two modes:
    - **Threaded**: Background thread samples at configurable rate (default 10Hz), used by `raydash`
    - **Stepped**: No thread, caller drives via `step()`, used by `rayreplay` and unit tests
 
@@ -122,6 +129,7 @@ The application is entirely configured via JSON:
   - `can`: Array of CAN interfaces with message definitions (ID, bit positions, data types, scaling)
   - `lm-sensors`: Array of system sensor mappings (chip, feature, name)
   - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`)
+  - `net`: Channels received from another raydash instance's `broadcast` section
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
 - **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under
   providers). Either one object, or an array of them to run several timers at once — one per
@@ -139,6 +147,11 @@ The application is entirely configured via JSON:
     is the list of traces, each `{ "channel", "min", "max", "color" }` with an optional
     `label` for the legend. `line_width` and `show_labels` are optional.
   - Formatters support `type` ("decimal" or "time") and `digits`
+- **broadcast**: Publishes every channel to the local network for another raydash instance to
+  receive (see Network Channels below). Top-level, not under providers -- it consumes channels
+  rather than producing them.
+- **accumulators**: Unwraps a rolling counter channel into a monotonically increasing total (see
+  Rollover Accumulators below). Either one object, or an array of them.
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
 The config file is hot-reloadable - changes are detected and applied without restarting.
@@ -211,6 +224,80 @@ Each timer is an independent `ChannelProvider` with its own lap state, so severa
 against the same track from different position sources. `makeLapTimers()` builds them all from the
 `lap_timer` section (object or array); `main.cpp`/`replay.cpp` drive every one per frame or row.
 
+### Rollover Accumulators
+
+Some CAN signals are rolling counters: they count up over a fixed range (e.g. litres of fuel
+injected since the counter last wrapped) and then reset back to their minimum rather than
+continuing to grow, because the field is too narrow to hold a whole trip's worth of value.
+Summing raw deltas from such a channel misreads every wrap as a huge negative (or positive) jump.
+
+`RolloverAccumulator` fixes this generically, independent of where the source channel comes from
+(CAN, CSV, another accumulator, ...): each `update()` diffs the source's current value against its
+previous sample, and treats a decrease as exactly one wrap, correcting it by adding the counter's
+period (`max - min`) before adding it to a running total, which it publishes as a new channel. A
+decrease still present after that correction is treated as noise (source jumped backward by more
+than a full period) and ignored, so the total never goes backward. An optional `resetChannel`
+zeroes the total on a rising edge, the same convention `lap_timer`'s `resetChannel` uses.
+
+The source going stale (engine off, CAN dropout) is deliberately *not* treated as a wrap: we have
+no idea what the counter did while it was unreachable, and a real ECU power cycle often resets it
+near zero, which would otherwise look exactly like a wrap and add a bogus ~period to the total. So
+any gap rebaselines instead -- the sample right after a gap sets the new baseline but contributes
+no delta -- while the published total itself keeps reading its last known value across the gap,
+however long it lasts, rather than timing out just because the source did. Turn the engine off
+mid-drive and the total holds; restart and it resumes from there, not from a spurious jump.
+
+```json
+"accumulators": [
+  {
+    "name": "FuelUsed",
+    "source": "FuelInjectedRollingCount",
+    "max": 2.0,
+    "resetChannel": "FuelResetButton"
+  }
+]
+```
+
+`unit`/`digits` default to the source channel's own; `min` defaults to 0; `timeoutMs` (default
+500) is the published total channel's own `TimeoutChannel` timeout, which in practice only matters
+if `update()` itself stops being called (the process wedged) -- every normal tick republishes the
+total regardless of the source's state, so it doesn't expire just because the source did.
+`makeAccumulators()` builds them all from the `accumulators` section (object or array, same
+convention as `lap_timer`); `main.cpp`/`replay.cpp` drive every one's `update()` per frame or row,
+after lap timers so an accumulator can source from lap-timer-published channels too.
+
+### Network Channels
+
+Two raydash instances can share channels over the local network: one publishes every channel it
+has, the other receives them as an ordinary `ChannelProvider`. The case this exists for is a
+second computer in the car -- the dash has CAN and the display, a streamer box composites the
+live-stream overlay and has neither.
+
+`docs/network_channels.md` is the full spec (wire format, framing, failure modes). The parts that
+matter when working on the rest of the codebase:
+
+- Transport is **UDP broadcast** on one configured interface, MessagePack-encoded, one datagram
+  per frame. Metadata frames (channel names/units/digits) go out at `metadataRate`, data frames
+  (every channel's current value) at `rate`. Nothing is connection-oriented: the publisher sends
+  whether or not anyone is listening, and a lost datagram costs one sample.
+- `interface` is required whenever the machine has more than one up, broadcast-capable interface;
+  the publisher constructor throws rather than guessing, and `applyConfig()` falls back.
+- Data frames identify channels **positionally**, bound to an **epoch** -- a hash of the whole
+  channel list. `NetworkChannelProvider`'s channel list is fixed at construction because gauges
+  hold raw `Channel*` and `Logger` snapshots the list for its CSV header. A metadata set with a
+  different epoch therefore sets `epochChanged()`, and `main.cpp` rebuilds the whole `DashState`
+  from the current config -- the same path a config file change takes, rate-limited to one rebuild
+  per five seconds. The same mechanism covers a publisher appearing after the receiver did.
+- A value the publisher doesn't have is sent as an explicit null, so the receiver clears that
+  channel within a frame instead of waiting out its own timeout.
+- `src/net/protocol.{h,cpp}` is pure -- no sockets, no threads -- in the same spirit as
+  `ui::layout::resolve()`, so the whole wire format is testable without a network.
+
+```json
+"broadcast": { "interface": "eth0", "port": 7373, "rate": 30 },
+"providers": { "net": { "port": 7373 } }
+```
+
 ### CSV Playback
 
 `CsvChannelProvider` enables testing and development without live CAN data:
@@ -249,7 +336,8 @@ src/
 ├── data/
 │   ├── channel.h            - Channel interface and TimeoutChannel
 │   ├── channel_manager.h    - ChannelProvider composite pattern
-│   └── builtin_channels.*   - System time/uptime channels
+│   ├── builtin_channels.*   - System time/uptime channels
+│   └── rollover_accumulator.* - Unwraps a wrapping counter channel into a running total
 ├── io/
 │   ├── can_channel_provider.* - CAN bus reading and message decoding
 │   ├── can.h                 - CAN frame structures
@@ -262,6 +350,11 @@ src/
 │   └── coordinate_converter.h - GPS to local coordinate conversion
 ├── log/
 │   └── logger.*             - CSV data logging
+├── net/
+│   ├── protocol.*           - MessagePack wire format for network channels (pure, no sockets)
+│   ├── interfaces.*         - Broadcast interface enumeration and selection
+│   ├── channel_publisher.*  - Transmit side: broadcasts a ChannelProvider's channels
+│   └── network_channel_provider.* - Receive side: channels from another raydash instance
 └── ui/
     ├── pager.*              - Page management
     ├── page.*               - Single page of gauges

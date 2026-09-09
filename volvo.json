@@ -2,7 +2,14 @@
     "$schema": "config.schema.json",
     "font": "/home/pi/source/cm5-dash-app/assets/B612-Regular.ttf",
     "log": {
+        "dir": "/home/pi/logs/",
         "rate": 50
+    },
+    "broadcast": {
+        "interface": "eth0",
+        "rate": 20,
+        "metadataRate": 1,
+        "port": 7373
     },
     "providers": {
         "gpsd": {},
@@ -15,21 +22,23 @@
                         "channels": [
                             {
                                 "name": "gps_rc.latitude",
+                                "unit": "deg",
                                 "bitpos": 0,
                                 "length": 32,
-                                "big_endian": false,
-                                "digits": 8,
                                 "factor": 1e-7,
-                                "type": "signed"
+                                "type": "signed",
+                                "big_endian": false,
+                                "digits": 8
                             },
                             {
                                 "name": "gps_rc.longitude",
+                                "unit": "deg",
                                 "bitpos": 32,
                                 "length": 32,
-                                "big_endian": false,
-                                "digits": 8,
                                 "factor": -1e-7,
-                                "type": "signed"
+                                "type": "signed",
+                                "big_endian": false,
+                                "digits": 8
                             }
                         ]
                     },
@@ -487,6 +496,11 @@
                                 "name": "FuelResetButton",
                                 "bitpos": 40,
                                 "length": 1
+                            },
+                            {
+                                "name": "SteerLevel",
+                                "bitpos": 56,
+                                "length": 4
                             }
                         ]
                     },
@@ -523,6 +537,15 @@
             }
         ]
     },
+    "accumulators": [
+        {
+            "name": "FuelUsed",
+            "source": "FuelInjectedRollingCount",
+            "max": 2.0,
+            "unit": "L",
+            "digits": 2
+        }
+    ],
     "lap_timer": [
         {
             "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
@@ -557,8 +580,8 @@
                     {
                         "channel": "EngineSpeed",
                         "type": "shift_lights",
-                        "min": 4000,
-                        "max": 5800,
+                        "min": 5000,
+                        "max": 7100,
                         "count": 12
                     },
                     {
@@ -571,7 +594,7 @@
                     {
                         "type": "grid",
                         "rows": 2,
-                        "cols": 3,
+                        "cols": 4,
                         "gap": 12,
                         "padding": 12,
                         "children": [
@@ -617,6 +640,27 @@
                                     "type": "time",
                                     "digits": 1
                                 }
+                            },
+                            {
+                                "type": "history_graph",
+                                "rowSpan": 2,
+                                "seconds": 12,
+                                "channels": [
+                                    {
+                                        "channel": "Brake Pressure (Input)",
+                                        "label": "BRP",
+                                        "min": 0,
+                                        "max": 75,
+                                        "color": "red"
+                                    },
+                                    {
+                                        "channel": "AccelPedal",
+                                        "label": "THR",
+                                        "min": 0,
+                                        "max": 100,
+                                        "color": "green"
+                                    }
+                                ]
                             }
                         ]
                     },
@@ -666,14 +710,16 @@
                             },
                             {
                                 "type": "tape_gauge",
-                                "channel": "LambdaTemperature",
-                                "label": "LAMBDA T",
+                                "channel": "FuelUsed",
+                                "label": "Fuel Used",
                                 "show_value": true,
-                                "min": 700,
-                                "max": 860,
-                                "normal_min": 760,
-                                "high_warning": 800,
-                                "high_critical": 840
+                                "min": 0,
+                                "max": 80,
+                                "normal_max": 0,
+                                "high_warning": 70,
+                                "format": {
+                                    "digits": 1
+                                }
                             },
                             {
                                 "type": "tape_gauge",
@@ -689,12 +735,9 @@
                                 }
                             },
                             {
-                                "type": "tape_gauge",
-                                "channel": "Brake Pressure (Input)",
-                                "label": "BRAKE P",
-                                "show_value": true,
-                                "min": 0,
-                                "max": 80
+                                "type": "digital_gauge",
+                                "channel": "SteerLevel",
+                                "label": "STEER LEVEL"
                             },
                             {
                                 "type": "tape_gauge",
