@@ -1,9 +1,5 @@
 {
     "$schema": "config.schema.json",
-    "log": {
-        "rate": 50,
-        "dir": "/home/pi/logs"
-    },
     "providers": {
         "net": {
             "port": 7373
