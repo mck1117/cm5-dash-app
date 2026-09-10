@@ -552,7 +552,9 @@
                                 "name": "OilPressInt",
                                 "bitpos": 0,
                                 "length": 16,
-                                "big_endian": false
+                                "big_endian": false,
+                                "factor": 0.0023577236,
+                                "offset": -1.6504065
                             }
                         ]
                     },
@@ -748,8 +750,21 @@
                             },
                             {
                                 "type": "tape_gauge",
-                                "channel": "OilPress",
+                                "channel": "OilPressInt",
                                 "label": "OIL P",
+                                "show_value": true,
+                                "min": 0,
+                                "max": 8,
+                                "low_critical": 1,
+                                "low_warning": 2,
+                                "format": {
+                                    "digits": 1
+                                }
+                            },
+                            {
+                                "type": "tape_gauge",
+                                "channel": "OilPress",
+                                "label": "OIL P ECU",
                                 "show_value": true,
                                 "min": 0,
                                 "max": 8,
@@ -768,19 +783,6 @@
                                 "max": 80,
                                 "normal_max": 0,
                                 "high_warning": 70,
-                                "format": {
-                                    "digits": 1
-                                }
-                            },
-                            {
-                                "type": "tape_gauge",
-                                "channel": "OilPress",
-                                "label": "OIL P",
-                                "show_value": true,
-                                "min": 0,
-                                "max": 8,
-                                "low_critical": 1,
-                                "low_warning": 2,
                                 "format": {
                                     "digits": 1
                                 }
@@ -831,10 +833,10 @@
                 ]
             },
             {
-                "channel": "OilPress",
+                "channel": "OilPressInt",
                 "text": "OIL PRESS LOW",
                 "level": "critical",
-                "below": 3,
+                "below": 2,
                 "delayMs": 500,
                 "and": [
                     {
