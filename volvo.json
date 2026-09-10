@@ -535,7 +535,8 @@
                             {
                                 "name": "SteerLevel",
                                 "bitpos": 56,
-                                "length": 4
+                                "length": 4,
+                                "big_endian": false
                             }
                         ]
                     }
@@ -550,7 +551,21 @@
                             {
                                 "name": "OilPressInt",
                                 "bitpos": 0,
-                                "length": 16
+                                "length": 16,
+                                "big_endian": false
+                            }
+                        ]
+                    },
+                    {
+                        "id": 1282,
+                        "channels": [
+                            {
+                                "name": "DashIgnVoltage",
+                                "bitpos": 0,
+                                "length": 16,
+                                "big_endian": false,
+                                "factor": 0.001,
+                                "digits": 1
                             }
                         ]
                     }
@@ -777,7 +792,7 @@
                             },
                             {
                                 "type": "tape_gauge",
-                                "channel": "PmuVoltage",
+                                "channel": "DashIgnVoltage",
                                 "label": "V BATT",
                                 "show_value": true,
                                 "min": 10,
@@ -846,15 +861,16 @@
                 "below": 2.5
             },
             {
-                "channel": "PmuVoltage",
-                "below": 13.5,
+                "text": "VOLTAGE LOW",
+                "channel": "DashIgnVoltage",
+                "below": 13.3,
                 "and": [
                     {
                         "channel": "EngineSpeed",
                         "above": 500
                     }
                 ],
-                "delayMs": 1000
+                "delayMs": 6000
             },
             {
                 "text": "ACC PEDAL FAIL",
