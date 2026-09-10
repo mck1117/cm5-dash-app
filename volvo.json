@@ -503,27 +503,6 @@
                                 "length": 4
                             }
                         ]
-                    },
-                    {
-                        "id": 400,
-                        "channels": [
-                            {
-                                "name": "Lambda",
-                                "digits": 2,
-                                "bitpos": 16,
-                                "length": 16,
-                                "big_endian": false,
-                                "factor": 0.0001
-                            },
-                            {
-                                "name": "LambdaTemperature",
-                                "unit": "C",
-                                "digits": 0,
-                                "bitpos": 32,
-                                "length": 16,
-                                "big_endian": false
-                            }
-                        ]
                     }
                 ]
             }
@@ -788,18 +767,6 @@
                     {
                         "channel": "EngineSpeed",
                         "above": 2000
-                    }
-                ]
-            },
-            {
-                "channel": "Lambda",
-                "text": "lambda lean",
-                "level": "info",
-                "above": 1.1,
-                "and": [
-                    {
-                        "channel": "EngineSpeed",
-                        "above": 500
                     }
                 ]
             },
