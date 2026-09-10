@@ -1,6 +1,10 @@
 [Unit]
 Description=cm5dash
 After=basic.target
+# Wants, not Requires: if slcan0 never comes up (bridge unplugged, etc.) we
+# still want the dash to start and show whatever it can, rather than none.
+Wants=slcan.service
+After=slcan.service
 
 [Service]
 Type=simple
