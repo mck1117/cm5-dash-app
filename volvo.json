@@ -498,6 +498,41 @@
                                 "length": 1
                             },
                             {
+                                "name": "DashPageNextButton",
+                                "bitpos": 41,
+                                "length": 1
+                            },
+                            {
+                                "name": "HeadlightsOn",
+                                "bitpos": 42,
+                                "length": 1
+                            },
+                            {
+                                "name": "WipersOn",
+                                "bitpos": 43,
+                                "length": 1
+                            },
+                            {
+                                "name": "DashAckButton",
+                                "bitpos": 44,
+                                "length": 1
+                            },
+                            {
+                                "name": "YeetButton",
+                                "bitpos": 45,
+                                "length": 1
+                            },
+                            {
+                                "name": "RadioPtt",
+                                "bitpos": 46,
+                                "length": 1
+                            },
+                            {
+                                "name": "DashPagePrevButton",
+                                "bitpos": 47,
+                                "length": 1
+                            },
+                            {
                                 "name": "SteerLevel",
                                 "bitpos": 56,
                                 "length": 4
@@ -560,6 +595,12 @@
             "resetChannel": "FuelResetButton"
         }
     ],
+    "pager": {
+        "mode": "next_prev",
+        "next": "DashPageNextButton",
+        "prev": "DashPagePrevButton",
+        "wrap": false
+    },
     "pages": [
         {
             "name": "main",
@@ -759,6 +800,7 @@
         }
     ],
     "annunciator": {
+        "ackChannel": "DashAckButton",
         "channels": [
             {
                 "channel": "OilPress",
