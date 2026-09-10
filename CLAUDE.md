@@ -281,7 +281,11 @@ matter when working on the rest of the codebase:
   (every channel's current value) at `rate`. Nothing is connection-oriented: the publisher sends
   whether or not anyone is listening, and a lost datagram costs one sample.
 - `interface` is required whenever the machine has more than one up, broadcast-capable interface;
-  the publisher constructor throws rather than guessing, and `applyConfig()` falls back.
+  auto-selection throws from the constructor rather than guessing, and `applyConfig()` falls back.
+  A *named* interface, though, need not exist yet: `dash.service` starts `After=basic.target`, so
+  raydash routinely boots before `eth0` does. The publisher resolves a named interface on its own
+  thread and retries every two seconds, so the constructor never fails for a network that hasn't
+  come up -- and the same loop follows the interface down, back up, and to a new DHCP address.
 - Data frames identify channels **positionally**, bound to an **epoch** -- a hash of the whole
   channel list. `NetworkChannelProvider`'s channel list is fixed at construction because gauges
   hold raw `Channel*` and `Logger` snapshots the list for its CSV header. A metadata set with a
