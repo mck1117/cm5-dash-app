@@ -537,7 +537,8 @@
             "source": "FuelInjectedRollingCount",
             "max": 2.0,
             "unit": "L",
-            "digits": 2
+            "digits": 2,
+            "resetChannel": "FuelResetButton"
         }
     ],
     "lap_timer": [
