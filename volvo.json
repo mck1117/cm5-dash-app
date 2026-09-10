@@ -755,8 +755,8 @@
                                 "show_value": true,
                                 "min": 0,
                                 "max": 8,
-                                "low_critical": 1,
-                                "low_warning": 2,
+                                "low_critical": 1.5,
+                                "low_warning": 2.5,
                                 "format": {
                                     "digits": 1
                                 }
@@ -768,8 +768,8 @@
                                 "show_value": true,
                                 "min": 0,
                                 "max": 8,
-                                "low_critical": 1,
-                                "low_warning": 2,
+                                "low_critical": 1.5,
+                                "low_warning": 2.5,
                                 "format": {
                                     "digits": 1
                                 }
@@ -823,7 +823,7 @@
                 "channel": "OilPress",
                 "text": "OIL PRESS LOW",
                 "level": "critical",
-                "below": 1,
+                "below": 2,
                 "delayMs": 500,
                 "and": [
                     {
