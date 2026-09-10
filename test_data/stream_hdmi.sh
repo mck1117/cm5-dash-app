@@ -10,7 +10,9 @@ OVERLAY_HEIGHT=200
 REAR_CAM_HEIGHT=250
 
 v4l2-ctl -d $MAIN_CAM --set-ctrl=auto_exposure=1
-v4l2-ctl -d $MAIN_CAM --set-ctrl=exposure_time_absolute=5
+v4l2-ctl -d $MAIN_CAM --set-ctrl=exposure_time_absolute=25
+
+sleep 1
 
 # Audio runs in its own process, not through ffmpeg. Putting the ALSA sink in the
 # same ffmpeg that drives /dev/fb0 serialises them: a blocking snd_pcm_writei
@@ -18,6 +20,7 @@ v4l2-ctl -d $MAIN_CAM --set-ctrl=exposure_time_absolute=5
 # cameras overrun (corrupted buffers / "EOI missing"). alsaloop also resamples
 # adaptively to absorb the drift between the USB mic clock and the HDMI i2s clock,
 # which ffmpeg's alsa muxer does not do.
+amixer -c 2 -q cset numid=3 60
 alsaloop -C $MIC -P $HDMI_AUDIO -r 48000 -c 2 -f S16_LE -t 100000 -S 5 &
 ALSALOOP_PID=$!
 trap 'kill $ALSALOOP_PID 2>/dev/null' EXIT
