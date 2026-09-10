@@ -8,7 +8,7 @@
     "broadcast": {
         "interface": "eth0",
         "rate": 20,
-        "metadataRate": 1,
+        "metadataRate": 2,
         "port": 7373
     },
     "providers": {
@@ -803,7 +803,7 @@
                             {
                                 "type": "digital_gauge",
                                 "channel": "VehicleSpeed",
-                                "label": "SPD",
+                                "label": "SPEED",
                                 "format": {
                                     "digits": 0
                                 }
