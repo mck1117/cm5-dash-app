@@ -856,9 +856,9 @@
                 "above": 105
             },
             {
-                "channel": "gps.mode",
+                "channel": "gps.latitude",
                 "text": "GPS FAIL",
-                "below": 2.5
+                "invalid": true
             },
             {
                 "text": "VOLTAGE LOW",
@@ -878,12 +878,12 @@
                 "channel": "AccelPedalValid",
                 "equals": 0
             },
-            {
-                "text": "CLUTCH POS FAIL",
-                "level": "warn",
-                "channel": "ClutchPedalPositionValid",
-                "equals": 0
-            },
+            // {
+            //     "text": "CLUTCH POS FAIL",
+            //     "level": "warn",
+            //     "channel": "ClutchPedalPositionValid",
+            //     "equals": 0
+            // },
             {
                 "text": "TPS FAIL",
                 "level": "critical",
