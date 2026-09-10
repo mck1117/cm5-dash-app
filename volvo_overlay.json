@@ -3,7 +3,7 @@
     "providers": {
         "net": {
             "port": 7373,
-            "discoveryTimeoutMs": 100
+            "discoveryTimeoutMs": 800
         },
         "lm-sensors": [
             {
@@ -21,7 +21,7 @@
         "layout": {
             "type": "grid",
             "rows": 2,
-            "cols": 4,
+            "cols": 5,
             "gap": 18,
             "padding": 18,
             "children": [
@@ -58,37 +58,70 @@
                     }
                 },
                 {
+                    "type": "tape_gauge",
                     "channel": "CoolantTemp",
-                    "label": "Eng T",
-                    "width": 0.22,
-                    "height": 0.45,
+                    "label": "ENG T",
+                    "show_value": true,
+                    "min": 60,
+                    "max": 120,
+                    "normal_min": 70,
+                    "high_warning": 100,
+                    "high_critical": 110,
                     "format": {
                         "digits": 0
                     }
                 },
                 {
-                    "channel": "OilPress",
-                    "label": "Oil P",
-                    "width": 0.22,
-                    "height": 0.45
+                    "type": "tape_gauge",
+                    "channel": "OilPressInt",
+                    "label": "OIL P",
+                    "show_value": true,
+                    "min": 0,
+                    "max": 8,
+                    "low_critical": 1,
+                    "low_warning": 2,
+                    "format": {
+                        "digits": 1
+                    }
+                },
+                {
+                    "type": "tape_gauge",
+                    "channel": "FuelUsed",
+                    "label": "Fuel Used",
+                    "show_value": true,
+                    "min": 0,
+                    "max": 80,
+                    "normal_max": 0,
+                    "high_warning": 70,
+                    "format": {
+                        "digits": 1
+                    }
+                },
+                {
+                    "type": "digital_gauge",
+                    "channel": "VehicleSpeed",
+                    "label": "SPEED",
+                    "format": {
+                        "digits": 0
+                    }
                 },
                 {
                     "type": "history_graph",
                     "row": 1,
-                    "col": 4,
+                    "col": 5,
                     "rowSpan": 2,
-                    "seconds": 8,
+                    "seconds": 10,
                     "channels": [
                         {
                             "channel": "Brake Pressure (Input)",
-                            "label": "BRP",
+                            "label": "BRAKE",
                             "min": 0,
                             "max": 75,
                             "color": "red"
                         },
                         {
                             "channel": "AccelPedal",
-                            "label": "THR",
+                            "label": "THROTTLE",
                             "min": 0,
                             "max": 100,
                             "color": "green"
