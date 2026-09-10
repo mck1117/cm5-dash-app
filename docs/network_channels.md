@@ -32,6 +32,28 @@ with more than one it is required, and the dash refuses the config rather than g
 network the telemetry should go out on (the error names the candidates). `rate` is the data frame
 rate in Hz, `metadataRate` defaults to 2 Hz, and `maxPayload` defaults to 1400 bytes.
 
+**A named interface does not have to exist yet.** `dash.service` runs `After=basic.target` —
+deliberately, so the driver's display comes up without waiting on DHCP — which means raydash
+routinely starts before `eth0` does. A publisher that insisted on its interface at construction
+would throw, `applyConfig()` would fall back or fail, and the whole config would go down (no
+gauges, no logging) over a cable that came up a second later. So a named interface is resolved on
+the publish thread instead, and retried until it appears:
+
+```
+broadcast: eth0 is not up; waiting for it
+broadcast: publishing 143 channels (epoch db5465228f658e24) to 10.0.255.255:7373 on eth0 at 30 Hz
+```
+
+The same loop re-resolves every two seconds thereafter, so the publisher also survives the
+interface going down and coming back, and follows it to a new broadcast address if DHCP hands out
+a different lease. Ticks with nowhere to send are skipped, not queued — a stream of current values
+has nothing worth buffering.
+
+Auto-selection (no `interface`) is the one case that still fails at config load, because "which of
+these two interfaces did you mean" is not a question that waiting can answer. Once it has picked
+one, that name is pinned and treated exactly as though it had been configured, so it recovers from
+the interface disappearing the same way.
+
 On the streamer:
 
 ```json
@@ -67,8 +89,8 @@ right trade for telemetry, which is latest-value-wins state and not a message lo
 The publisher sends to the **selected interface's** broadcast address (e.g. `192.168.1.255`)
 rather than `255.255.255.255`, so the datagram leaves the interface that was chosen without
 needing `SO_BINDTODEVICE` and the privileges that wants. An interface only has to be `IFF_UP`, not
-`IFF_RUNNING` — a dash that boots before the streamer is plugged in still selects the right
-interface and sends into a cable nobody is on yet.
+`IFF_RUNNING` — a dash whose streamer box isn't plugged in yet still selects the right interface
+and sends into a cable nobody is on.
 
 ## Wire format
 
@@ -168,6 +190,9 @@ genuinely stale datagram and is dropped.
   merely useless rather than catastrophic. Give a second publisher its own port.
 - **No authentication, no encryption.** This is a private wire in a car. Don't bridge the port to
   a network you don't control, and be aware that a modem on the same subnet sees the broadcasts.
+- **Boot order doesn't matter.** Dash before streamer, streamer before dash, either before the
+  network: every combination converges. The publisher waits for its interface, and the receiver
+  rebuilds when metadata finally arrives.
 - **Bandwidth.** 100 channels at 30 Hz is roughly 30 kB/s, plus about 6 kB/s of metadata. On
   100 Mbit ethernet that is noise.
 - **Latency.** One hop on a local wire, under a millisecond, against a ~33 ms frame period —
@@ -186,9 +211,11 @@ genuinely stale datagram and is dropped.
 | `test/net_protocol_test.cpp` | Codec round-trips, epoch behaviour, slicing, junk rejection. |
 | `test/net_channels_test.cpp` | Publisher and provider end to end over loopback. |
 
-The tests reach loopback through `PublisherOptions::destinationOverride`, which is not exposed in
-`config.json`: it sends to one address instead of the interface broadcast, which also happens to
-be what a future unicast mode would want.
+Three `PublisherOptions` fields exist for tests and are not exposed in `config.json`:
+`destinationOverride` sends to one address instead of the interface broadcast (which is also what
+a future unicast mode would want), `interfaceLookup` replaces `getifaddrs()` so a test can bring
+an interface up, move it and take it away, and `resolveInterval` shortens the retry period so
+those tests don't wait out the real two seconds.
 
 ## Possible extensions
 

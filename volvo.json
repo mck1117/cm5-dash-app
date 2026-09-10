@@ -498,30 +498,74 @@
                                 "length": 1
                             },
                             {
+                                "name": "DashPageNextButton",
+                                "bitpos": 41,
+                                "length": 1
+                            },
+                            {
+                                "name": "HeadlightsOn",
+                                "bitpos": 42,
+                                "length": 1
+                            },
+                            {
+                                "name": "WipersOn",
+                                "bitpos": 43,
+                                "length": 1
+                            },
+                            {
+                                "name": "DashAckButton",
+                                "bitpos": 44,
+                                "length": 1
+                            },
+                            {
+                                "name": "YeetButton",
+                                "bitpos": 45,
+                                "length": 1
+                            },
+                            {
+                                "name": "RadioPtt",
+                                "bitpos": 46,
+                                "length": 1
+                            },
+                            {
+                                "name": "DashPagePrevButton",
+                                "bitpos": 47,
+                                "length": 1
+                            },
+                            {
                                 "name": "SteerLevel",
                                 "bitpos": 56,
-                                "length": 4
+                                "length": 4,
+                                "big_endian": false
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "interface": "slcan0",
+                "messages": [
+                    {
+                        "id": 1280,
+                        "channels": [
+                            {
+                                "name": "OilPressInt",
+                                "bitpos": 0,
+                                "length": 16,
+                                "big_endian": false
                             }
                         ]
                     },
                     {
-                        "id": 400,
+                        "id": 1282,
                         "channels": [
                             {
-                                "name": "Lambda",
-                                "digits": 2,
-                                "bitpos": 16,
+                                "name": "DashIgnVoltage",
+                                "bitpos": 0,
                                 "length": 16,
                                 "big_endian": false,
-                                "factor": 0.0001
-                            },
-                            {
-                                "name": "LambdaTemperature",
-                                "unit": "C",
-                                "digits": 0,
-                                "bitpos": 32,
-                                "length": 16,
-                                "big_endian": false
+                                "factor": 0.001,
+                                "digits": 1
                             }
                         ]
                     }
@@ -543,7 +587,8 @@
             "source": "FuelInjectedRollingCount",
             "max": 2.0,
             "unit": "L",
-            "digits": 2
+            "digits": 2,
+            "resetChannel": "FuelResetButton"
         }
     ],
     "lap_timer": [
@@ -565,6 +610,12 @@
             "resetChannel": "FuelResetButton"
         }
     ],
+    "pager": {
+        "mode": "next_prev",
+        "next": "DashPageNextButton",
+        "prev": "DashPagePrevButton",
+        "wrap": false
+    },
     "pages": [
         {
             "name": "main",
@@ -741,7 +792,7 @@
                             },
                             {
                                 "type": "tape_gauge",
-                                "channel": "PmuVoltage",
+                                "channel": "DashIgnVoltage",
                                 "label": "V BATT",
                                 "show_value": true,
                                 "min": 10,
@@ -764,6 +815,7 @@
         }
     ],
     "annunciator": {
+        "ackChannel": "DashAckButton",
         "channels": [
             {
                 "channel": "OilPress",
@@ -792,18 +844,6 @@
                 ]
             },
             {
-                "channel": "Lambda",
-                "text": "lambda lean",
-                "level": "info",
-                "above": 1.1,
-                "and": [
-                    {
-                        "channel": "EngineSpeed",
-                        "above": 500
-                    }
-                ]
-            },
-            {
                 "channel": "CoolantTemp",
                 "text": "CLT HOT",
                 "level": "warn",
@@ -816,20 +856,21 @@
                 "above": 105
             },
             {
-                "channel": "gps.mode",
+                "channel": "gps.latitude",
                 "text": "GPS FAIL",
-                "below": 2.5
+                "invalid": true
             },
             {
-                "channel": "PmuVoltage",
-                "below": 13.5,
+                "text": "VOLTAGE LOW",
+                "channel": "DashIgnVoltage",
+                "below": 13.3,
                 "and": [
                     {
                         "channel": "EngineSpeed",
                         "above": 500
                     }
                 ],
-                "delayMs": 1000
+                "delayMs": 6000
             },
             {
                 "text": "ACC PEDAL FAIL",
@@ -837,12 +878,12 @@
                 "channel": "AccelPedalValid",
                 "equals": 0
             },
-            {
-                "text": "CLUTCH POS FAIL",
-                "level": "warn",
-                "channel": "ClutchPedalPositionValid",
-                "equals": 0
-            },
+            // {
+            //     "text": "CLUTCH POS FAIL",
+            //     "level": "warn",
+            //     "channel": "ClutchPedalPositionValid",
+            //     "equals": 0
+            // },
             {
                 "text": "TPS FAIL",
                 "level": "critical",

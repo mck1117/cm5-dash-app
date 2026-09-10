@@ -11,8 +11,12 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <functional>
+#include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
+#include <vector>
 
 using namespace std::chrono_literals;
 
@@ -40,6 +44,37 @@ net::ProviderOptions receiverOn(uint16_t port, int discoveryTimeoutMs = 3000)
     options.timeoutMs = 60000; // long, so a slow test machine can't expire values mid-assert
     return options;
 }
+
+// A stand-in for getifaddrs(), so a test can bring an interface up, move it, and take it away.
+// Read on the publish thread and written from the test, hence the lock.
+class FakeInterfaces
+{
+public:
+    void set(std::vector<net::BroadcastInterface> interfaces)
+    {
+        std::scoped_lock lock(mutex_);
+        interfaces_ = std::move(interfaces);
+    }
+
+    void clear() { set({}); }
+
+    // Loopback addresses stand in for broadcast addresses: a receiver bound to INADDR_ANY sees
+    // datagrams sent to any of 127.0.0.0/8, so the whole publish path runs for real.
+    void up(const std::string& name, const std::string& address) { set({{name, address, address}}); }
+
+    std::function<std::vector<net::BroadcastInterface>()> lookup()
+    {
+        return [this]
+        {
+            std::scoped_lock lock(mutex_);
+            return interfaces_;
+        };
+    }
+
+private:
+    std::mutex mutex_;
+    std::vector<net::BroadcastInterface> interfaces_;
+};
 
 // Asks the kernel for a port nothing is using, so tests don't collide with each other or with a
 // dash running on the same machine.
@@ -251,5 +286,146 @@ TEST(NetChannelsTest, EnumeratedInterfacesAreUsable)
 
         // Whatever getifaddrs() reported, asking for it by name has to return it.
         EXPECT_EQ(net::selectBroadcastInterface(candidate.name).broadcast, candidate.broadcast);
+    }
+}
+
+// The case that broke on the car: systemd starts the dash before eth0 exists. Throwing here
+// would take the entire config down -- no gauges, no logging -- over a cable that comes up a
+// second later.
+TEST(NetChannelsTest, ANamedInterfaceThatIsNotUpYetIsNotAnError)
+{
+    net::PublisherOptions options;
+    options.port = freePort();
+    options.interfaceName = "definitely-not-an-interface";
+    options.resolveInterval = 20ms;
+
+    TestChannelProvider source;
+    source.addChannel("RPM", "rpm", 60000, 0);
+
+    net::ChannelPublisher publisher(source, options); // must not throw
+    EXPECT_FALSE(publisher.connected());
+    EXPECT_TRUE(publisher.destination().empty());
+    EXPECT_EQ(publisher.interfaceName(), "definitely-not-an-interface");
+}
+
+TEST(NetChannelsTest, PublishingStartsWhenTheNamedInterfaceComesUp)
+{
+    const uint16_t port = freePort();
+
+    FakeInterfaces interfaces; // starts empty: the network is not up yet
+
+    TestChannelProvider source;
+    auto* rpm = source.addChannel("RPM", "rpm", 60000, 0);
+    rpm->set(4200);
+
+    net::PublisherOptions options;
+    options.port = port;
+    options.interfaceName = "eth-test";
+    options.resolveInterval = 20ms;
+    options.rateHz = 200.0;
+    options.metadataRateHz = 100.0;
+    options.interfaceLookup = interfaces.lookup();
+
+    net::ChannelPublisher publisher(source, options);
+    ASSERT_FALSE(publisher.connected());
+
+    // A receiver that starts before the publisher can send anything finds no channels, exactly
+    // as it would if the dash weren't running at all.
+    net::NetworkChannelProvider receiver(receiverOn(port, 100));
+    ASSERT_TRUE(receiver.getChannels().empty());
+
+    interfaces.up("eth-test", "127.0.0.1");
+
+    ASSERT_TRUE(waitFor([&] { return publisher.connected(); }));
+    EXPECT_EQ(publisher.destination(), "127.0.0.1");
+
+    // And the receiver picks it up through the ordinary epoch-changed path.
+    EXPECT_TRUE(waitFor([&] { return receiver.epochChanged(); }));
+}
+
+TEST(NetChannelsTest, PublishingFollowsTheInterfaceAddressChanging)
+{
+    const uint16_t port = freePort();
+
+    FakeInterfaces interfaces;
+    interfaces.up("eth-test", "127.0.0.2");
+
+    TestChannelProvider source;
+    auto* rpm = source.addChannel("RPM", "rpm", 60000, 0);
+    rpm->set(1000);
+
+    net::PublisherOptions options;
+    options.port = port;
+    options.interfaceName = "eth-test";
+    options.resolveInterval = 20ms;
+    options.rateHz = 200.0;
+    options.metadataRateHz = 100.0;
+    options.interfaceLookup = interfaces.lookup();
+
+    net::ChannelPublisher publisher(source, options);
+    net::NetworkChannelProvider receiver(receiverOn(port));
+
+    const data::Channel* received = receiver.getChannel("RPM");
+    ASSERT_NE(received, nullptr);
+    ASSERT_EQ(publisher.destination(), "127.0.0.2");
+    ASSERT_TRUE(waitFor([&] { return received->get() == 1000.0; }));
+
+    // A new DHCP lease, or the interface coming back on a different network.
+    interfaces.up("eth-test", "127.0.0.1");
+
+    ASSERT_TRUE(waitFor([&] { return publisher.destination() == "127.0.0.1"; }));
+
+    rpm->set(2000);
+    EXPECT_TRUE(waitFor([&] { return received->get() == 2000.0; }));
+}
+
+TEST(NetChannelsTest, TheInterfaceGoingAwayDisconnectsAndIsPickedUpAgain)
+{
+    FakeInterfaces interfaces;
+    interfaces.up("eth-test", "127.0.0.1");
+
+    TestChannelProvider source;
+    source.addChannel("RPM", "rpm", 60000, 0);
+
+    net::PublisherOptions options;
+    options.port = freePort();
+    options.interfaceName = "eth-test";
+    options.resolveInterval = 20ms;
+    options.interfaceLookup = interfaces.lookup();
+
+    net::ChannelPublisher publisher(source, options);
+    ASSERT_TRUE(publisher.connected());
+
+    interfaces.clear();
+    ASSERT_TRUE(waitFor([&] { return !publisher.connected(); }));
+
+    interfaces.up("eth-test", "127.0.0.1");
+    EXPECT_TRUE(waitFor([&] { return publisher.connected(); }));
+}
+
+// Auto-selection is the one case that still has to fail at load time: waiting cannot answer
+// "which of these did you mean", and a background thread has no way to report it.
+TEST(NetChannelsTest, AutoSelectionStillFailsAtConstruction)
+{
+    FakeInterfaces interfaces;
+
+    net::PublisherOptions options;
+    options.port = freePort();
+    options.interfaceLookup = interfaces.lookup(); // unused by auto-selection, which asks the OS
+
+    TestChannelProvider source;
+    source.addChannel("RPM", "rpm", 60000, 0);
+
+    // Whether this machine has zero, one, or several real interfaces decides which way it goes;
+    // what matters is that the answer arrives now rather than never.
+    if (net::broadcastInterfaces().size() == 1)
+    {
+        net::ChannelPublisher publisher(source, options);
+        EXPECT_TRUE(publisher.connected());
+        EXPECT_FALSE(publisher.interfaceName().empty());
+    }
+    else
+    {
+        EXPECT_THROW(net::ChannelPublisher(source, options), std::runtime_error);
     }
 }

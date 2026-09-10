@@ -77,7 +77,14 @@ void GpsdChannelProvider::readLoop()
 
         int fixMode = data->fix.mode;
         mode_->set(fixMode);
-        satellites_->set(data->satellites_used);
+
+        // gpsd sends several SKY sentences per cycle; only some carry satellite counts, and the
+        // rest zero out satellites_used rather than leaving it at its last value, so this has to
+        // be gated on the SATELLITE_SET bit or the channel flickers between the real count and 0.
+        if (data->set & SATELLITE_SET)
+        {
+            satellites_->set(data->satellites_used);
+        }
 
         if (fixMode >= MODE_2D)
         {

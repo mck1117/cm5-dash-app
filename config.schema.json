@@ -518,7 +518,7 @@
       "additionalProperties": false,
       "properties": {
         "interface": {
-          "description": "Network interface to broadcast on, e.g. \"eth0\". Optional when exactly one up, broadcast-capable interface exists; required when there is more than one.",
+          "description": "Network interface to broadcast on, e.g. \"eth0\". Optional when exactly one up, broadcast-capable interface exists; required when there is more than one. A named interface need not be up yet: the publisher waits for it, and follows it down and back up.",
           "type": "string"
         },
         "port": {
