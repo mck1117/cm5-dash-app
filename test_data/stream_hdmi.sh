@@ -6,7 +6,7 @@ MIC=plughw:2,0
 HDMI_AUDIO=plughw:0,0
 
 OVERLAY_FPS=30
-OVERLAY_HEIGHT=200
+OVERLAY_HEIGHT=230
 REAR_CAM_HEIGHT=250
 
 v4l2-ctl -d $MAIN_CAM --set-ctrl=auto_exposure=1

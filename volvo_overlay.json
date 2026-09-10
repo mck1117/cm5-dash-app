@@ -16,7 +16,7 @@
     },
     "overlay": {
         "width": 1920,
-        "height": 200,
+        "height": 230,
         "pipe": "/tmp/stream_overlay",
         "layout": {
             "type": "grid",
