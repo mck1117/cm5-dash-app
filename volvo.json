@@ -505,6 +505,21 @@
                         ]
                     }
                 ]
+            },
+            {
+                "interface": "slcan0",
+                "messages": [
+                    {
+                        "id": 1280,
+                        "channels": [
+                            {
+                                "name": "OilPressInt",
+                                "bitpos": 0,
+                                "length": 16
+                            }
+                        ]
+                    }
+                ]
             }
         ],
         "lm-sensors": [
