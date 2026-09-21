@@ -122,6 +122,12 @@ Or from the build directory:
    - **Threaded**: Background thread samples at configurable rate (default 10Hz), used by `raydash`
    - **Stepped**: No thread, caller drives via `step()`, used by `rayreplay` and unit tests
 
+7. **Annunciator** - Warning-light system, independent of the channel pipeline
+   - `annunciator::Provider`: plug-in source polled once per frame, appends whatever is currently active
+   - `ChannelAnnunciatorProvider`: config-driven threshold conditions on channels
+   - `annunciator::Annunciator`: owns the providers, merges and orders the active list
+   - `ui::AnnunciatorPanel`: gauge (`"type": "annunciator"`) that renders the list as a grid of lights
+
 ### Configuration (config.json)
 
 The application is entirely configured via JSON:
@@ -152,6 +158,7 @@ The application is entirely configured via JSON:
   rather than producing them.
 - **accumulators**: Unwraps a rolling counter channel into a monotonically increasing total (see
   Rollover Accumulators below). Either one object, or an array of them.
+- **annunciator**: Warning conditions (top-level). `channels` is an array of threshold entries.
 - **log**: Logger configuration (`dir`, `rate` in Hz)
 
 The config file is hot-reloadable - changes are detected and applied without restarting.
@@ -302,6 +309,35 @@ matter when working on the rest of the codebase:
 "providers": { "net": { "port": 7373 } }
 ```
 
+### Annunciator Panel
+
+Shows warning text like "OIL P LOW" or "ENG HOT" as a grid of coloured lights.
+
+1. **Providers**: Anything implementing `annunciator::Provider` can contribute. `poll()` takes the current time so timing is testable, and is non-const because providers keep debounce/hold/latch state. New sources register in `reload()` in main.cpp.
+2. **Ordering**: Most severe level first (`critical` > `warn` > `info`), then ascending `priority` within a level, then alphabetically so the panel does not jitter between frames.
+3. **Update**: `Annunciator::update()` runs once per frame from the main loop, so timing keeps running even while the panel's page is not visible. The panel only reads the cached list.
+
+The built-in `ChannelAnnunciatorProvider` is configured under the top-level `annunciator` key:
+
+```json
+"annunciator": {
+    "channels": [
+        {"channel": "OilPress", "text": "OIL P LOW", "below": 20, "level": "critical", "priority": 0, "delayMs": 1000},
+        {"channel": "CoolantTemp", "text": "ENG HOT", "above": 110, "level": "critical", "priority": 10},
+        {"channel": "EpasFault", "text": "EPAS FAIL", "equals": 1, "level": "warn", "latch": true},
+        {"channel": "EngineSpeed", "text": "NO ECU", "invalid": true, "level": "info"}
+    ]
+}
+```
+
+Conditions (`above`, `below`, `equals`, `invalid`) are combined with AND, so `above` + `below` forms a window. `delayMs` debounces the condition on, `holdMs` keeps the light up after it clears, `latch` keeps it up until reload.
+
+The panel is placed like any other gauge, but takes no `channel`:
+
+```json
+{"type": "annunciator", "center_x": 0.5, "center_y": 0.9, "width": 0.9, "height": 0.15, "rows": 1, "columns": 3}
+```
+
 ### CSV Playback
 
 `CsvChannelProvider` enables testing and development without live CAN data:
@@ -337,6 +373,9 @@ matter when working on the rest of the codebase:
 src/
 ├── main.cpp                  - Entry point, config loading, main loop (raydash)
 ├── replay.cpp                - Headless CSV replay entry point (rayreplay)
+├── annunciator/
+│   ├── annunciator.*        - Annunciation types, Provider interface, ordering
+│   └── channel_annunciator_provider.* - Threshold conditions on channels
 ├── data/
 │   ├── channel.h            - Channel interface and TimeoutChannel
 │   ├── channel_manager.h    - ChannelProvider composite pattern
@@ -395,5 +434,7 @@ know how the gauge was positioned. Add the type name to the `knownTypes` set in
 `isContainer()`, and handle it in `checkContainer()` in `app/config_validate.cpp`.
 
 **New Channel Source**: Inherit from `ChannelProviderBase`, add factory logic in `reload()` function in main.cpp.
+
+**New Annunciation Source**: Inherit from `annunciator::Provider`, append to the vector in `poll()`, and register it with the `Annunciator` in `reload()` in main.cpp.
 
 **New Channel Property**: Add to Channel constructor and config JSON parsing; gauges access via Channel interface.
