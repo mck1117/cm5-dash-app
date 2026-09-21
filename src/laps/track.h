@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -78,6 +79,11 @@ struct SplineSegment
     // Arc length of this spline segment
     double arcLength = 0;
 
+    // Distance along this segment from its start to parameter u. Not u * arcLength: the
+    // parameter doesn't advance at a constant rate along the curve, and on a long segment
+    // between short neighbours the difference reaches tens of metres mid-segment.
+    double distanceAt(double u) const;
+
     // Evaluate spline position at t ∈ [0, 1]
     Vector2 evaluate(double t) const;
 
@@ -88,10 +94,9 @@ struct SplineSegment
     // Returns t value and distance
     ClosestPointResult closestPoint(Vector2 point) const;
 
-    // Compute arc length numerically
-    double computeArcLength() const;
-
 private:
+    // Fills arcTable_ and arcLength
+    void computeArcLength();
     // Combined computation of position, first derivative, and second derivative
     // at parameter u. More efficient than calling each separately.
     void evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C) const;
@@ -102,6 +107,10 @@ private:
     // Precomputed reciprocals of knot differences (avoid repeated divisions)
     double inv_t10_, inv_t21_, inv_t32_; // 1/(t1-t0), 1/(t2-t1), 1/(t3-t2)
     double inv_t20_, inv_t31_;           // 1/(t2-t0), 1/(t3-t1)
+
+    // Cumulative arc length at u = i / kArcTableIntervals, for distanceAt()
+    static constexpr size_t kArcTableIntervals = 32;
+    std::array<double, kArcTableIntervals + 1> arcTable_{};
 };
 
 struct FindPositionResult

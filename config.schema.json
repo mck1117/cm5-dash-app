@@ -642,7 +642,7 @@
       "additionalProperties": false,
       "properties": {
         "trackPath": {
-          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line",
+          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line, in driving order. The first point is the start/finish line; the track is always a closed loop.",
           "type": "string"
         },
         "prefix": {
@@ -672,7 +672,7 @@
           "exclusiveMinimum": 0
         },
         "filterTimeConstant": {
-          "description": "EMA filter time constant (seconds) applied to predicted lap time and delta channels",
+          "description": "EMA filter time constant (seconds) applied to the track speed, predicted lap time and delta channels. Should comfortably exceed the GPS update period.",
           "type": "number",
           "default": 0.2,
           "minimum": 0

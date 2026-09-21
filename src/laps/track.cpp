@@ -40,6 +40,8 @@ SplineSegment::SplineSegment(size_t id, Vector2 p0, Vector2 p1, Vector2 p2, Vect
     // Cache normalized tangents at endpoints for boundary blending
     tangentStart = derivative(0.0).normalize();
     tangentEnd = derivative(1.0).normalize();
+
+    computeArcLength();
 }
 
 // Centripetal Catmull-Rom spline evaluation using Barry-Goldman algorithm
@@ -159,22 +161,40 @@ void SplineSegment::evaluateAll(double u, Vector2& C, Vector2& dC, Vector2& d2C)
     d2C = (t2_ - t1_) * (t2_ - t1_) * d2C_dt2;
 }
 
-// Compute arc length using Simpson's rule with adaptive subdivision
-double SplineSegment::computeArcLength() const
+// Tabulate cumulative arc length at evenly spaced u, integrating |C'(u)| over each interval
+// with Simpson's rule
+void SplineSegment::computeArcLength()
 {
-    // Use 16 intervals for Simpson's rule integration
-    constexpr int n = 16;
-    double h = 1.0 / n;
-    double sum = derivative(0).magnitude() + derivative(1).magnitude();
+    constexpr double h = 1.0 / kArcTableIntervals;
 
-    for (int i = 1; i < n; i++)
+    arcTable_[0] = 0;
+    double speedStart = derivative(0).magnitude();
+    for (size_t i = 0; i < kArcTableIntervals; i++)
     {
-        double t = i * h;
-        double weight = (i % 2 == 0) ? 2.0 : 4.0;
-        sum += weight * derivative(t).magnitude();
+        double u = i * h;
+        double speedMid = derivative(u + h / 2).magnitude();
+        double speedEnd = derivative(u + h).magnitude();
+        arcTable_[i + 1] = arcTable_[i] + (h / 6.0) * (speedStart + 4.0 * speedMid + speedEnd);
+        speedStart = speedEnd;
     }
 
-    return (h / 3.0) * sum;
+    arcLength = arcTable_.back();
+}
+
+double SplineSegment::distanceAt(double u) const
+{
+    // Start from the nearest tabulated point at or below u, then integrate the rest of the way
+    // with one more Simpson step rather than interpolating linearly across the table interval
+    constexpr double h = 1.0 / kArcTableIntervals;
+
+    u = std::clamp(u, 0.0, 1.0);
+    size_t i = std::min(static_cast<size_t>(u * kArcTableIntervals), kArcTableIntervals - 1);
+    double u0 = i * h;
+
+    double speedStart = derivative(u0).magnitude();
+    double speedMid = derivative((u0 + u) / 2).magnitude();
+    double speedEnd = derivative(u).magnitude();
+    return arcTable_[i] + ((u - u0) / 6.0) * (speedStart + 4.0 * speedMid + speedEnd);
 }
 
 // Newton-Raphson iteration to find closest point on spline
@@ -263,7 +283,6 @@ static std::pair<std::vector<SplineSegment>, double> makeSplineSegments(const st
     for (auto& segment : segments)
     {
         segment.startDistance = totalLength;
-        segment.arcLength = segment.computeArcLength();
         totalLength += segment.arcLength;
     }
 
@@ -365,8 +384,7 @@ std::optional<FindPositionResult> TrackPositionFinder::findPosition(Vector2 poin
     lastSegment_ = bestSegment;
 
     // Compute distance along track
-    // For simplicity, use linear t -> arc length mapping (t ≈ arc fraction)
-    double distanceAlongTrack = bestSegment->startDistance + bestT * bestSegment->arcLength;
+    double distanceAlongTrack = bestSegment->startDistance + bestSegment->distanceAt(bestT);
     double trackFraction = distanceAlongTrack / totalLength_;
 
     // Compute signed cross-track distance

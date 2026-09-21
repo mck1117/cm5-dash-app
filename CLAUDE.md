@@ -215,17 +215,21 @@ to make that a compile error rather than a dangling read.
 
 ### Lap Timing System
 
-The lap timing system uses GPS position to calculate track position and lap times:
+`docs/lap_timer.md` is the full explanation (localization maths, line-crossing rules, prediction
+formulas, known edge cases). In brief, the lap timing system uses GPS position to calculate track
+position and lap times:
 
-1. **Track Model**: Uses Catmull-Rom splines with centripetal parameterization for smooth interpolation between track points. Track is defined as an array of [lat, lon] coordinates in config.
-2. **Position Finding**: Converts GPS to local coordinates, then finds closest point on spline to determine track fraction, distance from start, and cross-track error.
-3. **Predictive Timing**: Records elapsed time at fixed distance intervals during each lap. Compares current lap profile against best lap to predict finish time and show delta.
+1. **Track Model**: Uses Catmull-Rom splines with centripetal parameterization for smooth interpolation between track points. The track is a CSV of `lat,lon` points (`trackPath`), in driving order; the first point is the start/finish line and the loop is always closed.
+2. **Position Finding**: Converts GPS to local coordinates, then finds closest point on spline to determine track fraction, distance from start, and cross-track error. The segment search starts from the car's last segment; more than 20 m from the centreline counts as off track.
+3. **Predictive Timing**: Records elapsed time, cross-track and speed at fixed distance intervals during each lap. Compares current lap profile against best lap to predict finish time and show delta.
 
 Channels provided by LapTimer (`lap` here is the timer's `prefix`; every channel it publishes is
 named from it, so two timers never collide):
-- `lap.fraction`, `lap.distance`, `lap.crossTrack` - Track position
-- `lap.number`, `lap.current`, `lap.last`, `lap.best` - Lap counts and times
-- `lap.predicted`, `lap.delta` - Predictive timing vs best lap
+- `lap.positionX`, `lap.positionY` - Car position in track-local metres (valid even off track)
+- `lap.trackFraction`, `lap.distanceFromStart`, `lap.crossTrack` - Track position
+- `lap.number`, `lap.currentTime`, `lap.lastTime`, `lap.bestTime` - Lap counts and times
+- `lap.trackSpeed` - Speed along the centreline
+- `lap.predictedTime`, `lap.deltaFromBest`, `lap.crossTrackDelta`, `lap.dDeltaDt` - Predictive timing vs best lap
 
 Each timer is an independent `ChannelProvider` with its own lap state, so several can run at once
 against the same track from different position sources. `makeLapTimers()` builds them all from the
@@ -360,6 +364,13 @@ The panel is placed like any other gauge, but takes no `channel`:
 - ChannelProviders own Channels (unique_ptr)
 - UI gauges hold raw pointers to Channels (non-owning, safe due to lifetime guarantees)
 - Channels are non-copyable and non-movable to maintain pointer stability
+
+## Further Documentation
+
+Detailed design docs live in `docs/`; read the relevant one before changing that subsystem:
+
+- `docs/lap_timer.md` - Lap timer: on-track localization, lap timing, and prediction
+- `docs/network_channels.md` - Network channels: wire format, framing, failure modes
 
 ## Dependencies
 

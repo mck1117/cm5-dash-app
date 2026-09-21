@@ -19,6 +19,7 @@ target_sources(raydash_test
         rollover_accumulator_test.cpp
         shift_lights_test.cpp
         track_map_test.cpp
+        track_test.cpp
     )
 
 target_link_libraries(raydash_test
