@@ -12,7 +12,7 @@ After=slcan.service
 Type=simple
 User=@USER@
 Restart=on-failure
-ExecStart=@BUILD_DIR@/src/raydash @CONFIG@
+ExecStart=@PREFIX@/bin/raydash @CONFIG@
 
 [Install]
 WantedBy=multi-user.target
