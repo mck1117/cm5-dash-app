@@ -27,6 +27,34 @@ struct LapSample
 
 using LapProfile = std::vector<LapSample>;
 
+// One position fix, as the timer consumes it.
+struct PositionSample
+{
+    Vector2 position; // track-local metres
+
+    // The position channels' sample time. Identifies the fix -- the timer only processes a fix
+    // whose sample time is newer than the last one it processed -- and is the sample time of
+    // every channel the timer publishes from it.
+    data::Clock::time_point sampleTime;
+
+    // The timer's own time base, which every crossing, lap time and elapsed time is measured in:
+    // the fix's GPS time when a "timeChannel" is configured, otherwise sampleTime. Only
+    // differences are ever taken, so it doesn't matter that GPS time and the steady clock have
+    // different epochs.
+    data::Clock::time_point time;
+};
+
+// What one read of the position source found.
+struct PositionRead
+{
+    std::optional<PositionSample> sample;
+
+    // Every position channel had a value, but not from the same measurement (their sample times
+    // differed). Persisting, it means channels that can never match -- latitude and longitude
+    // from different CAN messages, say -- and the timer reports it (problem()).
+    bool mismatch{false};
+};
+
 class LapTimer : public data::ChannelProviderBase
 {
 public:
@@ -35,15 +63,26 @@ public:
     // can draw the track without loading and converting the track file a second time.
     //
     // prefix names every channel this timer publishes ("lap" gives "lap.bestTime")
-    explicit LapTimer(std::function<std::optional<Vector2>()> getPosition,
+    explicit LapTimer(std::function<PositionRead()> getPosition,
                       std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                       double distanceIntervalM,
                       double filterTimeConstant,
                       data::Channel* resetChannel = nullptr,
                       std::vector<Vector2> trackPoints = {},
                       std::string prefix = "lap");
+    // Call every frame (or replay row). Processes the position source's fix if it's new -- every
+    // crossing and profile sample is interpolated between consecutive fixes, never frames -- and
+    // republishes currentTime, counting up from the last fix between fixes. now is data::now()
+    // for the no-argument form; it only drives that count-up and the mismatch report.
     void update();
-    void update(std::chrono::steady_clock::time_point now);
+    void update(data::Clock::time_point now);
+
+    // Set while the position channels have persistently failed to read as one measurement, for
+    // the on-screen banner. nullopt otherwise.
+    const std::optional<std::string>& problem() const { return problem_; }
+
+    // How long reads must keep mismatching before problem() reports it
+    static constexpr std::chrono::seconds kMismatchReportAfter{2};
 
     // Empty when the timer was built without geometry (as the unit tests do).
     const std::vector<Vector2>& trackPoints() const { return trackPoints_; }
@@ -51,26 +90,35 @@ public:
     const std::string& prefix() const { return prefix_; }
 
 private:
-    std::optional<FindPositionResult> updatePosition();
+    void processSample(const PositionSample& sample, data::Clock::time_point now);
+    void publishCurrentTime(data::Clock::time_point now);
+    void trackMismatch(bool mismatch, data::Clock::time_point now);
     void resetBests();
+
+    // The time base went backwards (a GPS receiver reset, say): the lap in progress can't be
+    // timed, so drop it and wait for the next crossing. Bests are kept.
+    void abandonLap();
+
+    // Set a published channel from the fix being processed: its sample time, arriving now.
+    void publish(data::TimeoutChannel& channel, double value);
 
     // Sample elapsed time, cross-track, and speed at distance intervals during the current lap
     void sampleDistanceIntervals(double currentDistance,
                                  double currentCrossTrack,
                                  double currentSpeed,
-                                 std::chrono::steady_clock::time_point currentTime);
+                                 data::Clock::time_point currentTime);
 
     // Update the predicted lap time and cross-track delta channels based on current position
     void updatePredictedTime(double currentDistance,
                              double currentElapsed,
                              double currentCrossTrack,
                              double currentSpeed,
-                             std::chrono::steady_clock::time_point currentTime);
+                             data::Clock::time_point currentTime);
 
     // Interpolate a LapSample at a given distance from a profile
     static std::optional<LapSample> interpolateAtDistance(const LapProfile& profile, double distance, double intervalM);
 
-    const std::function<std::optional<Vector2>()> getPosition_;
+    const std::function<PositionRead()> getPosition_;
     std::function<std::optional<FindPositionResult>(Vector2)> findPosition_;
 
     // Configuration
@@ -87,10 +135,23 @@ private:
 
     size_t lapCount_{0};
 
-    // At the last decoded point, what fraction of the lap was complete?
+    // The sample time of the last fix processed, on track or not: anything not newer is held
+    std::optional<data::Clock::time_point> lastProcessedSampleTime_;
+
+    // The sample time of the fix being processed, for publish()
+    data::Clock::time_point publishSampleTime_{};
+
+    // At the last on-track fix, what fraction of the lap was complete?
     double lastLapFraction_{0};
-    // And when was that
-    std::chrono::steady_clock::time_point lastSampleTime_{};
+    // And when was that, in the timer's time base
+    data::Clock::time_point lastSampleTime_{};
+    // When update() processed it (its now), for counting currentTime up between fixes
+    data::Clock::time_point lastSampleProcessedAt_{};
+    // Whether the last fix processed was on track; currentTime is only published while it was
+    bool lastSampleOnTrack_{false};
+
+    std::optional<data::Clock::time_point> mismatchSince_;
+    std::optional<std::string> problem_;
 
     // Last distance from start (for interpolating distance crossings)
     double lastDistanceFromStart_{0};
@@ -99,7 +160,7 @@ private:
     bool hasLastPosition_{false};
 
     // When did the current lap start?
-    std::optional<std::chrono::steady_clock::time_point> lapStartTime_{};
+    std::optional<data::Clock::time_point> lapStartTime_{};
 
     // Lap time tracking
     double lastLapTime_{0};

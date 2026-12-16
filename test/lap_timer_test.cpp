@@ -1,13 +1,19 @@
 #include <gtest/gtest.h>
 
+#include "data/clock.h"
 #include "laps/lap_timer.h"
 #include "test_helpers.h"
 
 #include <chrono>
+#include <cstdlib>
+#include <optional>
+#include <vector>
 
 using namespace std::chrono_literals;
 using lap_timer::FindPositionResult;
 using lap_timer::LapTimer;
+using lap_timer::PositionRead;
+using lap_timer::PositionSample;
 using lap_timer::Vector2;
 
 // =============================================================================
@@ -62,18 +68,37 @@ protected:
     bool onTrack_{true};
 
     ControllableChannel resetChannel_{"reset", "", 0};
+
+    // The frame time each update() is called with. Unless overridden below, it's also the fix's
+    // sample time, so every update() carries a new fix -- the frame-per-fix case.
     std::chrono::steady_clock::time_point currentTime_{};
+
+    // When set, the fix's sample time instead of currentTime_: hold it across several update()
+    // calls to model frames that see the same fix again.
+    std::optional<std::chrono::steady_clock::time_point> fixSampleTime_;
+
+    // When set, the fix's time in the timer's time base (a "timeChannel", i.e. GPS time) instead
+    // of its sample time.
+    std::optional<std::chrono::steady_clock::time_point> fixTime_;
+
+    // Set to true to simulate position channels that never read as one measurement.
+    bool mismatch_{false};
 
     std::unique_ptr<LapTimer> makeTimer(data::Channel* resetCh = nullptr, std::string prefix = "lap")
     {
         return std::make_unique<LapTimer>(
-            [this]() -> std::optional<Vector2>
+            [this]() -> PositionRead
             {
+                if (mismatch_)
+                {
+                    return {std::nullopt, true};
+                }
                 if (!gpsValid_)
                 {
-                    return std::nullopt;
+                    return {};
                 }
-                return Vector2{0, 0};
+                const auto sampleTime = fixSampleTime_.value_or(currentTime_);
+                return {PositionSample{Vector2{0, 0}, sampleTime, fixTime_.value_or(sampleTime)}, false};
             },
             [this](Vector2) -> std::optional<FindPositionResult>
             {
@@ -208,11 +233,7 @@ TEST_F(LapTimerTest, FirstCrossing_SetsLapCount1_NoTimeRecorded)
     auto timer = makeTimer();
     driveOneLap(*timer);
 
-    // lapNumberChannel_ is written at the top of update() before the crossing block
-    // increments lapCount_, so it's one frame behind at the crossing instant.
-    // One more update flushes the post-crossing count into the channel.
-    timer->update(currentTime_);
-
+    // Published after the crossing is handled, so it changes on the fix that crossed the line
     EXPECT_DOUBLE_EQ(get(*timer, "lap.number").value(), 1.0);
     EXPECT_FALSE(get(*timer, "lap.lastTime").has_value());
     EXPECT_FALSE(get(*timer, "lap.bestTime").has_value());
@@ -233,18 +254,13 @@ TEST_F(LapTimerTest, LapCountIncrementsEachCrossing)
 {
     auto timer = makeTimer();
 
-    // One extra update after each crossing flushes the post-crossing lapCount
-    // into the channel (see comment in FirstCrossing_SetsLapCount1 test).
     driveOneLap(*timer);
-    timer->update(currentTime_);
     EXPECT_DOUBLE_EQ(get(*timer, "lap.number").value(), 1.0);
 
     driveOneLap(*timer);
-    timer->update(currentTime_);
     EXPECT_DOUBLE_EQ(get(*timer, "lap.number").value(), 2.0);
 
     driveOneLap(*timer);
-    timer->update(currentTime_);
     EXPECT_DOUBLE_EQ(get(*timer, "lap.number").value(), 3.0);
 }
 
@@ -695,6 +711,326 @@ TEST_F(LapTimerTest, TwoTimersKeepSeparateLapState)
 }
 
 // findTimer() is how a track map picks the timer whose geometry it draws.
+// =============================================================================
+// Fixes, not frames
+// =============================================================================
+
+namespace
+{
+
+// Fractions one lap's fixes are at: 0.025, 0.030, ... 0.975, i.e. 191 fixes.
+std::vector<double> lapFractions()
+{
+    std::vector<double> f;
+    for (int i = 5; i <= 195; ++i)
+    {
+        f.push_back(i * 0.005);
+    }
+    return f;
+}
+
+} // namespace
+
+// A fix held across frames isn't processed again: a frame that sees the same fix can't move the
+// car, count a crossing, or record a profile sample, whatever the position source returns.
+TEST_F(LapTimerTest, HeldFixIsNotReprocessed)
+{
+    auto timer = makeTimer();
+    driveOneLap(*timer);
+
+    mockPos_ = {0.95, 950.0, 0.0};
+    fixSampleTime_ = currentTime_;
+    timer->update(currentTime_);
+    ASSERT_DOUBLE_EQ(get(*timer, "lap.trackFraction").value(), 0.95);
+
+    // Later frames, same fix: a position that would be a crossing is ignored
+    mockPos_ = {0.02, 20.0, 0.0};
+    for (int i = 1; i <= 5; ++i)
+    {
+        timer->update(currentTime_ + i * 16ms);
+    }
+
+    EXPECT_DOUBLE_EQ(get(*timer, "lap.trackFraction").value(), 0.95);
+    EXPECT_FALSE(get(*timer, "lap.lastTime").has_value());
+}
+
+// Fixes arrive at 10 Hz but are seen on 17 ms frames, so each fix is first seen up to a frame
+// after it was measured, by a different amount each lap. Crossings interpolate between the fixes'
+// own times, so the lap time is exact: 191 fixes x 100 ms.
+TEST_F(LapTimerTest, CrossingsInterpolateBetweenFixesNotFrames)
+{
+    auto timer = makeTimer();
+    const auto start = currentTime_;
+    auto frame = start;
+    int fixIndex = 0;
+
+    auto driveLap = [&]()
+    {
+        for (double f : lapFractions())
+        {
+            const auto fixAt = start + fixIndex++ * 100ms;
+            mockPos_ = {f, f * 1000.0, 0.0};
+            fixSampleTime_ = fixAt;
+            while (frame < fixAt)
+            {
+                frame += 17ms;
+            }
+            // Several frames see each fix before the next one is measured
+            for (; frame < fixAt + 100ms; frame += 17ms)
+            {
+                timer->update(frame);
+            }
+        }
+    };
+
+    driveLap();
+    driveLap(); // the 0.025 fix that starts it closes the out-lap
+    driveLap();
+
+    ASSERT_TRUE(get(*timer, "lap.lastTime").has_value());
+    EXPECT_NEAR(get(*timer, "lap.lastTime").value(), 19.1, 1e-9);
+    EXPECT_NEAR(get(*timer, "lap.bestTime").value(), 19.1, 1e-9);
+}
+
+// With a time channel, the timer measures in the fix's own (GPS) time: delivery jitter in when
+// fixes arrive -- their sample times -- doesn't reach the lap time at all.
+TEST_F(LapTimerTest, TimeBaseIsTheFixTimeNotItsArrival)
+{
+    auto timer = makeTimer();
+    const auto start = currentTime_;
+    const auto gpsEpoch = std::chrono::steady_clock::time_point{} + 1'700'000'000s;
+    int fixIndex = 0;
+
+    auto driveLap = [&]()
+    {
+        for (double f : lapFractions())
+        {
+            const int i = fixIndex++;
+            // Arrival delayed by 0-450 ms, swinging back and forth as the gpsd lag did in the logs.
+            // It changes by less than the fix period, so fixes still arrive in order.
+            const auto arrival = start + i * 100ms + std::chrono::milliseconds(9 * std::abs(i % 100 - 50));
+            mockPos_ = {f, f * 1000.0, 0.0};
+            fixSampleTime_ = arrival;
+            fixTime_ = gpsEpoch + i * 100ms;
+            timer->update(arrival);
+        }
+    };
+
+    driveLap();
+    driveLap();
+    driveLap();
+    driveLap();
+
+    EXPECT_NEAR(get(*timer, "lap.lastTime").value(), 19.1, 1e-6);
+    EXPECT_NEAR(get(*timer, "lap.bestTime").value(), 19.1, 1e-6);
+}
+
+// Between fixes, currentTime counts up from the last fix on the dash's own clock.
+TEST_F(LapTimerTest, CurrentTimeCountsUpBetweenFixes)
+{
+    auto timer = makeTimer();
+    driveOneLap(*timer);
+
+    mockPos_ = {0.1, 100.0, 0.0};
+    fixSampleTime_ = currentTime_;
+    timer->update(currentTime_);
+    const double atFix = get(*timer, "lap.currentTime").value();
+
+    timer->update(currentTime_ + 40ms);
+    EXPECT_NEAR(get(*timer, "lap.currentTime").value(), atFix + 0.040, 1e-9);
+
+    timer->update(currentTime_ + 90ms);
+    EXPECT_NEAR(get(*timer, "lap.currentTime").value(), atFix + 0.090, 1e-9);
+}
+
+// Every channel published from a fix carries the fix's sample time, so they read together.
+TEST_F(LapTimerTest, PublishedChannelsCarryTheFixSampleTime)
+{
+    auto timer = makeTimer();
+    driveOneLap(*timer);
+
+    const auto fixAt = currentTime_ - 30ms;
+    mockPos_ = {0.1, 100.0, 1.5};
+    fixSampleTime_ = fixAt;
+    timer->update(currentTime_);
+
+    for (const char* name : {"lap.trackFraction",
+                             "lap.distanceFromStart",
+                             "lap.crossTrack",
+                             "lap.positionX",
+                             "lap.trackSpeed",
+                             "lap.number"})
+    {
+        SCOPED_TRACE(name);
+        ASSERT_TRUE(timer->getChannel(name)->sample().has_value());
+        EXPECT_EQ(timer->getChannel(name)->sample()->time, fixAt);
+    }
+}
+
+// The fix time going backwards (a receiver reset) can't be timed across: the lap in progress is
+// dropped rather than given a negative or garbage time, and timing resumes at the next crossing.
+TEST_F(LapTimerTest, TimeGoingBackwardsAbandonsTheLap)
+{
+    auto timer = makeTimer();
+    completeTwoLaps(*timer);
+    const double best = get(*timer, "lap.bestTime").value();
+
+    mockPos_ = {0.5, 500.0, 0.0};
+    fixSampleTime_ = currentTime_;
+    fixTime_ = std::chrono::steady_clock::time_point{} + 1s; // long before every earlier fix
+    timer->update(currentTime_);
+    currentTime_ += 100ms;
+    fixSampleTime_.reset();
+    fixTime_.reset();
+
+    EXPECT_FALSE(get(*timer, "lap.currentTime").has_value());
+
+    // currentTime_ is still ahead of the bogus time, so the next fix moves forward again
+    driveOneLap(*timer); // crosses: starts a new lap
+    driveOneLap(*timer); // crosses: times it
+
+    EXPECT_GT(get(*timer, "lap.lastTime").value(), 0.0);
+    EXPECT_DOUBLE_EQ(get(*timer, "lap.bestTime").value(), best);
+}
+
+// =============================================================================
+// Mismatched position channels
+// =============================================================================
+
+TEST_F(LapTimerTest, PersistentMismatchIsReported)
+{
+    auto timer = makeTimer();
+    mismatch_ = true;
+
+    const auto start = currentTime_;
+    timer->update(start);
+    timer->update(start + LapTimer::kMismatchReportAfter - 1ms);
+    EXPECT_FALSE(timer->problem().has_value());
+
+    timer->update(start + LapTimer::kMismatchReportAfter);
+    ASSERT_TRUE(timer->problem().has_value());
+    EXPECT_NE(timer->problem()->find("\"lap\""), std::string::npos) << *timer->problem();
+}
+
+TEST_F(LapTimerTest, MismatchClearsOnAConsistentRead)
+{
+    auto timer = makeTimer();
+    mismatch_ = true;
+    timer->update(currentTime_);
+    timer->update(currentTime_ + 5s);
+    ASSERT_TRUE(timer->problem().has_value());
+
+    mismatch_ = false;
+    timer->update(currentTime_ + 6s);
+    EXPECT_FALSE(timer->problem().has_value());
+}
+
+// No GPS isn't a mismatch: nothing to report, however long it lasts.
+TEST_F(LapTimerTest, MissingPositionIsNotAMismatch)
+{
+    auto timer = makeTimer();
+    gpsValid_ = false;
+    timer->update(currentTime_);
+    timer->update(currentTime_ + 1min);
+    EXPECT_FALSE(timer->problem().has_value());
+}
+
+// =============================================================================
+// makeLapTimer() on real channels
+// =============================================================================
+
+namespace
+{
+
+constexpr const char* kRidge = "../test_data/tracks/ridge_new/ridge.csv";
+
+// A point on ridge (line 78 of the track file)
+constexpr double kOnTrackLat = 47.256937;
+constexpr double kOnTrackLon = -123.1862509;
+
+} // namespace
+
+TEST(MakeLapTimerTest, ReadsLatitudeAndLongitudeAsOneFix)
+{
+    TestChannelProvider gps;
+    auto* lat = gps.addChannel("lat");
+    auto* lon = gps.addChannel("lon");
+
+    auto timer =
+        lap_timer::makeLapTimer({{"trackPath", kRidge}, {"latitudeChannel", "lat"}, {"longitudeChannel", "lon"}}, gps);
+    ASSERT_NE(timer, nullptr);
+
+    const auto fix = data::Clock::now();
+    lat->set(kOnTrackLat, fix, fix);
+    lon->set(kOnTrackLon, fix, fix);
+    timer->update();
+
+    ASSERT_TRUE(timer->getChannel("lap.positionX")->sample().has_value());
+    EXPECT_EQ(timer->getChannel("lap.positionX")->sample()->time, fix);
+    EXPECT_TRUE(timer->getChannel("lap.trackFraction")->get().has_value());
+}
+
+// Latitude and longitude from different measurements -- different CAN messages, say -- never
+// give a position, and the timer says so.
+TEST(MakeLapTimerTest, MismatchedChannelsGiveNoPositionAndAreReported)
+{
+    TestChannelProvider gps;
+    auto* lat = gps.addChannel("lat");
+    auto* lon = gps.addChannel("lon");
+
+    auto timer =
+        lap_timer::makeLapTimer({{"trackPath", kRidge}, {"latitudeChannel", "lat"}, {"longitudeChannel", "lon"}}, gps);
+    ASSERT_NE(timer, nullptr);
+
+    const auto t = data::Clock::time_point{} + 1h;
+    data::ReplayClock clock(t);
+    lat->set(kOnTrackLat, t, t);
+    lon->set(kOnTrackLon, t + 1ms, t);
+
+    timer->update();
+    EXPECT_FALSE(timer->getChannel("lap.positionX")->get().has_value());
+
+    clock.advance(LapTimer::kMismatchReportAfter);
+    timer->update();
+    EXPECT_TRUE(timer->problem().has_value());
+}
+
+TEST(MakeLapTimerTest, TimeChannelSetsTheTimeBase)
+{
+    TestChannelProvider gps;
+    auto* lat = gps.addChannel("lat");
+    auto* lon = gps.addChannel("lon");
+    auto* time = gps.addChannel("gpsTime");
+
+    auto timer = lap_timer::makeLapTimer(
+        {{"trackPath", kRidge}, {"latitudeChannel", "lat"}, {"longitudeChannel", "lon"}, {"timeChannel", "gpsTime"}},
+        gps);
+    ASSERT_NE(timer, nullptr);
+
+    // The fix only counts when all three are from one measurement
+    const auto fix = data::Clock::now();
+    lat->set(kOnTrackLat, fix, fix);
+    lon->set(kOnTrackLon, fix, fix);
+    timer->update();
+    EXPECT_FALSE(timer->getChannel("lap.positionX")->get().has_value());
+
+    time->set(1'700'000'000.25, fix, fix);
+    timer->update();
+    EXPECT_TRUE(timer->getChannel("lap.positionX")->get().has_value());
+}
+
+TEST(MakeLapTimerTest, MissingTimeChannelFailsToBuild)
+{
+    TestChannelProvider gps;
+    gps.addChannel("lat");
+    gps.addChannel("lon");
+
+    auto timer = lap_timer::makeLapTimer(
+        {{"trackPath", kRidge}, {"latitudeChannel", "lat"}, {"longitudeChannel", "lon"}, {"timeChannel", "nope"}}, gps);
+
+    EXPECT_EQ(timer, nullptr);
+}
+
 TEST(FindTimerTest, EmptyPrefixTakesTheFirstTimer)
 {
     LapTimer first(nullptr, nullptr, 10.0, 0.2, nullptr, {}, "lap");

@@ -664,7 +664,7 @@
           "default": "lap"
         },
         "latitudeChannel": {
-          "description": "Channel name for GPS latitude",
+          "description": "Channel name for GPS latitude. Latitude, longitude and timeChannel must come from the same measurement (one gpsd report, one CAN message): the timer only takes a position whose channels share a sample time.",
           "type": "string",
           "default": "latitude"
         },
@@ -672,6 +672,10 @@
           "description": "Channel name for GPS longitude",
           "type": "string",
           "default": "longitude"
+        },
+        "timeChannel": {
+          "description": "Channel carrying each fix's own time in seconds (GPS time, e.g. \"gps.time\"). When set, the timer measures crossings, lap times and deltas in it, so fix delivery delay and clock jumps don't reach lap times. When absent, it uses the position channels' sample times. Must come from the same measurement as latitude and longitude.",
+          "type": "string"
         },
         "resetChannel": {
           "description": "Channel that clears lap counts and best-lap data on a rising edge (any non-zero value)",
@@ -684,7 +688,7 @@
           "exclusiveMinimum": 0
         },
         "filterTimeConstant": {
-          "description": "EMA filter time constant (seconds) applied to the track speed, predicted lap time and delta channels. Should comfortably exceed the GPS update period.",
+          "description": "EMA filter time constant (seconds) applied to the track speed, predicted lap time and delta channels. Should exceed the GPS update period.",
           "type": "number",
           "default": 0.2,
           "minimum": 0

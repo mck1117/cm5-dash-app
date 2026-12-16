@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "app/config_validate.h"
 #include "app/dash_state.h"
 #include "laps/lap_timer.h"
@@ -247,6 +249,101 @@ TEST_F(DashStateTest, DuplicateDefaultLapTimerPrefixIsReported)
 {
     json config = minimalConfig(writeFile("laps4.csv", kValidCsv));
     config["lap_timer"] = json::array({{{"trackPath", "a.csv"}}, {{"trackPath", "a.csv"}, {"prefix", "lap"}}});
+
+    EXPECT_FALSE(validate(config).ok());
+}
+
+namespace
+{
+
+// CAN messages 100 (lat, lon) and 101 (time), plus gpsd
+json gpsSourcesConfig()
+{
+    auto channel = [](const char* name, int bitpos)
+    {
+        return json{{"name", name}, {"bitpos", bitpos}, {"length", 32}};
+    };
+    json msg100 = {{"id", 100}, {"channels", json::array({channel("rc.lat", 0), channel("rc.lon", 32)})}};
+    json msg101 = {{"id", 101}, {"channels", json::array({channel("rc.time", 0)})}};
+    return json{{"providers",
+                 {{"can", json::array({{{"interface", "can0"}, {"messages", json::array({msg100, msg101})}}})},
+                  {"gpsd", json::object()}}}};
+}
+
+json timerOn(const char* lat, const char* lon)
+{
+    return json{{"trackPath", "a.csv"}, {"latitudeChannel", lat}, {"longitudeChannel", lon}};
+}
+
+bool anyWarningContains(const app::ValidationResult& result, const std::string& text)
+{
+    return std::any_of(result.warnings.begin(),
+                       result.warnings.end(),
+                       [&](const std::string& w) { return w.find(text) != std::string::npos; });
+}
+
+} // namespace
+
+TEST_F(DashStateTest, LapTimerChannelsFromOneCanMessageValidate)
+{
+    json config = gpsSourcesConfig();
+    config["lap_timer"] = timerOn("rc.lat", "rc.lon");
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok());
+    EXPECT_FALSE(anyWarningContains(result, "never read as one fix"));
+}
+
+TEST_F(DashStateTest, LapTimerChannelsFromDifferentCanMessagesWarn)
+{
+    json config = gpsSourcesConfig();
+    config["lap_timer"] = timerOn("rc.lat", "rc.time");
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(result.ok()) << "it builds; it just never times anything";
+    EXPECT_TRUE(anyWarningContains(result, "CAN message 100 on can0"));
+    EXPECT_TRUE(anyWarningContains(result, "CAN message 101 on can0"));
+}
+
+TEST_F(DashStateTest, LapTimerTimeChannelFromAnotherMessageWarns)
+{
+    json config = gpsSourcesConfig();
+    config["lap_timer"] = timerOn("rc.lat", "rc.lon");
+    config["lap_timer"]["timeChannel"] = "rc.time";
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(anyWarningContains(result, "timeChannel"));
+}
+
+TEST_F(DashStateTest, LapTimerChannelsFromCanAndGpsdWarn)
+{
+    json config = gpsSourcesConfig();
+    config["lap_timer"] = json::array({timerOn("gps.latitude", "gps.longitude"), timerOn("gps.latitude", "rc.lon")});
+    config["lap_timer"][1]["prefix"] = "mixed";
+
+    auto result = validate(config);
+
+    EXPECT_TRUE(anyWarningContains(result, "lap_timer[1]"));
+    EXPECT_FALSE(anyWarningContains(result, "lap_timer[0]"));
+    EXPECT_TRUE(anyWarningContains(result, "gpsd"));
+}
+
+// Channels the config can't place (CSV, network, derived) aren't second-guessed.
+TEST_F(DashStateTest, LapTimerChannelsOfUnknownSourceDoNotWarn)
+{
+    json config = minimalConfig(writeFile("laps6.csv", kValidCsv));
+    config["lap_timer"] = timerOn("GPS Latitude", "GPS Longitude");
+
+    EXPECT_FALSE(anyWarningContains(validate(config), "never read as one fix"));
+}
+
+TEST_F(DashStateTest, NonStringLapTimerChannelIsReported)
+{
+    json config = minimalConfig(writeFile("laps7.csv", kValidCsv));
+    config["lap_timer"] = json{{"trackPath", "a.csv"}, {"timeChannel", 5}};
 
     EXPECT_FALSE(validate(config).ok());
 }

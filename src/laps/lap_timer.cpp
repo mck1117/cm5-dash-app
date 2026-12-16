@@ -1,19 +1,58 @@
 #include "lap_timer.h"
 #include "track_file.h"
 
+#include <algorithm>
+#include <array>
+#include <format>
 #include <iostream>
 
-using std::chrono::steady_clock;
+using data::Clock;
 
 namespace
 {
-template <typename Clock, typename Duration>
-auto lerp(std::chrono::time_point<Clock, Duration> A, std::chrono::time_point<Clock, Duration> B, double x)
+template <typename ClockT, typename Duration>
+auto lerp(std::chrono::time_point<ClockT, Duration> A, std::chrono::time_point<ClockT, Duration> B, double x)
 {
     auto duration = B - A;
     // auto interpolated_duration = duration * x;
     auto interpolated_duration = std::chrono::duration_cast<Duration>(duration * x);
     return A + interpolated_duration;
+}
+
+// Read the position channels (latitude, longitude, then the time channel if there is one) as one
+// measurement, and turn them into a fix in track-local metres.
+template <size_t N>
+lap_timer::PositionRead readPosition(const lap_timer::CoordinateConverter& converter,
+                                     const std::array<const data::Channel*, N>& channels)
+{
+    auto samples = data::readConsistent(channels);
+    if (!samples)
+    {
+        // Missing or mismatched? Only a mismatch -- every channel has a value, just not from one
+        // measurement -- is worth reporting; missing just means no fix right now.
+        bool allPresent =
+            std::all_of(channels.begin(), channels.end(), [](auto* c) { return c->sample().has_value(); });
+        return {std::nullopt, allPresent};
+    }
+
+    auto position = converter.convert((*samples)[0].value, (*samples)[1].value);
+
+    // if the resolved point is far away from the reference point, it's probably bad GPS (null island?)
+    if (position.magnitude() > 10000)
+    {
+        return {};
+    }
+
+    const Clock::time_point sampleTime = (*samples)[0].time;
+    Clock::time_point time = sampleTime;
+    if constexpr (N == 3)
+    {
+        // GPS time in seconds, as a time point on its own timeline: only differences are taken
+        time = Clock::time_point(
+            std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>((*samples)[2].value)));
+    }
+
+    return {lap_timer::PositionSample{position, sampleTime, time}, false};
 }
 
 data::TimeoutChannel* makeChannel(std::vector<std::unique_ptr<data::Channel>>& channels,
@@ -35,7 +74,7 @@ namespace lap_timer
 // 24 hours in milliseconds - effectively "never expires"
 static constexpr int kNoExpire = 24 * 60 * 60 * 1000;
 
-LapTimer::LapTimer(std::function<std::optional<Vector2>()> getPosition,
+LapTimer::LapTimer(std::function<PositionRead()> getPosition,
                    std::function<std::optional<FindPositionResult>(Vector2)> findPosition,
                    double distanceIntervalM,
                    double filterTimeConstant,
@@ -105,7 +144,7 @@ std::optional<LapSample> LapTimer::interpolateAtDistance(const LapProfile& profi
 void LapTimer::sampleDistanceIntervals(double currentDistance,
                                        double currentCrossTrack,
                                        double currentSpeed,
-                                       steady_clock::time_point currentTime)
+                                       Clock::time_point currentTime)
 {
     // Skip near start/finish line to avoid glitches during crossing
     if (currentDistance < 20.0)
@@ -123,7 +162,7 @@ void LapTimer::sampleDistanceIntervals(double currentDistance,
         double crossingFraction = (nextThreshold - lastDistanceFromStart_) / (currentDistance - lastDistanceFromStart_);
 
         // Interpolate the time when we crossed this threshold
-        steady_clock::time_point crossTime = lerp(lastSampleTime_, currentTime, crossingFraction);
+        Clock::time_point crossTime = lerp(lastSampleTime_, currentTime, crossingFraction);
         double elapsedAtCrossing = std::chrono::duration<double>(crossTime - *lapStartTime_).count();
 
         double crossTrackAtCrossing = lastCrossTrack_ + crossingFraction * (currentCrossTrack - lastCrossTrack_);
@@ -139,7 +178,7 @@ void LapTimer::updatePredictedTime(double currentDistance,
                                    double currentElapsed,
                                    double currentCrossTrack,
                                    double currentSpeed,
-                                   steady_clock::time_point currentTime)
+                                   Clock::time_point currentTime)
 {
     // Skip near start/finish line to avoid glitches during crossing
     if (currentDistance < 20.0)
@@ -165,17 +204,17 @@ void LapTimer::updatePredictedTime(double currentDistance,
     // Predicted = reference total - reference time at position + current elapsed
     double predicted = predictedFilter_.update(referenceLapTotalTime_ - ref->elapsed + currentElapsed, currentTime);
 
-    deltaFromBestChannel_.set(delta);
-    predictedTimeChannel_.set(predicted);
+    publish(deltaFromBestChannel_, delta);
+    publish(predictedTimeChannel_, predicted);
 
     // Cross-track delta = current cross-track - reference cross-track
     double crossTrackDelta = currentCrossTrack - ref->crossTrack;
-    crossTrackDeltaChannel_.set(crossTrackDelta);
+    publish(crossTrackDeltaChannel_, crossTrackDelta);
 
     // Rate of change of time gap: 1 - v/v_ref (positive = losing time, negative = gaining)
     if (ref->speed > 0.1)
     {
-        dDeltaDtChannel_.set(1.0 - currentSpeed / ref->speed);
+        publish(dDeltaDtChannel_, 1.0 - currentSpeed / ref->speed);
     }
 }
 
@@ -204,12 +243,29 @@ void LapTimer::resetBests()
     dDeltaDtChannel_.clear();
 }
 
-void LapTimer::update()
+void LapTimer::abandonLap()
 {
-    update(steady_clock::now());
+    currentTimeChannel_.clear();
+    lapStartTime_ = std::nullopt;
+    lastLapFraction_ = 0;
+    hasLastPosition_ = false;
+    currentLapProfile_.clear();
+    predictedFilter_.reset();
+    deltaFilter_.reset();
+    speedFilter_.reset();
 }
 
-void LapTimer::update(steady_clock::time_point currentTime)
+void LapTimer::publish(data::TimeoutChannel& channel, double value)
+{
+    channel.set(value, publishSampleTime_, data::now());
+}
+
+void LapTimer::update()
+{
+    update(data::now());
+}
+
+void LapTimer::update(Clock::time_point now)
 {
     if (resetChannel_)
     {
@@ -222,11 +278,105 @@ void LapTimer::update(steady_clock::time_point currentTime)
         lastResetActive_ = resetActive;
     }
 
-    auto trackPosition = updatePosition();
-    if (!trackPosition)
+    const PositionRead read = getPosition_();
+    trackMismatch(read.mismatch, now);
+
+    if (!read.sample)
+    {
+        // No position (no fix, or the channels have expired): nothing to process, and
+        // currentTime is left to time out, so a gauge goes blank rather than counting on.
+        return;
+    }
+
+    // Only a fix newer than the last one processed is new; anything else is the same fix held,
+    // seen again on a later frame.
+    if (!lastProcessedSampleTime_ || read.sample->sampleTime > *lastProcessedSampleTime_)
+    {
+        lastProcessedSampleTime_ = read.sample->sampleTime;
+        processSample(*read.sample, now);
+    }
+
+    publishCurrentTime(now);
+}
+
+void LapTimer::trackMismatch(bool mismatch, Clock::time_point now)
+{
+    if (!mismatch)
+    {
+        mismatchSince_.reset();
+        problem_.reset();
+        return;
+    }
+
+    if (!mismatchSince_)
+    {
+        mismatchSince_ = now;
+    }
+
+    if (!problem_ && now - *mismatchSince_ >= kMismatchReportAfter)
+    {
+        problem_ = std::format("lap_timer \"{}\": position channels never arrive as one measurement "
+                               "(different CAN messages or providers?) -- no laps are being timed",
+                               prefix_);
+        std::cerr << *problem_ << std::endl;
+    }
+}
+
+void LapTimer::publishCurrentTime(Clock::time_point now)
+{
+    if (!lapStartTime_ || !lastSampleOnTrack_)
     {
         return;
     }
+
+    // Time at the last fix, plus how long ago (on the dash's clock) that fix was processed: the
+    // display counts up smoothly between fixes instead of stepping at the fix rate. It lags by
+    // the fix's delivery delay, which isn't visible on screen.
+    auto sinceFix = std::max(Clock::duration::zero(), now - lastSampleProcessedAt_);
+    double elapsed = std::chrono::duration<double>(lastSampleTime_ - *lapStartTime_ + sinceFix).count();
+    currentTimeChannel_.set(elapsed);
+}
+
+void LapTimer::processSample(const PositionSample& sample, Clock::time_point now)
+{
+    publishSampleTime_ = sample.sampleTime;
+    const Clock::time_point currentTime = sample.time;
+
+    if (hasLastPosition_ && currentTime <= lastSampleTime_)
+    {
+        if (currentTime < lastSampleTime_)
+        {
+            std::cerr << std::format("[{}] fix time went backwards; abandoning the lap in progress", prefix_)
+                      << std::endl;
+            abandonLap();
+        }
+        else
+        {
+            // A new fix at the same instant as the last: nothing to interpolate over
+            return;
+        }
+    }
+
+    // Update X/Y position channels (valid even if not on track)
+    publish(positionXChannel_, sample.position.x);
+    publish(positionYChannel_, sample.position.y);
+
+    auto trackPosition = findPosition_(sample.position);
+    if (!trackPosition)
+    {
+        // Vehicle position is valid, but position on track is not (maybe you're in the pits?).
+        // The last on-track fix stays the "last sample", so a return to the track interpolates
+        // across the gap.
+        lastSampleOnTrack_ = false;
+        return;
+    }
+
+    lastSampleOnTrack_ = true;
+    lastSampleProcessedAt_ = now;
+
+    publish(trackFractionChannel_, trackPosition->trackFraction);
+    publish(distanceFromStartChannel_, trackPosition->distanceFromStart);
+    publish(crossTrackChannel_, trackPosition->crossTrackPosition);
 
     // Compute speed along the track centerline (m/s) from change in distanceFromStart.
     // Skip if this is the first valid position or if distance went backward (lap crossing).
@@ -241,21 +391,15 @@ void LapTimer::update(steady_clock::time_point currentTime)
         }
         else
         {
-            // Lap crossing or stale sample — carry last filtered value forward
+            // Lap crossing or backwards jitter -- carry last filtered value forward
             currentSpeed = speedFilter_.value().value_or(0.0);
         }
     }
-    trackSpeedChannel_.set(currentSpeed);
+    publish(trackSpeedChannel_, currentSpeed);
 
-    // Update lap number channel
-    lapNumberChannel_.set(static_cast<double>(lapCount_));
-
-    // Update current lap time if we have a start time
-    double currentElapsed = 0;
     if (lapStartTime_)
     {
-        currentElapsed = std::chrono::duration<double>(currentTime - *lapStartTime_).count();
-        currentTimeChannel_.set(currentElapsed);
+        double currentElapsed = std::chrono::duration<double>(currentTime - *lapStartTime_).count();
 
         // Sample distance intervals and update predicted time
         sampleDistanceIntervals(
@@ -268,9 +412,9 @@ void LapTimer::update(steady_clock::time_point currentTime)
     }
 
     // We just crossed the start/finish line
-    if (trackPosition->trackFraction < 0.1 && lastLapFraction_ > 0.9)
+    if (hasLastPosition_ && trackPosition->trackFraction < 0.1 && lastLapFraction_ > 0.9)
     {
-        // Interpolate exactly when we crossed start/finish
+        // Interpolate exactly when we crossed start/finish, between this fix and the last
 
         // How far from start/finish was the last sample
         auto lastResidual = 1 - lastLapFraction_;
@@ -282,7 +426,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
         auto startFinishFrac = lastResidual / lastInterval;
 
         // Interpolate between the last point and current point to determine the instant we crossed the line
-        steady_clock::time_point crossTime = lerp(lastSampleTime_, currentTime, startFinishFrac);
+        Clock::time_point crossTime = lerp(lastSampleTime_, currentTime, startFinishFrac);
 
         if (lapStartTime_)
         {
@@ -293,12 +437,12 @@ void LapTimer::update(steady_clock::time_point currentTime)
 
             // Update lap time channels
             lastLapTime_ = lapTime;
-            lastTimeChannel_.set(lastLapTime_);
+            publish(lastTimeChannel_, lastLapTime_);
 
             if (bestLapTime_ == 0 || lapTime < bestLapTime_)
             {
                 bestLapTime_ = lapTime;
-                bestTimeChannel_.set(bestLapTime_);
+                publish(bestTimeChannel_, bestLapTime_);
 
                 // Update reference lap profile with the new best lap
                 referenceLapProfile_ = std::move(currentLapProfile_);
@@ -311,7 +455,7 @@ void LapTimer::update(steady_clock::time_point currentTime)
         {
             std::cout << std::format("[{}] crossed start finish on first lap", prefix_) << std::endl;
 
-            lapCount_ = 1;
+            lapCount_ = std::max<size_t>(lapCount_, 1);
         }
 
         lapStartTime_ = crossTime;
@@ -323,42 +467,15 @@ void LapTimer::update(steady_clock::time_point currentTime)
         deltaFilter_.reset();
     }
 
+    // After the crossing, so the count changes on the fix that crossed the line
+    publish(lapNumberChannel_, static_cast<double>(lapCount_));
+
     lastLapFraction_ = trackPosition->trackFraction;
     lastSampleTime_ = currentTime;
     lastDistanceFromStart_ = trackPosition->distanceFromStart;
     lastCrossTrack_ = trackPosition->crossTrackPosition;
     lastSpeed_ = currentSpeed;
     hasLastPosition_ = true;
-}
-
-std::optional<FindPositionResult> LapTimer::updatePosition()
-{
-    auto position = getPosition_();
-    if (!position)
-    {
-        // car position invalid, don't update
-        // anything (it might become valid later)
-        return std::nullopt;
-    }
-
-    // Update X/Y position channels (valid even if not on track)
-    positionXChannel_.set(position->x);
-    positionYChannel_.set(position->y);
-
-    auto trackPosition = findPosition_(position.value());
-    if (!trackPosition)
-    {
-        // Vehicle position is valid, but position on track is not (maybe you're in the pits?)
-        // TODO: reset things here?
-        return std::nullopt;
-    }
-
-    // Update track position channels
-    trackFractionChannel_.set(trackPosition->trackFraction);
-    distanceFromStartChannel_.set(trackPosition->distanceFromStart);
-    crossTrackChannel_.set(trackPosition->crossTrackPosition);
-
-    return trackPosition;
 }
 
 std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::ChannelProvider& channels)
@@ -398,27 +515,27 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         }
     }
 
-    return std::make_unique<LapTimer>(
-        [converter, lat, lon]() -> std::optional<Vector2>
+    std::function<PositionRead()> getPosition = [converter, lat, lon]()
+    {
+        return readPosition<2>(converter, {lat, lon});
+    };
+
+    if (j.contains("timeChannel"))
+    {
+        const Channel* time = channels.getChannel(j.at("timeChannel").get<std::string>());
+        if (!time)
         {
-            auto latVal = lat->get();
-            auto lonVal = lon->get();
+            std::cerr << prefix << ": couldn't find time channel: " << j.at("timeChannel") << std::endl;
+            return nullptr;
+        }
+        getPosition = [converter, lat, lon, time]()
+        {
+            return readPosition<3>(converter, {lat, lon, time});
+        };
+    }
 
-            if (!latVal || !lonVal)
-            {
-                return std::nullopt;
-            }
-
-            auto result = converter.convert(latVal.value(), lonVal.value());
-
-            // if the resolved point is far away from the reference point, it's probably bad GPS (null island?)
-            if (result.magnitude() > 10000)
-            {
-                return std::nullopt;
-            }
-
-            return result;
-        },
+    return std::make_unique<LapTimer>(
+        std::move(getPosition),
         [finder = std::move(finder)](Vector2 p) mutable -> std::optional<FindPositionResult>
         { return finder.findPosition(p); },
         distanceIntervalM,

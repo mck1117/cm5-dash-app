@@ -3,6 +3,8 @@
 #include "ui/layout.h"
 
 #include <algorithm>
+#include <format>
+#include <map>
 #include <optional>
 #include <set>
 
@@ -662,6 +664,112 @@ void checkProviders(const nlohmann::json& config, ValidationResult& r)
     }
 }
 
+// Which measurement each channel comes from, as far as the config alone can tell: the CAN message
+// that defines it, or gpsd for the gps.* channels when gpsd is configured. Channels from CSV
+// playback, the network, lm-sensors or anything derived aren't in the map -- they can't be told
+// apart from the config.
+std::map<std::string, std::string> channelSources(const nlohmann::json& config)
+{
+    std::map<std::string, std::string> sources;
+    if (!config.contains("providers") || !config.at("providers").is_object())
+    {
+        return sources;
+    }
+    const auto& providers = config.at("providers");
+
+    if (providers.contains("can") && providers.at("can").is_array())
+    {
+        for (const auto& bus : providers.at("can"))
+        {
+            if (!bus.is_object() || !bus.contains("messages") || !bus.at("messages").is_array())
+            {
+                continue;
+            }
+            const std::string interface = bus.value("interface", "can0");
+            for (const auto& msg : bus.at("messages"))
+            {
+                if (!msg.is_object() || !msg.contains("channels") || !msg.at("channels").is_array())
+                {
+                    continue;
+                }
+                const std::string source =
+                    std::format("CAN message {} on {}", msg.contains("id") ? msg.at("id").dump() : "?", interface);
+                for (const auto& channel : msg.at("channels"))
+                {
+                    if (channel.is_object() && channel.contains("name") && channel.at("name").is_string())
+                    {
+                        // The first definition wins, as it does in the channel manager
+                        sources.emplace(channel.at("name").get<std::string>(), source);
+                    }
+                }
+            }
+        }
+    }
+
+    return sources;
+}
+
+std::optional<std::string>
+sourceOf(const std::string& channel, const std::map<std::string, std::string>& sources, bool haveGpsd)
+{
+    if (auto it = sources.find(channel); it != sources.end())
+    {
+        return it->second;
+    }
+    if (haveGpsd && channel.starts_with("gps."))
+    {
+        return "gpsd";
+    }
+    return std::nullopt;
+}
+
+// A lap timer reads its position channels (and time channel) as one measurement, so channels
+// from different measurements -- two CAN messages, or CAN and gpsd -- never give it a position.
+// The timer reports that at runtime too; catching it here puts it on screen before the car moves.
+void checkLapTimerSources(const nlohmann::json& entry,
+                          const std::string& path,
+                          const nlohmann::json& config,
+                          ValidationResult& r)
+{
+    const auto sources = channelSources(config);
+    const bool haveGpsd =
+        config.contains("providers") && config.at("providers").is_object() && config.at("providers").contains("gpsd");
+
+    // src/laps/lap_timer.cpp makeLapTimer(): these defaults
+    std::vector<std::pair<std::string, std::string>> channels = {
+        {"latitudeChannel", entry.value("latitudeChannel", "latitude")},
+        {"longitudeChannel", entry.value("longitudeChannel", "longitude")}};
+    if (entry.contains("timeChannel"))
+    {
+        channels.emplace_back("timeChannel", entry.at("timeChannel").get<std::string>());
+    }
+
+    std::optional<std::pair<std::string, std::string>> firstKnown; // key, source
+    for (const auto& [key, name] : channels)
+    {
+        auto source = sourceOf(name, sources, haveGpsd);
+        if (!source)
+        {
+            continue;
+        }
+        if (!firstKnown)
+        {
+            firstKnown = {key, *source};
+        }
+        else if (*source != firstKnown->second)
+        {
+            r.warnings.push_back(std::format("{}: {} ({}) and {} ({}) are different measurements, so they never "
+                                             "read as one fix and this timer will never see a position",
+                                             path,
+                                             firstKnown->first,
+                                             firstKnown->second,
+                                             key,
+                                             *source));
+            return;
+        }
+    }
+}
+
 // src/laps/lap_timer.cpp:375 -- a missing trackPath key throws, but a trackPath that doesn't
 // resolve to a real file is already handled: loadTrackFile() returns nullopt and
 // makeLapTimer() returns nullptr, so lap timing is silently disabled.
@@ -697,6 +805,20 @@ void checkLapTimer(const nlohmann::json& config, ValidationResult& r)
         }
 
         requireString(entry, "trackPath", path, r);
+
+        // makeLapTimer() reads these with .value()/.get<std::string>(), which throw on a non-string
+        bool channelsOk = true;
+        for (const char* key : {"latitudeChannel", "longitudeChannel", "timeChannel"})
+        {
+            if (entry.contains(key))
+            {
+                channelsOk = requireString(entry, key, path, r) && channelsOk;
+            }
+        }
+        if (channelsOk)
+        {
+            checkLapTimerSources(entry, path, config, r);
+        }
 
         // src/laps/lap_timer.cpp:366 -- absent means "lap".
         std::string prefix = "lap";

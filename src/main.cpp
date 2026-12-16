@@ -8,6 +8,7 @@
 #include "ui/secondary_viewport.h"
 #include "ui/text.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <csignal>
 #include <execinfo.h>
@@ -421,7 +422,26 @@ int main(int argc, char** argv)
             state->pager->draw();
         }
 
-        drawConfigBanner(configErrors, filename, logicalW, logicalH);
+        // Config problems, plus anything a lap timer has found at runtime (position channels
+        // that never read as one fix). Copied only when there's something to add.
+        if (state && std::any_of(state->lapTimers.begin(),
+                                 state->lapTimers.end(),
+                                 [](const auto* timer) { return timer->problem().has_value(); }))
+        {
+            std::vector<std::string> messages = configErrors;
+            for (const auto* timer : state->lapTimers)
+            {
+                if (timer->problem())
+                {
+                    messages.push_back(*timer->problem());
+                }
+            }
+            drawConfigBanner(messages, filename, logicalW, logicalH);
+        }
+        else
+        {
+            drawConfigBanner(configErrors, filename, logicalW, logicalH);
+        }
 
         if (rotateDisplay)
         {

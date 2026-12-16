@@ -11,15 +11,16 @@ prediction against the best lap. Three layers, each built on the one before:
    (`lap_timer.cpp`, the lap profiles)
 
 ```
- latitude ─┐                                   ┌─► positionX / positionY
- longitude ┴─► CoordinateConverter ─► Vector2 ─┤
-             (lat/lon → local metres)          └─► TrackPositionFinder ─► trackFraction
-                                                   (spline search)        distanceFromStart
-                                                                          crossTrack
-                                                           │
-                               ┌───────────────────────────┘
+ latitude ─┐ readConsistent()
+ longitude ┼─► one fix ─► CoordinateConverter ─► Vector2 ─┬─► positionX / positionY
+ time      ┘ (or none)    (lat/lon → local metres)        │
+ (optional)                                               └─► TrackPositionFinder ─► trackFraction
+                                                              (spline search)        distanceFromStart
+                                                                                     crossTrack
+                                                                       │
+                               ┌───────────────────────────────────────┘
                                ▼
-                 LapTimer::update(now)
+                 LapTimer::update(now), for a fix newer than the last one processed
                    ├─ trackSpeed          (d distance / dt, filtered)
                    ├─ start/finish crossing ─► number, currentTime, lastTime, bestTime
                    └─ lap profile vs best ─► predictedTime, deltaFromBest,
@@ -36,6 +37,7 @@ prediction against the best lap. Three layers, each built on the one before:
     "distanceIntervalM": 5,
     "filterTimeConstant": 1,
     "resetChannel": "LapResetButton",
+    "timeChannel": "gps.time",
     "prefix": "lap"
 }
 ```
@@ -47,6 +49,7 @@ prediction against the best lap. Three layers, each built on the one before:
 | `longitudeChannel`   | `longitude` | Channel supplying longitude in degrees                             |
 | `distanceIntervalM`  | `10`        | Spacing of lap-profile samples (see [Prediction](#3-prediction))   |
 | `filterTimeConstant` | `0.2`       | EMA time constant in seconds for speed, delta and predicted time   |
+| `timeChannel`        | none        | Each fix's own time in seconds (GPS time); see [2.6](#26-fixes-time-bases-and-mismatched-channels) |
 | `resetChannel`       | none        | Rising edge (0 → non-zero) wipes all lap state                     |
 | `prefix`             | `lap`       | Name prefix for every channel this timer publishes                 |
 
@@ -56,10 +59,16 @@ same track — and each publishes under its own `prefix`, so both sets of channe
 by side and can be compared afterwards. An entry that fails to build (missing lat/lon channels,
 unreadable track file) is logged and skipped; the others still run.
 
-`main.cpp` calls `update()` on every timer once per frame, using `steady_clock::now()`.
-`replay.cpp` calls `update(simTime)` once per CSV row, where `simTime` is derived from the CSV's
-own time column — so a replay is deterministic and runs at any speed, and the unit tests drive
-the same entry point with synthetic times.
+`main.cpp` calls `update()` on every timer once per frame. `replay.cpp` calls it once per CSV
+row, with the replay clock (`data::ReplayClock`) set to the row's time, so a replay is
+deterministic and runs at any speed; the unit tests drive the same entry point with synthetic
+times. Either way, a call only *processes* anything when the position channels carry a fix the
+timer hasn't seen yet (section 2.6): every crossing and profile sample is interpolated between
+consecutive fixes, never between frames.
+
+`app::validate()` warns about a timer whose latitude, longitude and time channels come from
+different CAN messages, or from CAN and gpsd: those never read as one fix, so the timer would
+never see a position. The timer reports the same thing on screen at runtime (section 2.6).
 
 ### Published channels
 
@@ -86,11 +95,15 @@ With the default prefix `lap`:
 however long the car sits in the pits. The 1-second channels describe the car's *current* state,
 and go blank shortly after the position becomes unavailable.
 
+Every channel except `currentTime` is set when a fix is processed, with that fix's sample time,
+so they read consistently with each other (`data::readConsistent()`). `currentTime` is set every
+frame (section 2.3).
+
 ---
 
 ## 1. On-track localization
 
-Localization answers one question per frame: given a GPS fix, how far along the track is the car
+Localization answers one question per fix: given a GPS fix, how far along the track is the car
 (`distanceFromStart`, `trackFraction`) and how far to the side of the centreline
 (`crossTrack`)? Everything later in the pipeline is expressed in terms of distance along the
 track, so this layer is the foundation.
@@ -224,7 +237,7 @@ if no candidate, or best distance > 20 m:
     lastSegment_ = none; return nullopt   (off track)
 ```
 
-In steady state the car is on the same segment as last frame or the next one, so this costs one
+In steady state the car is on the same segment as last fix or the next one, so this costs one
 to three `closestPoint()` calls. Checking the *previous* segment when `u` clamps to 0 covers the
 car rolling backwards or GPS jitter across a segment boundary.
 
@@ -292,13 +305,19 @@ draws exactly the curve the timer projects onto.
 `LapTimer::update(now)` runs once per frame (or per replay row). In order it:
 
 1. checks the reset channel for a rising edge;
-2. localizes the car (section 1) — **if that fails, nothing else happens this frame**, and all
-   the "last sample" state is left untouched;
-3. computes track speed;
-4. publishes `number` and, if a lap is in progress, `currentTime`, then records the lap profile
-   and updates the prediction (section 3);
-5. detects a start/finish crossing and closes out the lap;
-6. stores this frame's fraction, time, distance, cross-track and speed as the "last sample".
+2. reads the position channels as one fix (section 2.6), noting a mismatch if they don't agree;
+3. if the fix is new — its sample time is later than the last fix processed — processes it:
+   1. localizes the car (section 1) — **if that fails, nothing else happens for this fix**, and
+      all the "last sample" state is left untouched;
+   2. computes track speed;
+   3. if a lap is in progress, records the lap profile and updates the prediction (section 3);
+   4. detects a start/finish crossing and closes out the lap;
+   5. publishes `number`;
+   6. stores this fix's fraction, time, distance, cross-track and speed as the "last sample";
+4. publishes `currentTime`, counting up from the last fix if this frame had no new one.
+
+A frame that sees the same fix again does nothing but step 4. Times in steps 3.2–3.6 are the
+fix's time in the timer's time base (section 2.6), never the frame time.
 
 ### 2.1 Detecting the line
 
@@ -317,7 +336,7 @@ sitting *exactly on* the line with position noise flickering 0.999 ↔ 0.001 cou
 every forward flicker, each closing a very short "lap" (which then becomes the best lap). In
 practice that only happens if the car stops on the line with a valid fix, and a reset clears it.
 
-Because `lastLapFraction_` only updates on frames with a valid position, the check works across
+Because `lastLapFraction_` only updates on fixes with a valid position, the check works across
 gaps: if GPS drops out at 0.95 and returns at 0.03, that still counts as a crossing, and its time
 is still interpolated correctly (below). A gap is only a problem if it spans more than the
 window — returning after 0.1 means the crossing is missed and the next lap time covers two laps.
@@ -333,8 +352,8 @@ Two consequences of this rule worth knowing:
 
 ### 2.2 Interpolating the crossing time
 
-The line is almost never exactly on a sample. The timer knows the fraction and time of the
-previous sample and the current one, and linearly interpolates the moment the fraction passed
+The line is almost never exactly on a fix. The timer knows the fraction and time of the
+previous fix and the current one, and linearly interpolates the moment the fraction passed
 1.0 → 0.0:
 
 ```
@@ -344,15 +363,18 @@ startFinishFrac  = lastResidual / interval
 crossTime        = lerp(lastSampleTime_, now, startFinishFrac)
 ```
 
-So lap times have sub-sample resolution: their precision is limited by the accuracy of the
-positions either side of the line rather than by the GPS or frame rate. The same interpolated
+So lap times have sub-fix resolution: their precision is limited by the accuracy of the positions
+and times of the fixes either side of the line, not by the frame rate. The same interpolated
 `crossTime` both ends one lap and starts the next, so no time is lost or double counted between
 laps.
 
-A note on time stamps: in the live dash, `now` is the frame time, not the GPS fix time. When the
-display runs faster than the GPS, the same fix is seen on several frames, and a new fix is
-effectively time-stamped when the dash first sees it. That latency is roughly constant from lap
-to lap, so it cancels out of lap times. In replay, `now` comes from the CSV's time column.
+Until stage 4 of `docs/channel_sample_times.md`, `now` was the frame time: a held fix was
+re-processed every frame, and a new fix was time-stamped with the frame that first saw it, so
+each crossing was interpolated between the frame before the fix arrived and the frame it arrived
+on. That put the frame-to-fix phase — up to a frame, different every lap — into every lap time.
+Interpolating between the fixes' own times removes it. What's left depends on the time base:
+with a `timeChannel`, nothing of the delivery; without one, the variation in delivery delay
+between the two fixes either side of the line (section 2.6).
 
 ### 2.3 Closing a lap
 
@@ -368,10 +390,15 @@ On a crossing:
   at distance 0, and the prediction filters are reset.
 
 `lap.number` is therefore the lap currently being driven: 0 on the out-lap, 1 during the first
-timed lap, and so on. It's published on every frame with a valid track position.
+timed lap, and so on. It's published for every on-track fix, after the crossing check, so it
+changes on the fix that crossed the line.
 
-`lap.currentTime` is `now − lapStartTime_`, published every frame once a lap is in progress. It is
-not published on the out-lap, so a gauge shows blank rather than a meaningless time.
+`lap.currentTime` is published every frame once a lap is in progress, as long as there's a fix
+and the last one processed was on the track: the elapsed time at the last fix, plus how long ago
+(on the dash's clock, `now`) that fix was processed. So it counts up smoothly between fixes rather
+than stepping at the fix rate. It lags the true elapsed time by the fix's delivery delay, which
+isn't visible on screen. It is not published on the out-lap, so a gauge shows blank rather than a
+meaningless time.
 
 ### 2.4 Track speed
 
@@ -384,11 +411,10 @@ speed. It is the speed the prediction needs (section 3.4), because the predictio
 distance along the track. It reads slightly differently from true ground speed whenever the car's
 line is longer or shorter than the centreline (outside vs inside of a corner).
 
-Frames where distance went backwards (the wrap at the line, or jitter) or where no time passed
-don't feed the filter; they carry its last value forward. When the display runs faster than the
-GPS, repeated fixes give Δdistance = 0 and feed zeros into the filter between real updates; the
-EMA averages this back to the right speed, which is why `filterTimeConstant` should comfortably
-exceed the GPS update period.
+Fixes where distance went backwards (the wrap at the line, or jitter) don't feed the filter; they
+carry its last value forward. Only new fixes are processed, so a display running faster than the
+GPS no longer feeds zeros between real updates (before stage 4 it did, and relied on the EMA to
+average them away).
 
 The filter is `EmaFilter` (`utils/ema_filter.h`), a time-based exponential moving average:
 
@@ -396,8 +422,8 @@ The filter is `EmaFilter` (`utils/ema_filter.h`), a time-based exponential movin
 α = 1 − exp(−Δt / τ)       filtered ← α · raw + (1 − α) · filtered
 ```
 
-Computing α from the elapsed time makes the smoothing independent of frame rate — the same τ
-behaves the same at 60 fps live and at 10 Hz in replay. τ = 0 disables filtering.
+Computing α from the elapsed time makes the smoothing independent of the fix rate — the same τ
+behaves the same whatever rate fixes arrive at. τ = 0 disables filtering.
 
 ### 2.5 Reset
 
@@ -411,6 +437,48 @@ the end of an out-lap again.
 Lap state also lives only in memory. It doesn't survive a restart, nor a config reload or anything
 else that rebuilds the `DashState` (including a network-channel epoch change), because those
 construct new `LapTimer`s.
+
+### 2.6 Fixes, time bases and mismatched channels
+
+`docs/channel_sample_times.md` is the background; this is how the timer uses it.
+
+**One fix.** `makeLapTimer()` reads latitude, longitude and (if configured) the time channel
+with `data::readConsistent()`: the values only count as a fix if all of them carry the identical
+sample time, i.e. came from one measurement — one gpsd report, one CAN frame, one CSV row (or row
+group). Values from different measurements are never paired, so a position can't tear (one
+coordinate from one fix, the other from the next).
+
+**New fixes only.** The fix's sample time identifies it. `update()` processes a fix only if its
+sample time is later than the last fix processed, so a display running faster than the GPS sees
+each fix once, however many frames it's held for.
+
+**Time base.** Everything the timer measures — crossings, lap times, elapsed times, track speed,
+the profile — is in one time base, chosen per timer:
+
+| `timeChannel` | Time base | What reaches lap times |
+|---|---|---|
+| set, e.g. `gps.time` | The fix's own time from the receiver | Nothing of the delivery: lap times are as exact as the fixes |
+| absent | The position channels' sample time: when the fix was received (a CAN frame's kernel timestamp, a gpsd report's arrival) | The *change* in delivery delay between the fixes either side of the line. Constant delay cancels |
+
+GPS time and the dash's steady clock have different epochs, but only differences are taken, so
+they're never mixed. The one exception is `currentTime`'s count-up between fixes, which adds a
+steady-clock interval to a time-base interval — both durations.
+
+A fix whose time base goes *backwards* (a receiver reset) can't be timed across: the lap in
+progress is abandoned (`currentTime` clears) and timing resumes at the next crossing. Best laps
+are kept. A new fix at the *same* instant as the last is ignored.
+
+**Mismatched channels.** If every position channel has a value but they keep failing to read as
+one fix, they can never match — latitude and longitude from different CAN messages, say. After
+`kMismatchReportAfter` (2 s) of that, `problem()` returns a message, which `main.cpp` shows in the
+on-screen config banner, and which clears on the next consistent read. `app::validate()` catches
+the cases the config alone reveals (CAN messages, CAN vs gpsd) before anything runs. No fix at all
+(no GPS, expired channels) isn't a mismatch.
+
+**Replaying logs.** A log written at a fixed rate repeats each fix on every row until the next
+one. Replayed row by row, every row would look like a new fix — the frame-based behaviour this
+section exists to avoid. Give the CSV provider a `sampleGroups` entry per GPS source (its
+latitude and longitude columns), and repeated rows replay as the held fix they were.
 
 ---
 
@@ -447,9 +515,9 @@ struct LapSample
 Entry *i* is the sample at distance `i · distanceIntervalM`, so a profile is indexed by distance
 directly — no search is needed to look up a point in it.
 
-GPS fixes don't land on those distances, so `sampleDistanceIntervals()` interpolates. On each
-frame it emits a sample for every threshold passed since the previous frame, linearly
-interpolating time, cross-track and speed between the previous and current sample:
+GPS fixes don't land on those distances, so `sampleDistanceIntervals()` interpolates. For each
+fix it emits a sample for every threshold passed since the previous fix, linearly interpolating
+time, cross-track and speed between the previous and current fix:
 
 ```
    last sample                     current sample
@@ -462,7 +530,7 @@ interpolating time, cross-track and speed between the previous and current sampl
 ```
 
 If the fixes are further apart than the interval — a slow GPS, or a gap while it dropped out —
-several samples are emitted in one frame, and a gap is filled by a straight line between the fixes
+several samples are emitted for one fix, and a gap is filled by a straight line between the fixes
 either side of it. The profile therefore always has every entry up to the car's current distance.
 
 When a lap turns out to be the new best, its profile is moved into `referenceLapProfile_` along
@@ -535,13 +603,13 @@ gained or lost — a wider or tighter line through a corner compared with the be
 ### 3.6 The first 20 metres
 
 Both `sampleDistanceIntervals()` and `updatePredictedTime()` do nothing while
-`distanceFromStart < 20 m`. This is about the frame ordering in `update()`: the profile and
-prediction are updated *before* the crossing is detected. On the frame the car crosses the line,
+`distanceFromStart < 20 m`. This is about the ordering in `update()`: the profile and
+prediction are updated *before* the crossing is detected. On the fix that crosses the line,
 the distance has already wrapped to a few metres but `lapStartTime_` still belongs to the lap that
 is ending, so without the guard it would record a sample at "distance 3 m, elapsed 91 s" and
 publish a wildly wrong delta. The guard just delays sampling, it doesn't lose samples: on the
-first frame past 20 m, the 10 m and 20 m entries are still filled in by interpolation from the
-previous frame. The side effect is that for the first 20 m of each lap, `deltaFromBest` and
+first fix past 20 m, the 10 m and 20 m entries are still filled in by interpolation from the
+previous fix. The side effect is that for the first 20 m of each lap, `deltaFromBest` and
 the others hold their last value from the previous lap, and `predictedTime` keeps showing the
 previous lap's final prediction.
 
@@ -553,9 +621,9 @@ previous lap's final prediction.
   there's little reason to go below a few metres, since GPS position noise dominates at that
   scale.
 - **`filterTimeConstant`** trades responsiveness against noise, for speed, delta and prediction
-  alike. It should comfortably exceed the GPS update period (section 2.4) — 0.2 s suits a 10 Hz+
-  receiver; slower receivers or noisier positions want more, e.g. the 1 s used in
-  `test_data/ridge_replay.json`.
+  alike. It should exceed the GPS update period, since the filter only sees one value per fix —
+  0.2 s suits a 10 Hz+ receiver; slower receivers or noisier positions want more, e.g. the 1 s
+  used in `test_data/ridge_replay.json`.
 
 ---
 
@@ -566,7 +634,8 @@ previous lap's final prediction.
 | Track file format, coordinate frame                | `track_file.cpp`, `coordinate_converter.h`                |
 | Spline maths                                       | `SplineSegment` in `track.cpp`                            |
 | Which segment am I on / off-track thresholds       | `TrackPositionFinder::findPosition()`                     |
-| Order of operations each frame, line crossing      | `LapTimer::update()`                                      |
+| Order of operations each frame, line crossing      | `LapTimer::update()`, `LapTimer::processSample()`         |
+| Reading a fix, time base, mismatches               | `readPosition()` in `lap_timer.cpp`, section 2.6          |
 | Profile recording                                  | `LapTimer::sampleDistanceIntervals()`                     |
 | Delta, prediction, dDeltaDt                        | `LapTimer::updatePredictedTime()`, `interpolateAtDistance()` |
 | Config parsing, GPS sanity check                   | `makeLapTimer()`                                          |

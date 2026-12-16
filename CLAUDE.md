@@ -153,8 +153,8 @@ The application is entirely configured via JSON:
   - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`, `sampleGroups`)
   - `net`: Channels received from another raydash instance's `broadcast` section
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
-- **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under
-  providers). Either one object, or an array of them to run several timers at once — one per
+- **lap_timer**: Track definition with GPS channel names (plus optional `timeChannel`) and track
+  coordinates (top-level, not under providers). Either one object, or an array of them to run several timers at once — one per
   position source (gpsd vs CAN, say), each with its own `prefix` (default `lap`) naming its
   channels, so the log carries both and they can be compared afterwards. Prefixes must be unique.
 - **pages**: UI layout — either a `gauges` array (hand-placed) or a `layout` tree (see below)
@@ -238,6 +238,13 @@ position and lap times:
 1. **Track Model**: Uses Catmull-Rom splines with centripetal parameterization for smooth interpolation between track points. The track is a CSV of `lat,lon` points (`trackPath`), in driving order; the first point is the start/finish line and the loop is always closed.
 2. **Position Finding**: Converts GPS to local coordinates, then finds closest point on spline to determine track fraction, distance from start, and cross-track error. The segment search starts from the car's last segment; more than 20 m from the centreline counts as off track.
 3. **Predictive Timing**: Records elapsed time, cross-track and speed at fixed distance intervals during each lap. Compares current lap profile against best lap to predict finish time and show delta.
+4. **Fixes, not frames**: lat/lon (and an optional `timeChannel`, e.g. GPS time) are read with
+   `data::readConsistent()`, and a fix is processed only if its sample time is newer than the last
+   one, so crossings and profile samples interpolate between fixes rather than frames. The time
+   base is the `timeChannel` when set, else the fix's sample time. Position channels that never
+   read as one fix (different CAN messages, CAN vs gpsd) give no position: `app::validate()` warns,
+   and the timer's `problem()` puts it in the on-screen banner at runtime. Replaying a fixed-rate
+   log needs CSV `sampleGroups` for each GPS source, or every row looks like a new fix.
 
 Channels provided by LapTimer (`lap` here is the timer's `prefix`; every channel it publishes is
 named from it, so two timers never collide):

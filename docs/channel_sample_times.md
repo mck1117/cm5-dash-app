@@ -1,7 +1,8 @@
 # Channel sample times
 
 **Status: in progress.** Stages 1 (channel base), 2 (CAN provider, with kernel receive
-timestamps) and 3 (CSV provider) are implemented; stages 4–5 are not. This
+timestamps), 3 (CSV provider) and 4 (lap timer) are implemented; stage 5 (gpsd) is not. Stage 4's
+results on the race logs are under "Stages". This
 describes a change to the channel model, and the lap-timer and provider changes built on it. The evidence comes from the GPS investigation in
 `debugging/gps_findings.md`.
 
@@ -313,6 +314,41 @@ changes behaviour until stage 4.
 
    Both timers improve even before stage 5, since interpolating between samples on arrival time
    already beats frame time.
+
+   **Results.** All 8 race logs replayed three ways, both timers each time (684 laps per
+   variant, every variant timing the same laps): the stage 3 binary (frame-based); stage 4
+   without `sampleGroups` (every row still a new fix); and stage 4 with each GPS source's
+   lat/lon grouped. Spread of the two timers' disagreement (`lap_rc − lap` lap time, all paired
+   laps, 1.4826 × MAD):
+
+   | Log | gpsd healthy | Frame-based | Stage 4, no groups | Stage 4, groups |
+   |---|---|---|---|---|
+   | 04 Sun Matthew | 99 % | 83 ms | 83 ms | **46 ms** |
+   | 05 Sun Christian | 85 % | 175 ms | 175 ms | **123 ms** |
+   | 04 Sat Christian | 76 % | 77 ms | 77 ms | **59 ms** |
+   | 03 Sun Donnie | 20 % | 265 ms | 266 ms | **264 ms** |
+   | 03 Sat Donnie | 14 % | 277 ms | 277 ms | **249 ms** |
+   | 02 Sat Matthew | 8 % | 336 ms | 336 ms | **320 ms** |
+   | 02 Sun Matthew | 8 % | 327 ms | 327 ms | **307 ms** |
+   | 01 Sun Christian | 0 % | 723 ms | 723 ms | **685 ms** |
+
+   - **Every log improves; the healthy ones most** (by 22–45 %), where the frame-to-fix phase
+     was a large part of what was left. In the degraded logs gpsd's swinging delivery delay
+     dominates, and without a `timeChannel` the gpsd timer still measures in arrival time;
+     that's stage 5.
+   - **Without groups, stage 4 matches frame-based timing exactly**, except one crossing in
+     each of three logs, at an RC reboot: the frame-based timer kept re-processing the RC's last
+     fix for 0.5 s of log time after the log went blank (nothing expired in a fast replay), and
+     interpolated the crossing from there. Stage 4 interpolates from the real last fix.
+   - **With groups, each lap moves by ~40 ms (std)** against frame-based timing. That's the
+     expected size: frame-based timing pinned each crossing to the arrival of the first fix past
+     the line, and interpolating between that fix and the previous one (100 ms earlier) moves
+     it by 0–100 ms.
+   - **The wheel-odometer lap-length check doesn't resolve it:** its 6–17 m scatter is mostly
+     driving-line variation, an order of magnitude above these timing changes.
+   - A plain std of the disagreement, excluding pairs > 0.5 s apart as in the findings, is too
+     noisy to compare variants: which pairs fall either side of the cut-off moves it more than
+     the change being measured.
    Also needed for the race-log validation: CSV `sampleGroups`. The logger wrote the held GPS
    position on every 50 Hz row, so in replay every row would look like a new fix -- exactly the
    frame-based behaviour stage 4 removes. Grouping each source's GPS columns makes repeats replay

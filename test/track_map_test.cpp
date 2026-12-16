@@ -163,9 +163,12 @@ TEST(TrackMapTest, RealTrackPutsTheCarOnTheDrawnPath)
     ui::TrackMap map(
         path, channels.getChannel("lap.positionX"), channels.getChannel("lap.positionY"), {0, 0}, {480, 320}, 25.0f);
 
-    // Park the car on a track point (line 78 of the file) and let the timer convert it.
-    latitude->set(47.256937);
-    longitude->set(-123.1862509);
+    // Park the car on a track point (line 78 of the file) and let the timer convert it. One fix,
+    // so both coordinates share its sample time: the timer only takes a position whose
+    // latitude and longitude read as one measurement.
+    const auto fixTime = data::Clock::now();
+    latitude->set(47.256937, fixTime);
+    longitude->set(-123.1862509, fixTime);
     lapTimer->update();
 
     auto x = channels.getChannel("lap.positionX")->get();
