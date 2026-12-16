@@ -121,3 +121,23 @@ jobs:
           name: raydash-deb
           path: build/raydash_*.deb
           if-no-files-found: error
+          archive: false
+
+      # The package's binary is stripped; this is the same binary before stripping (cpack strips
+      # its own staged copy, not build/src/raydash), for gdb/addr2line on a crash from this
+      # package. Named after the package; the GNU build ID matches the installed binary's
+      # (`readelf -n`), to confirm a pairing.
+      - name: Collect unstripped binary
+        run: |
+          deb=$(basename build/raydash_*.deb .deb)
+          mkdir symbols
+          cp build/src/raydash "symbols/${deb}.debug"
+          readelf -n "symbols/${deb}.debug" | grep 'Build ID'
+
+      - name: Upload unstripped binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: raydash-unstripped
+          path: symbols/
+          if-no-files-found: error
+          archive: false

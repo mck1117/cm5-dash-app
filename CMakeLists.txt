@@ -6,11 +6,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# LTO for Release builds
+# LTO and unused-section removal for the optimised builds, Release and RelWithDebInfo (what the
+# .deb is built as). Set before the subdirectories so raylib and the rest get them too. Measured
+# on the arm64 package (stripped): 1.42 MB with neither, 0.95 MB with gc-sections, 0.83 MB with
+# LTO, 0.82 MB with both. Debug keeps neither, for build speed and debuggability.
 include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo_supported)
-if(ipo_supported AND CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$")
+    if(ipo_supported)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+    endif()
+    add_compile_options(-ffunction-sections -fdata-sections)
+    add_link_options(-Wl,--gc-sections)
 endif()
 
 add_subdirectory(json)

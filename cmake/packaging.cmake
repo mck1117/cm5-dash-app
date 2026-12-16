@@ -39,6 +39,9 @@ set(CPACK_DEB_COMPONENT_INSTALL ON)
 set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_DEBIAN_PACKAGE_SECTION misc)
+# Stripped, with no -dbgsym package: for symbols, build the same commit locally. RelWithDebInfo's
+# debug info is otherwise most of the binary (18 MB of a 19 MB one).
+set(CPACK_STRIP_FILES ON)
 
 # Building for the Pi from another machine (cmake/aarch64-rpi.cmake): CPack would otherwise ask
 # the host's dpkg.

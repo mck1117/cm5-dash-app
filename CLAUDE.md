@@ -70,7 +70,10 @@ resources under `/usr/share/raydash`, `dash.service` (enabled on install, restar
 a tmpfiles entry creating `/data/raydash`, and the conffile `/etc/default/raydash`, which picks
 the config (`RAYDASH_CONFIG=volvo`) and the override directory. The same package goes into an
 image during its build (the maintainer scripts don't start anything in a chroot) or onto a
-running Pi. The version is `0.<commit count>+g<hash>`, from git when `cpack` runs.
+running Pi. The version is `0.<commit count>+g<hash>`, from git when `cpack` runs. The binary
+is stripped and there's no debug package: to symbolise a crash from a packaged build, rebuild the
+same commit with the same toolchain (CI's packages are GCC in `debian:trixie`; `deploy.sh`'s are
+clang) and use its unstripped binary.
 
 ```bash
 ./deploy.sh pi@<host>       # cross-compile here, package, scp, dpkg -i on the Pi
@@ -436,6 +439,8 @@ The panel is placed like any other gauge, but takes no `channel`:
 - **Thread Safety**: CAN provider runs in background thread; TimeoutChannel uses mutex for thread-safe read/write
 - **No RTTI**: Project compiles with `-fno-rtti`, avoid dynamic_cast
 - **Address Sanitizer Enabled**: Built with `-fsanitize=address,undefined` for debug builds
+- **LTO and `--gc-sections`** for Release and RelWithDebInfo (the package), set in the top-level
+  CMakeLists.txt; Debug has neither
 - **Display Rotation**: At startup, native resolution is detected via `GetScreenWidth()`/`GetScreenHeight()` after `InitWindow(0, 0, ...)`. If the screen is taller than wide, a 90° Camera2D rotation is applied so the logical space is always landscape (width × height).
 - **Strict Compiler Flags**: `-Werror -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor`
 

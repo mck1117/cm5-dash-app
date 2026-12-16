@@ -36,6 +36,10 @@ set(CMAKE_LIBRARY_ARCHITECTURE aarch64-linux-gnu)
 set(CMAKE_C_FLAGS_INIT "-isystem =/usr/include/libdrm")
 set(CMAKE_CXX_FLAGS_INIT "-isystem =/usr/include/libdrm")
 
+# The package is stripped (CPACK_STRIP_FILES) with this, not the host's binutils strip, which
+# needn't understand arm64.
+find_program(CMAKE_STRIP NAMES llvm-strip llvm-strip-22 llvm-strip-21 llvm-strip-20 llvm-strip-19 REQUIRED)
+
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld")
 
