@@ -2,19 +2,33 @@
 
 #include <raylib.h>
 
+#include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace ui::text
 {
 
-// Absolute path to the bundled default font, embedded at build time (see CMakeLists.txt).
-const char* defaultPath();
+// Name of the font used when config.json doesn't set one.
+inline constexpr const char* kDefaultFont = "B612-Regular";
+
+// Directories searched for fonts by name, in order: <exe dir>/../share/raydash/fonts (where
+// `cmake --install` puts them, e.g. /opt/raydash), then the source tree's assets/ (so a build
+// run straight from build/ works without installing).
+std::vector<std::filesystem::path> fontDirs();
+
+// Resolves a config `font` value to a file. A value containing '/' is a path, used as is.
+// Anything else is a font name: the first of <dir>/<name> and <dir>/<name>.ttf that exists,
+// searching `dirs` in order. nullopt if nothing matches.
+std::optional<std::filesystem::path> findFont(const std::string& font, const std::vector<std::filesystem::path>& dirs);
 
 // Loads the font used to draw all gauge text.
 // Must be called after InitWindow() (needs a GL context to build the texture). Safe to call
 // again with a different path -- e.g. after a config.json reload -- it replaces the
-// previously loaded font.
-void load(const std::string& path);
+// previously loaded font. Returns false if the file couldn't be loaded, leaving raylib's
+// default font in use.
+bool load(const std::string& path);
 
 // Releases the font texture. Call before CloseWindow().
 void unload();

@@ -473,7 +473,7 @@
       ]
     },
     "font": {
-      "description": "Path to a TrueType font file. Defaults to the bundled B612 font (assets/B612-Regular.ttf) if omitted.",
+      "description": "Font name, e.g. \"B612-Regular\" or \"JetBrainsMono-Regular\": <name>.ttf from the installed fonts (<prefix>/share/raydash/fonts) or the source tree's assets/. A value containing '/' is used as a path to a TrueType file. Defaults to B612-Regular.",
       "type": "string"
     },
     "log": {

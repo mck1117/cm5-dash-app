@@ -11,9 +11,9 @@
 #   e.g. ./install.sh volvo.json
 #
 # Re-run it after pulling changes, or to switch config. It builds a RelWithDebInfo binary in
-# build-release/ (separate from a Debug build/ used for development), writes
-# /etc/systemd/system/dash.service pointing at that binary and the given config, then enables
-# and restarts the service.
+# build-release/ (separate from a Debug build/ used for development), installs it and its fonts
+# under /opt/raydash, writes /etc/systemd/system/dash.service pointing at that binary and the
+# given config, then enables and restarts the service.
 
 set -euo pipefail
 
@@ -25,6 +25,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="$(realpath -e -- "$1" 2>/dev/null)" || die "no such config: $1"
 BUILD_DIR="${APP_DIR}/build-release"
+PREFIX=/opt/raydash
 SERVICE_USER="$(id -un)"
 
 echo "Building in ${BUILD_DIR} ..."
@@ -36,9 +37,14 @@ mkdir -p "${BUILD_DIR}"
 )
 
 echo ""
+echo "Installing to ${PREFIX} ..."
+# Only the dash component: the submodules' own install rules (raylib headers etc.) aren't wanted.
+sudo cmake --install "${BUILD_DIR}" --prefix "${PREFIX}" --component dash
+
+echo ""
 echo "Installing dash.service (user ${SERVICE_USER}, config ${CONFIG}) ..."
 sed -e "s|@USER@|${SERVICE_USER}|g" \
-    -e "s|@BUILD_DIR@|${BUILD_DIR}|g" \
+    -e "s|@PREFIX@|${PREFIX}|g" \
     -e "s|@CONFIG@|${CONFIG}|g" \
     "${APP_DIR}/util/dash.service.in" | sudo tee /etc/systemd/system/dash.service > /dev/null
 

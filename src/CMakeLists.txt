@@ -46,9 +46,9 @@ target_sources(libraydash
 
 target_include_directories(libraydash PUBLIC .)
 
-# Generates text_config.h with an absolute path to the bundled font, so it loads correctly
-# regardless of whether raydash/rayreplay are run from build/ or build/src/.
-set(RAYDASH_FONT_PATH "${CMAKE_SOURCE_DIR}/assets/B612-Regular.ttf")
+# Generates text_config.h with the source tree's font directory, the fallback when the fonts
+# haven't been installed alongside the binary (see the install rules below).
+set(RAYDASH_SOURCE_FONT_DIR "${CMAKE_SOURCE_DIR}/assets")
 configure_file(ui/text_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/text_config.h" @ONLY)
 target_include_directories(libraydash PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
@@ -69,3 +69,13 @@ target_link_libraries(raydash PRIVATE common libraydash)
 add_executable(rayreplay)
 target_sources(rayreplay PRIVATE replay.cpp)
 target_link_libraries(rayreplay PRIVATE common libraydash)
+
+# `cmake --install . --component dash` (install.sh) lays out <prefix>/bin/raydash and
+# <prefix>/share/raydash/fonts, which ui::text::fontDirs() finds relative to the binary. Only
+# raydash: install.sh builds that target alone. The component keeps the submodules' own
+# install rules (raylib headers, json, ...) out of it.
+install(TARGETS raydash RUNTIME DESTINATION bin COMPONENT dash)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/assets/"
+    DESTINATION share/raydash/fonts
+    COMPONENT dash
+    FILES_MATCHING PATTERN "*.ttf" PATTERN "*-OFL.txt")

@@ -163,11 +163,29 @@ ApplyOutcome applyConfig(std::unique_ptr<app::DashState>& state,
     }
 }
 
-void applyFontConfig(const nlohmann::json& config)
+// `font` is a name looked up in ui::text::fontDirs() (or a path, if it contains a '/'). One
+// that won't load falls back to the bundled default rather than raylib's tiny built-in font,
+// and says so in the config banner -- otherwise a bad value just quietly changes how the dash
+// looks.
+void applyFontConfig(const nlohmann::json& config, std::vector<std::string>& messages)
 {
-    std::string path = config.value<std::string>("font", ui::text::defaultPath());
+    const auto dirs = ui::text::fontDirs();
+    std::string font = config.value<std::string>("font", ui::text::kDefaultFont);
 
-    ui::text::load(path);
+    auto path = ui::text::findFont(font, dirs);
+    if (path && ui::text::load(path->string()))
+    {
+        return;
+    }
+
+    auto fallback = ui::text::findFont(ui::text::kDefaultFont, dirs);
+    if (font != ui::text::kDefaultFont && fallback && ui::text::load(fallback->string()))
+    {
+        messages.push_back("Failed to load font " + font + "; using " + ui::text::kDefaultFont);
+        return;
+    }
+
+    messages.push_back("Failed to load font " + font + "; using raylib's built-in font");
 }
 
 // Draws a persistent error bar across the bottom of the screen. Independent of the pager and
@@ -245,7 +263,7 @@ int main(int argc, char** argv)
         std::cerr << "raydash: failed to open the display window; exiting\n";
         return EXIT_FAILURE;
     }
-    applyFontConfig(lastConfig);
+    applyFontConfig(lastConfig, configErrors);
 
     int screenW = GetScreenWidth();
     int screenH = GetScreenHeight();
@@ -297,7 +315,7 @@ int main(int argc, char** argv)
 
         if (state)
         {
-            applyFontConfig(lastConfig);
+            applyFontConfig(lastConfig, messages);
 
             if (lastConfig.contains("overlay"))
             {

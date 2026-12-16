@@ -2,6 +2,8 @@
 
 #include "text_config.h"
 
+#include <system_error>
+
 namespace ui::text
 {
 
@@ -29,19 +31,65 @@ Font activeFont()
 
 } // anonymous namespace
 
-const char* defaultPath()
+std::vector<std::filesystem::path> fontDirs()
 {
-    return RAYDASH_FONT_PATH;
+    std::vector<std::filesystem::path> dirs;
+
+    std::error_code ec;
+    auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (!ec)
+    {
+        dirs.push_back(exe.parent_path().parent_path() / "share" / "raydash" / "fonts");
+    }
+
+    dirs.emplace_back(RAYDASH_SOURCE_FONT_DIR);
+    return dirs;
 }
 
-void load(const std::string& path)
+std::optional<std::filesystem::path> findFont(const std::string& font, const std::vector<std::filesystem::path>& dirs)
+{
+    if (font.find('/') != std::string::npos)
+    {
+        return std::filesystem::path(font);
+    }
+
+    if (font.empty())
+    {
+        return std::nullopt;
+    }
+
+    for (const auto& dir : dirs)
+    {
+        for (const auto& candidate : {dir / font, dir / (font + ".ttf")})
+        {
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(candidate, ec))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    return std::nullopt;
+}
+
+bool load(const std::string& path)
 {
     unload();
 
-    gFont = LoadFontEx(path.c_str(), kBaseSize, nullptr, 0);
+    Font font = LoadFontEx(path.c_str(), kBaseSize, nullptr, 0);
+    // On failure raylib hands back its built-in default font rather than an invalid one, so
+    // compare textures to tell the two apart. Keep gLoaded false: unload() must not free it.
+    if (font.texture.id == GetFontDefault().texture.id)
+    {
+        return false;
+    }
+
+    gFont = font;
     GenTextureMipmaps(&gFont.texture);
     SetTextureFilter(gFont.texture, TEXTURE_FILTER_TRILINEAR);
     gLoaded = true;
+    return true;
 }
 
 void unload()

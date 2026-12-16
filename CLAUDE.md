@@ -55,9 +55,15 @@ Or from the build directory:
 ```
 
 Run as the user that owns the checkout (it uses sudo itself). It builds RelWithDebInfo into
-`build-release/` (separate from a Debug `build/`), writes `/etc/systemd/system/dash.service` from
-`util/dash.service.in` pointing at that binary and the given config, then enables and restarts
-it. Re-run after pulling, or to switch config.
+`build-release/` (separate from a Debug `build/`), installs the `dash` CMake component to
+`/opt/raydash` (`bin/raydash` plus `share/raydash/fonts/`), writes
+`/etc/systemd/system/dash.service` from `util/dash.service.in` pointing at the installed binary
+and the given config, then enables and restarts it. Re-run after pulling, or to switch config.
+
+Config `font` is a font **name** (`"B612-Regular"`, the default, or `"JetBrainsMono-Regular"`),
+not a path: `ui::text::fontDirs()` searches `<exe dir>/../share/raydash/fonts` and then the
+source tree's `assets/`, so the same config works installed and from a dev build. New fonts go in
+`assets/` and get installed with the binary.
 
 That's all this repo installs. **Everything the dash relies on from the hardware platform comes
 from the OS image**, built by the separate `cm5-dash-os` repo (pi-gen; see its `PLATFORM.md`):
