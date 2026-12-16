@@ -6,12 +6,15 @@
 #include <nlohmann/json.hpp>
 
 #include <linux/can.h>
+#include <linux/can/raw.h>
+#include <net/if.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <thread>
 
 using io::CanChannelProvider;
 using json = nlohmann::json;
@@ -700,4 +703,139 @@ TEST(CanReceive, BadSocketIsAnError)
     std::optional<std::chrono::system_clock::time_point> kernelTime;
 
     EXPECT_EQ(CanChannelProvider::receive(-1, frame, kernelTime), CanChannelProvider::ReceiveResult::Error);
+}
+
+// =============================================================================
+// Real CAN socket (vcan0)
+// =============================================================================
+//
+// These run only where a vcan0 interface is up, and skip otherwise (CI has none). To create one:
+//   sudo modprobe vcan
+//   sudo ip link add dev vcan0 type vcan
+//   sudo ip link set up vcan0
+
+namespace
+{
+
+constexpr const char* kVcan = "vcan0";
+
+// A CAN_RAW socket bound to kVcan, or -1 if there isn't one.
+int openVcan()
+{
+    unsigned index = if_nametoindex(kVcan);
+    if (index == 0)
+    {
+        return -1;
+    }
+
+    int sock = socket(PF_CAN, SOCK_RAW, CAN_RAW);
+    if (sock < 0)
+    {
+        return -1;
+    }
+
+    struct sockaddr_can addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = static_cast<int>(index);
+    if (bind(sock, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0)
+    {
+        close(sock);
+        return -1;
+    }
+
+    return sock;
+}
+
+struct VcanSocket
+{
+    VcanSocket()
+        : fd(openVcan())
+    {
+    }
+    ~VcanSocket()
+    {
+        if (fd >= 0)
+        {
+            close(fd);
+        }
+    }
+
+    int fd;
+};
+
+} // namespace
+
+TEST(CanVcan, ReceiveHasKernelTimestamp)
+{
+    VcanSocket tx;
+    VcanSocket rx;
+    if (tx.fd < 0 || rx.fd < 0)
+    {
+        GTEST_SKIP() << kVcan << " not available";
+    }
+    ASSERT_TRUE(CanChannelProvider::enableKernelTimestamps(rx.fd)) << std::strerror(errno);
+
+    struct timeval tv;
+    tv.tv_sec = 1;
+    tv.tv_usec = 0;
+    ASSERT_EQ(setsockopt(rx.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)), 0);
+
+    auto sent = rawFrame(0x7AB, {9, 8, 7, 6, 5, 4, 3, 2});
+    auto before = std::chrono::system_clock::now();
+    ASSERT_EQ(write(tx.fd, &sent, sizeof(sent)), static_cast<ssize_t>(sizeof(sent))) << std::strerror(errno);
+
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime;
+    auto result = CanChannelProvider::receive(rx.fd, frame, kernelTime);
+    auto after = std::chrono::system_clock::now();
+
+    ASSERT_EQ(result, CanChannelProvider::ReceiveResult::Frame);
+    EXPECT_EQ(frame.id, 0x7ABu);
+    EXPECT_EQ(frame.dlc, 8u);
+    EXPECT_EQ(std::memcmp(frame.data, sent.data, 8), 0);
+    ASSERT_TRUE(kernelTime.has_value()) << "CAN_RAW socket returned no SO_TIMESTAMPNS control message";
+    EXPECT_GE(*kernelTime, before - 10ms);
+    EXPECT_LE(*kernelTime, after + 10ms);
+}
+
+// The whole path: the provider's own read thread receives a frame from the bus and sets every
+// channel from it with one sample time, taken between sending and seeing the value.
+TEST(CanVcan, ProviderStampsFrameEndToEnd)
+{
+    VcanSocket tx;
+    if (tx.fd < 0)
+    {
+        GTEST_SKIP() << kVcan << " not available";
+    }
+
+    json msg = {
+        {"id", 0x7AC},
+        {"timeoutMs", 5000},
+        {"channels",
+         {{{"name", "VLat"}, {"bitpos", 7}, {"length", 16}}, {{"name", "VLon"}, {"bitpos", 23}, {"length", 16}}}}};
+    CanChannelProvider provider({{"interface", kVcan}, {"messages", {msg}}});
+    auto* lat = provider.getChannel("VLat");
+    auto* lon = provider.getChannel("VLon");
+    ASSERT_NE(lat, nullptr);
+    ASSERT_NE(lon, nullptr);
+
+    auto sent = rawFrame(0x7AC, {0x01, 0x02, 0x03, 0x04, 0, 0, 0, 0});
+    auto before = Clock::now();
+    ASSERT_EQ(write(tx.fd, &sent, sizeof(sent)), static_cast<ssize_t>(sizeof(sent))) << std::strerror(errno);
+
+    std::optional<std::array<data::Sample, 2>> r;
+    auto deadline = Clock::now() + 2s;
+    while (!r && Clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(1ms);
+        r = data::readConsistent<2>({lat, lon});
+    }
+    auto after = Clock::now();
+
+    ASSERT_TRUE(r.has_value()) << "provider never set both channels from one frame";
+    EXPECT_DOUBLE_EQ((*r)[0].value, 0x0102);
+    EXPECT_DOUBLE_EQ((*r)[1].value, 0x0304);
+    EXPECT_GE((*r)[0].time, before);
+    EXPECT_LE((*r)[0].time, after);
 }
