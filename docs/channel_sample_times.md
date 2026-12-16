@@ -341,7 +341,7 @@ Each stage is its own commit (or few), with build, tests and the clang-format ch
 CAN (needs RC-side work and a pairing rule, since message 100 is full); the GPS-to-steady mapping
 and wheel-speed fusion.
 
-**On the car, independent of these stages:** the receiver configuration (`util/configure_gps.sh`),
+**On the car, independent of these stages:** the receiver configuration (`configure_gps.sh`, now in the `cm5-dash-os` image build),
 gpsd/chrony setup and the ML2032 backup cell (see `docs/gps_findings.md`). That's the
 biggest single fix for the race-weekend problem, and logs from it are what stage 5 is validated
 against.
@@ -480,8 +480,8 @@ To be done on a Pi with gpsd running, against real reports.
   out of lap times).
 - Nothing in stage 5 needs chrony: lap timing with `timeChannel` takes only differences between
   fix times. Chrony matters for the separate wall-clock fix in `docs/gps_findings.md` (fix 9:
-  log filenames and `Utc` without network), which needs it installed plus the drafted
-  `util/files/etc/chrony/conf.d/gps.conf`.
+  log filenames and `Utc` without network). The `cm5-dash-os` image build now installs chrony and
+  its GPS source (`stage2-dash-hw/04-gps`); the image hasn't been rebuilt yet.
 
 **Stage 5 itself:**
 

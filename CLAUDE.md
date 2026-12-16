@@ -48,6 +48,25 @@ Or from the build directory:
 ./src/raydash ../config.json
 ```
 
+### Installing on the Car
+
+```bash
+./install.sh volvo.json
+```
+
+Run as the user that owns the checkout (it uses sudo itself). It builds RelWithDebInfo into
+`build-release/` (separate from a Debug `build/`), writes `/etc/systemd/system/dash.service` from
+`util/dash.service.in` pointing at that binary and the given config, then enables and restarts
+it. Re-run after pulling, or to switch config.
+
+That's all this repo installs. **Everything the dash relies on from the hardware platform comes
+from the OS image**, built by the separate `cm5-dash-os` repo (pi-gen; see its `PLATFORM.md`):
+gpsd and the receiver configuration (`configure_gps.sh`, now there), chrony, the CAN interfaces
+(`can0`, and `slcan0` via `slcan.service`), and the boot config. The contract the dash assumes:
+gpsd on `localhost:2947` with fixes including time, `can0`/`slcan0` up, the system clock synced,
+the DSI display via DRM, and the `pi` user. Platform changes are made there, and can be tried on
+a running Pi with `sudo ./apply-on-pi.sh <stage>/<step>` from a clone of that repo.
+
 ### Headless Replay
 ```bash
 ./src/rayreplay ../config.json

@@ -52,7 +52,9 @@ Both timers use the same track (`test_data/tracks/ridge_new/ridge.csv`, ~3911.7 
 `distanceIntervalM: 5`, `filterTimeConstant: 1`. The logger runs at `rate: 50`; the `Time` column
 advances in ~17 ms steps (one frame).
 
-The PPS overlay in `util/config.txt` (`dtoverlay=pps-gpio,gpiopin=26`) is commented out.
+The PPS overlay (`dtoverlay=pps-gpio,gpiopin=26`): the OS image's `config.txt` enables it, while the
+app repo's copy (`util/config.txt`) had it commented out. Which one the car runs is being
+confirmed, so it's unclear whether the receiver's timepulse is wired.
 
 At the time of these logs, nothing was fitted in the coin-cell footprint. It's wired to both the
 CM5 RTC and the GPS module's backup supply (`V_BCKP`). So the receiver started from factory
@@ -64,8 +66,12 @@ cycles and the network is already up when the Pi boots. It isn't guaranteed at e
 
 How GPS is started: `configure-gps.service` (oneshot) runs `configure_gps.sh` and is pulled in
 before `gpsd.service` by the drop-in `gpsd.service.d/10-configure-gps.conf` (`Wants=`/`After=`).
-Both are in `util/files/etc/systemd/system/`. Until now gpsd's own options (`/etc/default/gpsd`)
-lived only on the Pi. A drafted version is now in `util/files/etc/default/gpsd` (see fix 9).
+All of the GPS and time setup is platform, built into the OS image by the `cm5-dash-os` repo,
+step `stage2-dash-hw/04-gps`: the script (installed as `/usr/local/sbin/configure_gps.sh`), its
+unit and drop-in, gpsd's options (`/etc/default/gpsd`), chrony's GPS source
+(`/etc/chrony/conf.d/gps.conf`) and the one-time high-performance tool. It used to live in this
+repo's `util/`; see `PLATFORM.md` in `cm5-dash-os` for the split. To try changes on a running Pi
+without reflashing: `sudo ./apply-on-pi.sh stage2-dash-hw/04-gps` from a clone of `cm5-dash-os`.
 
 ## Data set
 
@@ -288,7 +294,13 @@ never again:
 | 05 Sun Christian | +336 s | 10 |
 
 - **What's happening:** with no RTC battery, the Pi boots with a clock 3–46 minutes slow and NTP
-  steps it once.
+  steps it once. Both were `systemd-timesyncd` (the image had no chrony): at boot it sets the clock
+  to its saved time, the timestamp of `/var/lib/systemd/timesync/clock` (last sync or shutdown),
+  then steps it when NTP answers.
+- **With chrony instead** (now in the image build), that saved-time behaviour goes away. Without
+  an RTC cell and without network, the clock starts at whatever the RTC reset to, possibly 1970,
+  until the first GPS fix steps it. The ML2032 avoids that; for users without a cell,
+  `fake-hwclock` restores a saved time at boot the way timesyncd did.
 - **NTP, not GPS:** in five logs the jump came before the first GPS fix (~25 s), and the network is
   up before boot.
 - **Side effects:**
@@ -376,7 +388,8 @@ to the RC.
 
 ### 1. Receiver configuration (biggest win)
 
-**Status: implemented in `util/configure_gps.sh`, not yet tested on hardware.**
+**Status: implemented in `configure_gps.sh` (`cm5-dash-os`, `stage2-dash-hw/04-gps`), not yet
+tested on hardware.**
 - It finds the receiver's current baud rate (target rate first, which is what a soft reboot
   leaves, then 9600, then others) instead of trusting BBR.
 - It applies the full configuration to RAM + BBR every run (BBR is insurance against a receiver
@@ -394,7 +407,7 @@ to the RC.
   later, as the weekend's logs showed.
 - High performance mode is a **one-time, irreversible OTP write** (integration manual
   UBX-20053088 R05, section 2.1.7, Table 8). The boot script never does it.
-  `util/gps_enable_high_performance.py` does:
+  `gps_enable_high_performance.py` (same step; installed in `/usr/local/sbin`) does:
   - By default it only checks and reports.
   - `--write` requires firmware SPG 5.10 and a typed confirmation, and does nothing if the
     setting is already present.
@@ -467,7 +480,8 @@ constellations: 6 Hz and 4 Hz default (see "Interpretation").
 
 #### gpsd setup
 
-Drafted in `util/files/etc/default/gpsd` (not yet installed or tested):
+In the `cm5-dash-os` image build, `stage2-dash-hw/04-gps/files/gpsd`, installed as
+`/etc/default/gpsd` (not yet built or tested):
 - **`-p` (passive):** gpsd never reconfigures the receiver itself. Unlike `-b` (fully read-only),
   it still lets `ubxtool` send settings through gpsd, which the dynamic-model A/B test wants.
   Check that this gpsd version has `-p`; if not, use `-b`.
@@ -606,8 +620,8 @@ module's `V_BCKP`. Plan: a rechargeable **ML2032**, charged by the CM5 RTC's tri
 - **The off-season** is the only time it runs flat. Nothing breaks then: GPS cold-starts and the
   clock comes from NTP. Check Panasonic's datasheet on deep discharge; worst case, fit a fresh
   cell each season.
-- **Charging:** `dtparam=rtc_bbat_vchg=3000000` (3.0 V) is in `util/config.txt`, **commented
-  out**. Enable it only once an ML cell is fitted. **Never with a primary CR2032**: charging a
+- **Charging:** `dtparam=rtc_bbat_vchg=3000000` (3.0 V) is in this repo's `util/config.txt`,
+  **commented out**, until the boot config moves to the OS image (`cm5-dash-os`). Enable it only once an ML cell is fitted. **Never with a primary CR2032**: charging a
   non-rechargeable lithium cell is a fire hazard. The shared node also puts 3.0 V on the GPS's
   `V_BCKP`, which is within its 1.65–3.6 V range.
 - **Heat:** ML cells, like CR2032s, are typically rated to ~60 °C; a parked car gets hotter.
@@ -623,7 +637,8 @@ module's `V_BCKP`. Plan: a rechargeable **ML2032**, charged by the CM5 RTC's tri
 - **Correct clock from boot,** so log filenames and the start of `Utc` are right, and it stays
   right when there's no network.
 
-**Time sources, layered** (drafted in `util/files/etc/chrony/conf.d/gps.conf`):
+**Time sources, layered** (in the `cm5-dash-os` image build, `stage2-dash-hw/04-gps/files/gps.conf`,
+installed as `/etc/chrony/conf.d/gps.conf`):
 1. **RTC:** within seconds from boot.
 2. **NTP via the modem,** when it's connected (Debian's default pools).
 3. **GPS message time via gpsd** (`refclock SHM 0`): the fallback with no network.
@@ -649,7 +664,11 @@ Debian's default `chrony.conf` already has `rtcsync` (keeps the RTC set from chr
 
 **To do on the car:**
 - Fit the ML2032, then enable the charging line.
-- Install `/etc/default/gpsd` and `/etc/chrony/conf.d/gps.conf`, and enable `gpsd.service`.
+- Rebuild and flash the image, or apply the steps to the running Pi from a `cm5-dash-os` clone
+  (`sudo ./apply-on-pi.sh stage2-dash-hw/00-deps stage2-dash-hw/04-gps`). `cm5-dash-os` now
+  installs chrony (replacing systemd-timesyncd), python3-serial, the receiver configuration, gpsd's
+  options and chrony's GPS source, and enables `gpsd.service`. (`ubxtool` comes with the `gpsd`
+  package itself, so nothing extra is needed for the configure scripts.)
 - **Calibrate `offset`** with both NTP and GPS available (`chronyc sources -v`,
   `chronyc sourcestats`): adjust until GPS reads ~0 against the NTP-synced clock. If it shows −X,
   add +X. Until then chrony may reject GPS while NTP is up.
