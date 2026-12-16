@@ -7,6 +7,7 @@
 #include "laps/lap_timer.h"
 #include "log/logger.h"
 #include "log/racecapture_uploader.h"
+#include "resources/resources.h"
 
 #include <chrono>
 #include <format>
@@ -185,7 +186,13 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    std::ifstream cfgFile(configPath);
+    // A config file, or the name of a config resource, as for raydash
+    auto resolvedConfig = resources::findConfig(configPath);
+    std::ifstream cfgFile;
+    if (resolvedConfig)
+    {
+        cfgFile.open(*resolvedConfig);
+    }
     if (!cfgFile.is_open())
     {
         std::cerr << "Could not open config: " << configPath << std::endl;

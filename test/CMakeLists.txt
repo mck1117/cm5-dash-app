@@ -8,7 +8,6 @@ target_sources(raydash_test
         channel_test.cpp
         csv_channel_provider_test.cpp
         dash_state_test.cpp
-        font_test.cpp
         history_graph_test.cpp
         lap_timer_test.cpp
         layout_test.cpp
@@ -17,6 +16,7 @@ target_sources(raydash_test
         net_protocol_test.cpp
         page_test.cpp
         pager_test.cpp
+        resources_test.cpp
         rollover_accumulator_test.cpp
         shift_lights_test.cpp
         track_map_test.cpp

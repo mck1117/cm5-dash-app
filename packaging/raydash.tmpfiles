@@ -1,0 +1,6 @@
+# The override directory /etc/default/raydash points at, writable by the user the dash runs as,
+# so files can be copied in without sudo.
+d /data/raydash         0755 pi pi -
+d /data/raydash/configs 0755 pi pi -
+d /data/raydash/tracks  0755 pi pi -
+d /data/raydash/fonts   0755 pi pi -

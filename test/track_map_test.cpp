@@ -149,7 +149,7 @@ TEST(TrackMapTest, RealTrackPutsTheCarOnTheDrawnPath)
     auto* longitude = gps->addChannel("longitude");
     channels.add(std::move(gps));
 
-    nlohmann::json config = {{"trackPath", "../test_data/tracks/ridge_new/ridge.csv"}};
+    nlohmann::json config = {{"trackPath", "ridge_new/ridge.csv"}};
     auto timer = lap_timer::makeLapTimer(config, channels);
     ASSERT_NE(timer, nullptr);
 
@@ -201,7 +201,7 @@ TEST(TrackMapTest, PrefixPicksWhichTimerTheMapDraws)
     gps->addChannel("longitude");
     channels.add(std::move(gps));
 
-    const nlohmann::json trackPath = {{"trackPath", "../test_data/tracks/ridge_new/ridge.csv"}};
+    const nlohmann::json trackPath = {{"trackPath", "ridge_new/ridge.csv"}};
 
     nlohmann::json canConfig = trackPath;
     canConfig["prefix"] = "can";
@@ -266,7 +266,7 @@ std::vector<TrackPoint> ridgePath()
     gps->addChannel("longitude");
     channels.add(std::move(gps));
 
-    nlohmann::json config = {{"trackPath", "../test_data/tracks/ridge_new/ridge.csv"}};
+    nlohmann::json config = {{"trackPath", "ridge_new/ridge.csv"}};
     auto timer = lap_timer::makeLapTimer(config, channels);
 
     if (!timer)

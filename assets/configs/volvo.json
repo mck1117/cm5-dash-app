@@ -595,7 +595,7 @@
     ],
     "lap_timer": [
         {
-            "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
+            "trackPath": "ridge_new/ridge.csv",
             "latitudeChannel": "gps.latitude",
             "longitudeChannel": "gps.longitude",
             "distanceIntervalM": 5,
@@ -604,7 +604,7 @@
         },
         {
             "prefix": "lap_rc",
-            "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
+            "trackPath": "ridge_new/ridge.csv",
             "latitudeChannel": "gps_rc.latitude",
             "longitudeChannel": "gps_rc.longitude",
             "distanceIntervalM": 5,

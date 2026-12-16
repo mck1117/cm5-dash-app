@@ -1,0 +1,25 @@
+#!/bin/sh
+# What dh_installsystemd/dh_installtmpfiles would generate. Safe in a chroot (an image build):
+# the service is enabled, but only started where systemd is running.
+set -e
+
+if [ "$1" = "configure" ] || [ "$1" = "abort-upgrade" ] || [ "$1" = "abort-deconfigure" ] || [ "$1" = "abort-remove" ]; then
+	if [ -d /run/systemd/system ]; then
+		systemd-tmpfiles --create raydash.conf >/dev/null || true
+	fi
+
+	# was-enabled is true for a new install, so that enables it; after that it follows the
+	# admin's choice (systemctl disable dash sticks across upgrades).
+	deb-systemd-helper unmask dash.service >/dev/null || true
+	if deb-systemd-helper --quiet was-enabled dash.service; then
+		deb-systemd-helper enable dash.service >/dev/null || true
+	else
+		deb-systemd-helper update-state dash.service >/dev/null || true
+	fi
+
+	if [ -d /run/systemd/system ]; then
+		systemctl --system daemon-reload >/dev/null || true
+		if [ -n "$2" ]; then action=restart; else action=start; fi
+		deb-systemd-invoke "$action" dash.service >/dev/null || true
+	fi
+fi

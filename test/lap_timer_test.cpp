@@ -942,7 +942,7 @@ TEST_F(LapTimerTest, MissingPositionIsNotAMismatch)
 namespace
 {
 
-constexpr const char* kRidge = "../test_data/tracks/ridge_new/ridge.csv";
+constexpr const char* kRidge = "ridge_new/ridge.csv";
 
 // A point on ridge (line 78 of the track file)
 constexpr double kOnTrackLat = 47.256937;

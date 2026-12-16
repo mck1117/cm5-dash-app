@@ -48,7 +48,7 @@ TEST(SplineSegmentTest, DistanceAtClampsOutsideTheSegment)
 // to 22 m mid-segment.
 TEST(TrackPositionFinderTest, DistanceMatchesLengthDrivenOnRealTrack)
 {
-    auto track = lap_timer::loadTrackFile("../test_data/tracks/ridge_new/ridge.csv");
+    auto track = lap_timer::loadTrackFile("../assets/tracks/ridge_new/ridge.csv");
     ASSERT_TRUE(track.has_value());
 
     // The file closes the loop by repeating its first point; the finder drops that too.

@@ -24,6 +24,8 @@ target_sources(libraydash
         net/network_channel_provider.cpp
         net/protocol.cpp
 
+        resources/resources.cpp
+
         ui/colors.cpp
         ui/layout.cpp
         ui/page.cpp
@@ -46,10 +48,10 @@ target_sources(libraydash
 
 target_include_directories(libraydash PUBLIC .)
 
-# Generates text_config.h with the source tree's font directory, the fallback when the fonts
-# haven't been installed alongside the binary (see the install rules below).
-set(RAYDASH_SOURCE_FONT_DIR "${CMAKE_SOURCE_DIR}/assets")
-configure_file(ui/text_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/text_config.h" @ONLY)
+# Generates resources_config.h with the source tree's assets/, the last resource root searched,
+# for a build that hasn't been installed (see resources/resources.h and the install rules below).
+set(RAYDASH_SOURCE_ASSETS_DIR "${CMAKE_SOURCE_DIR}/assets")
+configure_file(resources/resources_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/resources_config.h" @ONLY)
 target_include_directories(libraydash PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 target_link_libraries(libraydash
@@ -70,12 +72,9 @@ add_executable(rayreplay)
 target_sources(rayreplay PRIVATE replay.cpp)
 target_link_libraries(rayreplay PRIVATE common libraydash)
 
-# `cmake --install . --component dash` (install.sh) lays out <prefix>/bin/raydash and
-# <prefix>/share/raydash/fonts, which ui::text::fontDirs() finds relative to the binary. Only
-# raydash: install.sh builds that target alone. The component keeps the submodules' own
-# install rules (raylib headers, json, ...) out of it.
+# `cmake --install . --component dash` lays out <prefix>/bin/raydash and the resources under
+# <prefix>/share/raydash (fonts/, tracks/, configs/: assets/ as is), which resources::searchRoots()
+# finds relative to the binary. Only raydash: rayreplay isn't installed. The component keeps the
+# submodules' own install rules (raylib headers, json, ...) out of it.
 install(TARGETS raydash RUNTIME DESTINATION bin COMPONENT dash)
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/assets/"
-    DESTINATION share/raydash/fonts
-    COMPONENT dash
-    FILES_MATCHING PATTERN "*.ttf" PATTERN "*-OFL.txt")
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/assets/" DESTINATION share/raydash COMPONENT dash)

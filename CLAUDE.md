@@ -14,6 +14,9 @@ cd build
 bash ../configure_rpi.sh
 ```
 
+That's for building on a Pi (the `-dash-dev` image). To build for the Pi from an x86 machine, see
+`deploy.sh` below.
+
 This configures CMake with `-DPLATFORM=DRM -DCMAKE_BUILD_TYPE=Debug`.
 
 ### Build
@@ -39,31 +42,52 @@ Tests link against `libraydash` (the shared library extracted from src/) and hav
 
 ### Run
 ```bash
-cd build/src
-./raydash ../../config.json
+./src/raydash volvo                  # from build/: a config name, see Resources below
+./src/raydash ../my_config.json      # or a config file
 ```
 
-Or from the build directory:
+### Resources
+
+Fonts, tracks and configs live in `assets/{fonts,tracks,configs}/` and are found **by name**,
+not by path (`src/resources/resources.h`): `resources::find(kind, name)` returns the first
+`<root>/<kind>/<name>` of these roots:
+
+1. `$RAYDASH_OVERRIDE_DIR`, when set (`/data/raydash` on the car, from `/etc/default/raydash`):
+   local additions and replacements, which shadow the packaged files without rebuilding
+2. `<exe dir>/../share/raydash`: what the package installs, `/usr/share/raydash`
+3. the source tree's `assets/`, so a dev build works without installing
+
+So config `font` is `"B612-Regular"` (fonts/B612-Regular.ttf), `trackPath` is
+`"ridge_new/ridge.csv"`, and `raydash volvo` runs configs/volvo.json, the same installed or from
+`build/`. A value that is absolute or starts with `./` or `../` is a path instead, used as is; on
+the command line an existing file also wins over a name. New resources go in `assets/` and are
+packaged with the binary. A track that doesn't resolve is a `validate()` warning.
+
+### Installing on the Car: the raydash .deb
+
+The dash ships as a Debian package (`cmake/packaging.cmake`, CPack): `/usr/bin/raydash`, the
+resources under `/usr/share/raydash`, `dash.service` (enabled on install, restarted on upgrade),
+a tmpfiles entry creating `/data/raydash`, and the conffile `/etc/default/raydash`, which picks
+the config (`RAYDASH_CONFIG=volvo`) and the override directory. The same package goes into an
+image during its build (the maintainer scripts don't start anything in a chroot) or onto a
+running Pi. The version is `0.<commit count>+g<hash>`, from git when `cpack` runs.
+
 ```bash
-./src/raydash ../config.json
+./deploy.sh pi@<host>       # cross-compile here, package, scp, dpkg -i on the Pi
+./deploy.sh --package-only  # just build build-aarch64/raydash_*.deb
+./install.sh                # on a -dash-dev Pi: the same package, built natively in build-release/
 ```
 
-### Installing on the Car
+`deploy.sh` cross-compiles with clang + lld (`cmake/aarch64-rpi.cmake`) against the
+`stage3-dash-dev` rootfs of a `cm5-dash-os` build, next to this repo by default or wherever
+`RPI_SYSROOT` points, so the binary links against exactly the image's libraries. The package's
+`Depends` is a hand-kept list matching the binary's `DT_NEEDED`; a new library needs adding
+there, as well as to the OS image. Packaging installs without building every target
+(`CMAKE_SKIP_INSTALL_ALL_DEPENDENCY`), so build `raydash` first; the scripts do. libsensors-cpp
+is built here as a static library from its sources, rather than through its own CMakeLists.
 
-```bash
-./install.sh volvo.json
-```
-
-Run as the user that owns the checkout (it uses sudo itself). It builds RelWithDebInfo into
-`build-release/` (separate from a Debug `build/`), installs the `dash` CMake component to
-`/opt/raydash` (`bin/raydash` plus `share/raydash/fonts/`), writes
-`/etc/systemd/system/dash.service` from `util/dash.service.in` pointing at the installed binary
-and the given config, then enables and restarts it. Re-run after pulling, or to switch config.
-
-Config `font` is a font **name** (`"B612-Regular"`, the default, or `"JetBrainsMono-Regular"`),
-not a path: `ui::text::fontDirs()` searches `<exe dir>/../share/raydash/fonts` and then the
-source tree's `assets/`, so the same config works installed and from a dev build. New fonts go in
-`assets/` and get installed with the binary.
+On the car's read-only root, a `dpkg -i` on the running Pi lasts until reboot unless dev mode is
+on (`dash-dev`, in `cm5-dash-os`).
 
 That's all this repo installs. **Everything the dash relies on from the hardware platform comes
 from the OS image**, built by the separate `cm5-dash-os` repo (pi-gen; see its `PLATFORM.md`):
@@ -435,7 +459,7 @@ Detailed design docs live in `docs/`; read the relevant one before changing that
 
 - **raylib**: Graphics library (git submodule)
 - **nlohmann/json**: JSON parsing (git submodule)
-- **libsensors-cpp**: C++ wrapper for lm-sensors (git submodule)
+- **libsensors-cpp**: C++ wrapper for lm-sensors (git submodule; built statically by the top-level CMakeLists.txt)
 
 ## File Structure
 
@@ -464,6 +488,8 @@ src/
 │   └── coordinate_converter.h - GPS to local coordinate conversion
 ├── log/
 │   └── logger.*             - CSV data logging
+├── resources/
+│   └── resources.*          - Finds fonts, tracks and configs by name across the resource roots
 ├── net/
 │   ├── protocol.*           - MessagePack wire format for network channels (pure, no sockets)
 │   ├── interfaces.*         - Broadcast interface enumeration and selection
@@ -482,6 +508,9 @@ src/
         ├── shift_lights.*   - Sequential RPM shift light strip
         ├── history_graph.*  - Scrolling multi-channel strip chart
         └── formatter.h      - Number formatting (decimal vs time)
+assets/{configs,fonts,tracks}/ - Resources, installed to /usr/share/raydash
+packaging/                     - dash.service, /etc/default/raydash, tmpfiles, maintainer scripts
+cmake/                         - aarch64-rpi.cmake (cross toolchain), packaging.cmake (CPack)
 ```
 
 ## Code Formatting

@@ -473,7 +473,7 @@
       ]
     },
     "font": {
-      "description": "Font name, e.g. \"B612-Regular\" or \"JetBrainsMono-Regular\": <name>.ttf from the installed fonts (<prefix>/share/raydash/fonts) or the source tree's assets/. A value containing '/' is used as a path to a TrueType file. Defaults to B612-Regular.",
+      "description": "Font name, e.g. \"B612-Regular\" or \"JetBrainsMono-Regular\": fonts/<name>.ttf, found in $RAYDASH_OVERRIDE_DIR, the installed resources (<prefix>/share/raydash) or the source tree's assets/, in that order. A value that is absolute or starts with ./ or ../ is used as a path to a TrueType file. Defaults to B612-Regular.",
       "type": "string"
     },
     "log": {
@@ -654,7 +654,7 @@
       "additionalProperties": false,
       "properties": {
         "trackPath": {
-          "description": "Path to a CSV file containing track coordinates, one \"lat,lon\" pair per line, in driving order. The first point is the start/finish line; the track is always a closed loop.",
+          "description": "Track name, e.g. \"ridge_new/ridge.csv\": tracks/<name>, found in $RAYDASH_OVERRIDE_DIR, the installed resources (<prefix>/share/raydash) or the source tree's assets/, in that order. A value that is absolute or starts with ./ or ../ is used as a path. The file is a CSV of track coordinates, one \"lat,lon\" pair per line, in driving order. The first point is the start/finish line; the track is always a closed loop.",
           "type": "string"
         },
         "prefix": {

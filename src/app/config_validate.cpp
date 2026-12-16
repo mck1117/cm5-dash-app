@@ -1,5 +1,6 @@
 #include "config_validate.h"
 
+#include "resources/resources.h"
 #include "ui/layout.h"
 
 #include <algorithm>
@@ -770,9 +771,9 @@ void checkLapTimerSources(const nlohmann::json& entry,
     }
 }
 
-// src/laps/lap_timer.cpp:375 -- a missing trackPath key throws, but a trackPath that doesn't
-// resolve to a real file is already handled: loadTrackFile() returns nullopt and
-// makeLapTimer() returns nullptr, so lap timing is silently disabled.
+// src/laps/lap_timer.cpp -- a missing trackPath key throws, but a trackPath that doesn't
+// resolve to a real file is already handled: makeLapTimer() returns nullptr, and that timer is
+// left out.
 void checkLapTimer(const nlohmann::json& config, ValidationResult& r)
 {
     if (!config.contains("lap_timer"))
@@ -804,7 +805,17 @@ void checkLapTimer(const nlohmann::json& config, ValidationResult& r)
             continue;
         }
 
-        requireString(entry, "trackPath", path, r);
+        // A track that doesn't resolve leaves that timer out rather than failing the build
+        // (makeLapTimer() returns nullptr), so it's a warning: otherwise lap timing just quietly
+        // isn't there.
+        if (requireString(entry, "trackPath", path, r))
+        {
+            const auto track = entry.at("trackPath").get<std::string>();
+            if (!resources::isPath(track) && !resources::find(resources::kTracks, track))
+            {
+                r.warnings.push_back(path + ".trackPath: no track named \"" + track + "\"");
+            }
+        }
 
         // makeLapTimer() reads these with .value()/.get<std::string>(), which throw on a non-string
         bool channelsOk = true;

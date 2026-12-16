@@ -1,5 +1,6 @@
 build/
 build-release/
+build-aarch64/
 
 # General
 .DS_Store

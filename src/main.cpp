@@ -5,6 +5,7 @@
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
 #include "net/network_channel_provider.h"
+#include "resources/resources.h"
 #include "ui/secondary_viewport.h"
 #include "ui/text.h"
 
@@ -163,22 +164,21 @@ ApplyOutcome applyConfig(std::unique_ptr<app::DashState>& state,
     }
 }
 
-// `font` is a name looked up in ui::text::fontDirs() (or a path, if it contains a '/'). One
+// `font` is a font resource name (or a path, see resources::isPath()). One
 // that won't load falls back to the bundled default rather than raylib's tiny built-in font,
 // and says so in the config banner -- otherwise a bad value just quietly changes how the dash
 // looks.
 void applyFontConfig(const nlohmann::json& config, std::vector<std::string>& messages)
 {
-    const auto dirs = ui::text::fontDirs();
     std::string font = config.value<std::string>("font", ui::text::kDefaultFont);
 
-    auto path = ui::text::findFont(font, dirs);
+    auto path = resources::find(resources::kFonts, font, ".ttf");
     if (path && ui::text::load(path->string()))
     {
         return;
     }
 
-    auto fallback = ui::text::findFont(ui::text::kDefaultFont, dirs);
+    auto fallback = resources::find(resources::kFonts, ui::text::kDefaultFont, ".ttf");
     if (font != ui::text::kDefaultFont && fallback && ui::text::load(fallback->string()))
     {
         messages.push_back("Failed to load font " + font + "; using " + ui::text::kDefaultFont);
@@ -228,7 +228,12 @@ int main(int argc, char** argv)
     // returns EPIPE from write() instead of killing the process.
     signal(SIGPIPE, SIG_IGN);
 
-    std::string filename = argc >= 2 ? argv[1] : "../config.json";
+    // A config file, or the name of a config resource (`raydash volvo`). Resolved once: a config
+    // dropped into the override directory later is picked up at the next start, not by the
+    // hot reload below, which watches the file chosen here.
+    std::string configArg = argc >= 2 ? argv[1] : "../config.json";
+    auto configPath = resources::findConfig(configArg);
+    std::string filename = configPath ? configPath->string() : configArg;
 
     std::unique_ptr<app::DashState> state;
     std::optional<ui::SecondaryViewport> secondaryViewport;

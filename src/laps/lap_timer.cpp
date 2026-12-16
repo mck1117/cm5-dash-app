@@ -1,6 +1,8 @@
 #include "lap_timer.h"
 #include "track_file.h"
 
+#include "resources/resources.h"
+
 #include <algorithm>
 #include <array>
 #include <format>
@@ -493,7 +495,16 @@ std::unique_ptr<LapTimer> makeLapTimer(const nlohmann::json& j, const data::Chan
         return nullptr;
     }
 
-    auto track = loadTrackFile(j.at("trackPath").get<std::filesystem::path>());
+    // A track resource name ("ridge_new/ridge.csv") or a path
+    const auto trackName = j.at("trackPath").get<std::string>();
+    auto trackPath = resources::find(resources::kTracks, trackName);
+    if (!trackPath)
+    {
+        std::cerr << prefix << ": no track file named " << trackName << std::endl;
+        return nullptr;
+    }
+
+    auto track = loadTrackFile(*trackPath);
     if (!track)
     {
         return nullptr;

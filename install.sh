@@ -1,56 +1,38 @@
 #!/bin/bash
 #
-# Build the dash and install its systemd service on this Pi.
-#
-# Only the dash itself: everything it relies on from the platform (gpsd and the receiver
-# configuration, chrony, CAN interfaces, boot config) comes from the OS image, built from the
-# cm5-dash-os repo (see PLATFORM.md there).
+# Build the dash on this Pi and install it: the same .deb deploy.sh cross-compiles, built
+# natively instead. Needs the toolchain and -dev packages, so the -dash-dev image (cm5-dash-os);
+# the car's image has neither, and gets the package from deploy.sh or the image build.
 #
 # Usage, as the user that owns this checkout (not root; it uses sudo where it needs to):
-#   ./install.sh <config.json>
-#   e.g. ./install.sh volvo.json
+#   ./install.sh
 #
-# Re-run it after pulling changes, or to switch config. It builds a RelWithDebInfo binary in
-# build-release/ (separate from a Debug build/ used for development), installs it and its fonts
-# under /opt/raydash, writes /etc/systemd/system/dash.service pointing at that binary and the
-# given config, then enables and restarts the service.
+# Builds RelWithDebInfo in build-release/ (separate from a Debug build/ used for development),
+# packages it (cmake/packaging.cmake) and installs that with dpkg, which enables and (re)starts
+# dash.service. Which config it runs is set in /etc/default/raydash (RAYDASH_CONFIG).
 
 set -euo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-[[ $# -eq 1 ]] || die "usage: $0 <config.json>"
+[[ $# -eq 0 ]] || die "usage: $0 (the config is chosen in /etc/default/raydash)"
 [[ $EUID -ne 0 ]] || die "run as the user that owns the checkout, not root (it uses sudo itself)"
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CONFIG="$(realpath -e -- "$1" 2>/dev/null)" || die "no such config: $1"
 BUILD_DIR="${APP_DIR}/build-release"
-PREFIX=/opt/raydash
-SERVICE_USER="$(id -un)"
 
 echo "Building in ${BUILD_DIR} ..."
-mkdir -p "${BUILD_DIR}"
-(
-    cd "${BUILD_DIR}"
-    bash "${APP_DIR}/configure_rpi_release.sh"
-    make -j"$(nproc)" raydash
-)
+cmake -S "${APP_DIR}" -B "${BUILD_DIR}" -DPLATFORM=DRM -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build "${BUILD_DIR}" -j"$(nproc)" --target raydash
 
 echo ""
-echo "Installing to ${PREFIX} ..."
-# Only the dash component: the submodules' own install rules (raylib headers etc.) aren't wanted.
-sudo cmake --install "${BUILD_DIR}" --prefix "${PREFIX}" --component dash
+echo "Packaging ..."
+rm -f "${BUILD_DIR}"/raydash_*.deb
+(cd "${BUILD_DIR}" && cpack --config CPackConfig.cmake)
 
 echo ""
-echo "Installing dash.service (user ${SERVICE_USER}, config ${CONFIG}) ..."
-sed -e "s|@USER@|${SERVICE_USER}|g" \
-    -e "s|@PREFIX@|${PREFIX}|g" \
-    -e "s|@CONFIG@|${CONFIG}|g" \
-    "${APP_DIR}/util/dash.service.in" | sudo tee /etc/systemd/system/dash.service > /dev/null
-
-sudo systemctl daemon-reload
-sudo systemctl enable dash.service
-sudo systemctl restart dash.service
+echo "Installing ..."
+sudo dpkg -i "${BUILD_DIR}"/raydash_*.deb
 
 echo ""
 echo "Done. 'systemctl status dash' / 'journalctl -u dash -f' to check on it."

@@ -272,7 +272,7 @@ json gpsSourcesConfig()
 
 json timerOn(const char* lat, const char* lon)
 {
-    return json{{"trackPath", "a.csv"}, {"latitudeChannel", lat}, {"longitudeChannel", lon}};
+    return json{{"trackPath", "ridge_new/ridge.csv"}, {"latitudeChannel", lat}, {"longitudeChannel", lon}};
 }
 
 bool anyWarningContains(const app::ValidationResult& result, const std::string& text)
@@ -329,6 +329,20 @@ TEST_F(DashStateTest, LapTimerChannelsFromCanAndGpsdWarn)
     EXPECT_TRUE(anyWarningContains(result, "lap_timer[1]"));
     EXPECT_FALSE(anyWarningContains(result, "lap_timer[0]"));
     EXPECT_TRUE(anyWarningContains(result, "gpsd"));
+}
+
+// A track that isn't a resource leaves that timer out at build time, so validate() says so.
+TEST_F(DashStateTest, UnknownTrackWarns)
+{
+    json config = minimalConfig(writeFile("laps_track.csv", kValidCsv));
+    config["lap_timer"] = json{{"trackPath", "no_such_track.csv"}};
+
+    auto result = validate(config);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(anyWarningContains(result, "no track named \"no_such_track.csv\""));
+
+    config["lap_timer"]["trackPath"] = "ridge_new/ridge.csv";
+    EXPECT_FALSE(anyWarningContains(validate(config), "trackPath"));
 }
 
 // Channels the config can't place (CSV, network, derived) aren't second-guessed.

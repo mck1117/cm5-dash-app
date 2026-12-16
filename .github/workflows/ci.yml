@@ -63,3 +63,61 @@ jobs:
       - name: Run tests
         run: ./test/raydash_test
         working-directory: ./build
+
+  # The raydash .deb for the Pi (cmake/packaging.cmake), built natively on an arm64 runner in
+  # Debian trixie: the same glibc/libstdc++ as the image's Raspberry Pi OS trixie, whose Pi builds
+  # of mesa/libdrm keep the sonames the binary links against. No sysroot or cross toolchain.
+  package-deb:
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+
+    steps:
+      # Before checkout: without git in the container, actions/checkout falls back to a tarball
+      # with no history, and the package version comes from git.
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential \
+            ca-certificates \
+            cmake \
+            git \
+            pkg-config \
+            libdrm-dev \
+            libgbm-dev \
+            libegl-dev \
+            libgles-dev \
+            libsensors-dev \
+            libgps-dev
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0 # full history: the version is 0.<commit count>+g<hash>
+
+      # The workspace belongs to the runner's user, not the container's root
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Configure CMake
+        run: cmake -B build -DPLATFORM=DRM -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build -j$(nproc) --target raydash
+
+      - name: Package
+        run: cpack --config CPackConfig.cmake
+        working-directory: ./build
+
+      - name: Show package
+        run: |
+          dpkg-deb --info build/raydash_*.deb
+          dpkg-deb --contents build/raydash_*.deb
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: raydash-deb
+          path: build/raydash_*.deb
+          if-no-files-found: error
