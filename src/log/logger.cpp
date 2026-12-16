@@ -11,14 +11,39 @@ using data::Channel;
 using std::chrono::duration;
 using std::chrono::duration_cast;
 using std::chrono::steady_clock;
+using std::chrono::system_clock;
 
 namespace
 {
-std::string makeLogFilePath(const std::filesystem::path& logDir)
-{
-    auto now = std::chrono::time_point_cast<std::chrono::seconds>(std::chrono::system_clock::now());
+// A step smaller than this is left alone. chrony slews far slower than this, and the name only has
+// one-second resolution anyway.
+constexpr auto clockStepThreshold = std::chrono::milliseconds(500);
 
-    return logDir / std::format("{:%Y-%m-%dT%H-%M-%SZ}.log", now);
+std::chrono::system_clock::duration clockOffset(system_clock::time_point systemNow, steady_clock::time_point steadyNow)
+{
+    return systemNow.time_since_epoch() - duration_cast<system_clock::duration>(steadyNow.time_since_epoch());
+}
+
+// The log name for a start time, with -1, -2, ... added if another file already has it. With no RTC
+// battery every boot starts at the same stale wall-clock time, so a log that never got renamed (no
+// sync that session) would otherwise be truncated by the next boot's. `own` is the logger's current
+// path, which doesn't count as taken.
+std::string makeLogFilePath(const std::filesystem::path& logDir,
+                            system_clock::time_point start,
+                            const std::string& own = {})
+{
+    auto stem = std::format("{:%Y-%m-%dT%H-%M-%SZ}", std::chrono::time_point_cast<std::chrono::seconds>(start));
+
+    for (int n = 0;; n++)
+    {
+        std::string candidate = logDir / (n == 0 ? stem + ".log" : std::format("{}-{}.log", stem, n));
+
+        std::error_code ec;
+        if (candidate == own || !std::filesystem::exists(candidate, ec))
+        {
+            return candidate;
+        }
+    }
 }
 } // namespace
 
@@ -26,7 +51,10 @@ namespace logging
 {
 
 Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& logDir, double logRateHz)
-    : path_(makeLogFilePath(logDir))
+    : logDir_(logDir)
+    , openedAt_(steady_clock::now())
+    , clockOffset_(clockOffset(system_clock::now(), openedAt_))
+    , path_(makeLogFilePath(logDir_, system_clock::time_point(openedAt_.time_since_epoch() + clockOffset_)))
     , channels_(channelProvider.getChannels())
     , logPeriod_(duration_cast<steady_clock::duration>(duration<double>(1.0 / logRateHz)))
 {
@@ -36,7 +64,10 @@ Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& 
 }
 
 Logger::Logger(const data::ChannelProvider& channelProvider, const std::string& logDir)
-    : path_(makeLogFilePath(logDir))
+    : logDir_(logDir)
+    , openedAt_(steady_clock::now())
+    , clockOffset_(clockOffset(system_clock::now(), openedAt_))
+    , path_(makeLogFilePath(logDir_, system_clock::time_point(openedAt_.time_since_epoch() + clockOffset_)))
     , channels_(channelProvider.getChannels())
 {
     std::cout << std::format("Writing log to {}", path_) << std::endl;
@@ -58,6 +89,50 @@ void Logger::openAndWriteHeader()
     writeHeader();
 }
 
+std::string Logger::path() const
+{
+    std::lock_guard lock(pathMutex_);
+    return path_;
+}
+
+void Logger::checkClock(system_clock::time_point systemNow, steady_clock::time_point steadyNow)
+{
+    auto offset = clockOffset(systemNow, steadyNow);
+    auto step = offset - clockOffset_;
+    clockOffset_ = offset;
+
+    if (step < clockStepThreshold && step > -clockStepThreshold)
+    {
+        return;
+    }
+
+    std::lock_guard lock(pathMutex_);
+
+    // Never clobbers another log: a reload within the same second, or a clock that was set back.
+    auto newPath = makeLogFilePath(logDir_, system_clock::time_point(openedAt_.time_since_epoch() + offset), path_);
+    if (newPath == path_)
+    {
+        return;
+    }
+
+    std::error_code ec;
+    // The stream keeps writing through its open descriptor, so renaming needs no reopen.
+    std::filesystem::rename(path_, newPath, ec);
+    if (ec)
+    {
+        std::cerr << std::format("Clock stepped, but renaming log {} to {} failed: {}", path_, newPath, ec.message())
+                  << std::endl;
+        return;
+    }
+
+    std::cout << std::format("Clock stepped {}: log renamed {} -> {}",
+                             duration_cast<std::chrono::milliseconds>(step),
+                             path_,
+                             newPath)
+              << std::endl;
+    path_ = std::move(newPath);
+}
+
 void Logger::step()
 {
     writeLogLine();
@@ -72,6 +147,7 @@ void Logger::loop()
         std::this_thread::sleep_until(nextTime);
 
         writeLogLine();
+        checkClock(system_clock::now(), steady_clock::now());
 
         nextTime += logPeriod_;
     }

@@ -502,3 +502,124 @@ TEST_F(LoggerTest, LogsEmptyWhenChannelCleared)
     // Second data line: ch1 still set, ch2 cleared (nothing after tab)
     EXPECT_TRUE(lines[3] == "100\t" || lines[3] == "100") << "Expected ch2 to be empty, got: " << lines[3];
 }
+
+// =============================================================================
+// Clock step (late time sync) tests
+// =============================================================================
+
+namespace
+{
+std::string logName(std::chrono::system_clock::time_point t)
+{
+    return std::format("{:%Y-%m-%dT%H-%M-%SZ}.log", std::chrono::time_point_cast<std::chrono::seconds>(t));
+}
+
+size_t countLogFiles(const std::filesystem::path& dir)
+{
+    size_t count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(dir))
+    {
+        count += entry.path().extension() == ".log";
+    }
+    return count;
+}
+} // namespace
+
+TEST_F(LoggerTest, RenamesLogToCorrectedStartWhenClockSteps)
+{
+    ControllableChannelProvider provider;
+    auto* ch = provider.addChannel("test", "unit", 0);
+
+    {
+        auto steadyStart = std::chrono::steady_clock::now();
+        auto systemStart = std::chrono::system_clock::now();
+        Logger logger(provider, tempDir_.string());
+        auto originalPath = logger.path();
+
+        ch->set(1.0);
+        logger.step();
+
+        // 10 s into the log, the clock is stepped forward an hour: the log really started an hour
+        // later than the system clock said when it was opened.
+        logger.checkClock(systemStart + 10s + 1h, steadyStart + 10s);
+
+        EXPECT_NE(logger.path(), originalPath);
+        EXPECT_FALSE(std::filesystem::exists(originalPath));
+        // The logger read the clocks a moment after we did, which can cross a second boundary
+        auto name = std::filesystem::path(logger.path()).filename().string();
+        EXPECT_TRUE(name == logName(systemStart + 1h) || name == logName(systemStart + 1h + 1s)) << name;
+
+        ch->set(2.0);
+        logger.step();
+    }
+
+    // Rows written before and after the rename are all in the one, renamed, file.
+    ASSERT_EQ(countLogFiles(tempDir_), 1u);
+    auto lines = getLines(readFile(findLogFile()));
+    ASSERT_GE(lines.size(), 4u);
+    EXPECT_EQ(lines[2], "1");
+    EXPECT_EQ(lines[3], "2");
+}
+
+TEST_F(LoggerTest, DoesNotRenameForSmallClockAdjustments)
+{
+    ControllableChannelProvider provider;
+    provider.addChannel("test", "unit", 0);
+
+    auto steadyStart = std::chrono::steady_clock::now();
+    auto systemStart = std::chrono::system_clock::now();
+    Logger logger(provider, tempDir_.string());
+    auto originalPath = logger.path();
+
+    // Slewing: 100 ms either way is not a step
+    logger.checkClock(systemStart + 5s + 100ms, steadyStart + 5s);
+    logger.checkClock(systemStart + 6s, steadyStart + 6s);
+
+    EXPECT_EQ(logger.path(), originalPath);
+    EXPECT_TRUE(std::filesystem::exists(originalPath));
+}
+
+TEST_F(LoggerTest, RenameDoesNotOverwriteAnExistingLog)
+{
+    ControllableChannelProvider provider;
+    provider.addChannel("test", "unit", 0);
+
+    auto steadyStart = std::chrono::steady_clock::now();
+    auto systemStart = std::chrono::system_clock::now();
+    Logger logger(provider, tempDir_.string());
+
+    // Occupy both names the rename could pick
+    std::ofstream(tempDir_ / logName(systemStart - 1h)) << "other";
+    std::ofstream(tempDir_ / logName(systemStart - 1h + 1s)) << "other";
+
+    logger.checkClock(systemStart + 1s - 1h, steadyStart + 1s);
+
+    auto name = std::filesystem::path(logger.path()).filename().string();
+    EXPECT_TRUE(name == logName(systemStart - 1h).replace(20, 4, "-1.log") ||
+                name == logName(systemStart - 1h + 1s).replace(20, 4, "-1.log"))
+        << name;
+    EXPECT_EQ(readFile(tempDir_ / logName(systemStart - 1h)), "other");
+    EXPECT_EQ(readFile(tempDir_ / logName(systemStart - 1h + 1s)), "other");
+}
+
+// Without an RTC battery every boot starts at the same stale time, so a new log can be opened under
+// the name of one from a previous boot that never got renamed.
+TEST_F(LoggerTest, OpeningDoesNotOverwriteAnExistingLog)
+{
+    ControllableChannelProvider provider;
+    provider.addChannel("test", "unit", 0);
+
+    auto systemStart = std::chrono::system_clock::now();
+    for (auto t : {systemStart, systemStart + 1s})
+    {
+        std::ofstream(tempDir_ / logName(t)) << "previous boot";
+    }
+
+    {
+        Logger logger(provider, tempDir_.string());
+        EXPECT_EQ(std::filesystem::path(logger.path()).filename().string().substr(20), "-1.log") << logger.path();
+    }
+
+    EXPECT_EQ(readFile(tempDir_ / logName(systemStart)), "previous boot");
+    EXPECT_EQ(countLogFiles(tempDir_), 3u);
+}
