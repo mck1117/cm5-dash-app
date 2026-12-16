@@ -1,6 +1,7 @@
 #include "pager.h"
 
 #include "gauges/channel_table.h"
+#include "gauges/status_panel.h"
 
 #include <cmath>
 #include <iostream>
@@ -13,13 +14,24 @@ Pager::Pager(const nlohmann::json& pagesJson,
              const nlohmann::json& pagerConfig,
              const data::ChannelProvider& channels,
              const annunciator::Annunciator* annunciator,
-             const std::vector<lap_timer::LapTimer*>& lapTimers)
+             const std::vector<lap_timer::LapTimer*>& lapTimers,
+             const std::filesystem::path& logDir)
 {
-    pages_.reserve(pagesJson.size() + 1);
+    pages_.reserve(pagesJson.size() + 2);
 
     for (const auto& pageJson : pagesJson)
     {
         pages_.emplace_back(pageJson, channels, annunciator, lapTimers);
+    }
+
+    // Status page, always appended: how to reach the dash, and the log disk's free space.
+    {
+        const PageDimensions dims{};
+
+        Page statusPage(nlohmann::json::object(), channels, dims, annunciator);
+        statusPage.add(std::make_unique<StatusPanel>(logDir, Vector2{0.0f, 0.0f}, Vector2{dims.width, dims.height}));
+
+        pages_.push_back(std::move(statusPage));
     }
 
     // Debug page, always appended after the configured ones: every channel in the system

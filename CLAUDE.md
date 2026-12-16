@@ -179,9 +179,15 @@ a running Pi with `sudo ./apply-on-pi.sh <stage>/<step>` from a clone of that re
      ~70 points where the raw sampling has ~1900 — which matters because every thick line
      segment costs six vertices in raylib's batch.
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
-   - `Pager` always appends one extra page after the configured ones: a full-page `ChannelTable`
-     debug view. It is not configurable, so page indices in `pages` are unaffected, but the page
-     count (and therefore selector clamping and next/prev wrap) includes it.
+   - `StatusPanel`: How to reach the box and how full its log disk is -- the Wi-Fi access point's
+     SSID and password, hostname (and `<hostname>.local`), every IPv4 address (no IPv6: nobody
+     types one in), and free space on the filesystem `log.dir` is on. Read from the OS, not channels
+     (`sysinfo::capture()`), once a second while drawn. The access point comes from
+     `/data/wifi-ap.conf` (`ssid=`/`psk=` lines), written at boot by `cm5-dash-os`'s `dash-wifi-ap`.
+   - `Pager` always appends two extra pages after the configured ones: a full-page `StatusPanel`,
+     then a full-page `ChannelTable` debug view. They are not configurable, so page indices in
+     `pages` are unaffected, but the page count (and therefore selector clamping and next/prev
+     wrap) includes them.
 
 5. **net::ChannelPublisher** - The transmit half of the above: broadcasts every channel of a
    `ChannelProvider` as UDP datagrams. Not a provider itself; like `Logger` it consumes one.
@@ -495,6 +501,8 @@ src/
 │   └── logger.*             - CSV data logging
 ├── resources/
 │   └── resources.*          - Finds fonts, tracks and configs by name across the resource roots
+├── sysinfo/
+│   └── system_status.*      - Hostname, addresses, access point and log disk space, for the status page
 ├── net/
 │   ├── protocol.*           - MessagePack wire format for network channels (pure, no sockets)
 │   ├── interfaces.*         - Broadcast interface enumeration and selection
@@ -512,6 +520,7 @@ src/
         ├── track_map.*      - Track plan view with car position
         ├── shift_lights.*   - Sequential RPM shift light strip
         ├── history_graph.*  - Scrolling multi-channel strip chart
+        ├── status_panel.*   - Status page: Wi-Fi AP, hostname, addresses, log disk space
         └── formatter.h      - Number formatting (decimal vs time)
 assets/{configs,fonts,tracks}/ - Resources, installed to /usr/share/raydash
 packaging/                     - dash.service, /etc/default/raydash, tmpfiles, maintainer scripts

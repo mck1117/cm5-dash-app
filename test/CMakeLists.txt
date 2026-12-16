@@ -19,6 +19,8 @@ target_sources(raydash_test
         resources_test.cpp
         rollover_accumulator_test.cpp
         shift_lights_test.cpp
+        status_panel_test.cpp
+        system_status_test.cpp
         track_map_test.cpp
         track_test.cpp
     )

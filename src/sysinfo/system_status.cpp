@@ -1,0 +1,151 @@
+#include "system_status.h"
+
+#include <sys/statvfs.h>
+#include <unistd.h>
+
+#include <array>
+#include <format>
+#include <fstream>
+#include <istream>
+
+namespace sysinfo
+{
+
+namespace
+{
+
+std::string trim(const std::string& s)
+{
+    const auto begin = s.find_first_not_of(" \t\r");
+    if (begin == std::string::npos)
+    {
+        return {};
+    }
+    const auto end = s.find_last_not_of(" \t\r");
+    return s.substr(begin, end - begin + 1);
+}
+
+std::string hostname()
+{
+    std::array<char, 256> buffer{};
+    if (gethostname(buffer.data(), buffer.size() - 1) != 0)
+    {
+        return {};
+    }
+    return buffer.data();
+}
+
+} // namespace
+
+std::optional<AccessPoint> parseAccessPoint(std::istream& in)
+{
+    AccessPoint ap;
+
+    std::string line;
+    while (std::getline(in, line))
+    {
+        line = trim(line);
+        if (line.empty() || line.front() == '#')
+        {
+            continue;
+        }
+
+        const auto equals = line.find('=');
+        if (equals == std::string::npos)
+        {
+            continue;
+        }
+
+        const std::string key = trim(line.substr(0, equals));
+        const std::string value = trim(line.substr(equals + 1));
+
+        if (key == "ssid")
+        {
+            ap.ssid = value;
+        }
+        else if (key == "psk")
+        {
+            ap.psk = value;
+        }
+    }
+
+    if (ap.ssid.empty())
+    {
+        return std::nullopt;
+    }
+    return ap;
+}
+
+std::optional<AccessPoint> readAccessPoint(const std::filesystem::path& file)
+{
+    std::ifstream in(file);
+    if (!in)
+    {
+        return std::nullopt;
+    }
+    return parseAccessPoint(in);
+}
+
+std::optional<DiskUsage> diskUsage(const std::filesystem::path& path)
+{
+    if (path.empty())
+    {
+        return std::nullopt;
+    }
+
+    // Walk up to something that exists. absolute() so a relative path ("." by default, or
+    // "logs/") still has parents to walk to.
+    std::error_code ec;
+    std::filesystem::path probe = std::filesystem::absolute(path, ec);
+    if (ec)
+    {
+        return std::nullopt;
+    }
+    while (!std::filesystem::exists(probe, ec) && probe.has_relative_path())
+    {
+        probe = probe.parent_path();
+    }
+
+    struct statvfs stats{};
+    if (statvfs(probe.c_str(), &stats) != 0)
+    {
+        return std::nullopt;
+    }
+
+    const std::uint64_t unit = stats.f_frsize != 0 ? stats.f_frsize : stats.f_bsize;
+    return DiskUsage{path, stats.f_blocks * unit, stats.f_bavail * unit};
+}
+
+std::string formatBytes(std::uint64_t bytes)
+{
+    constexpr std::array<const char*, 5> units = {"B", "kB", "MB", "GB", "TB"};
+
+    if (bytes < 1000)
+    {
+        return std::format("{} B", bytes);
+    }
+
+    double value = static_cast<double>(bytes);
+    size_t unit = 0;
+    while (value >= 1000.0 && unit + 1 < units.size())
+    {
+        value /= 1000.0;
+        unit++;
+    }
+
+    // 3 significant figures, near enough: "1.43 GB", "14.3 GB", "143 GB".
+    const int digits = value < 10.0 ? 2 : value < 100.0 ? 1 : 0;
+    return std::format("{:.{}f} {}", value, digits, units[unit]);
+}
+
+SystemStatus capture(const std::filesystem::path& logDir, const std::filesystem::path& accessPointFile)
+{
+    return SystemStatus{
+        .hostname = hostname(),
+        .addresses = net::interfaceAddresses(),
+        .accessPoint = readAccessPoint(accessPointFile),
+        .logDisk = diskUsage(logDir),
+    };
+}
+
+} // namespace sysinfo

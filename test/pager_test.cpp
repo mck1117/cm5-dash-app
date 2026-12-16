@@ -10,8 +10,9 @@
 using namespace data;
 using json = nlohmann::json;
 
-// Note: Pager always appends a debug page showing every channel after the configured
-// pages, so a Pager built from makePages(N) has N + 1 pages and index N is the debug page.
+// Note: Pager always appends a status page and then a debug page showing every channel after
+// the configured pages, so a Pager built from makePages(N) has N + 2 pages: index N is the status
+// page and N + 1 the debug page.
 
 // Helper: build a pages JSON array with N empty pages
 static json makePages(int count)
@@ -55,7 +56,9 @@ TEST(PagerTest, MoveWithDefaultWrapWraps)
     pager.move(1);
     EXPECT_EQ(pager.currentPage(), 2u);
     pager.move(1);
-    EXPECT_EQ(pager.currentPage(), 3u); // debug page
+    EXPECT_EQ(pager.currentPage(), 3u); // status page
+    pager.move(1);
+    EXPECT_EQ(pager.currentPage(), 4u); // debug page
     pager.move(1);
     EXPECT_EQ(pager.currentPage(), 0u); // wraps
 }
@@ -66,11 +69,11 @@ TEST(PagerTest, MoveBackwardWithDefaultWrapWraps)
     ui::Pager pager(makePages(3), json::object(), cm);
 
     pager.move(-1);
-    EXPECT_EQ(pager.currentPage(), 3u); // wraps to last (the debug page)
+    EXPECT_EQ(pager.currentPage(), 4u); // wraps to last (the debug page)
 }
 
 // =============================================================================
-// Debug page
+// Status and debug pages
 // =============================================================================
 
 TEST(PagerDebugPageTest, AppendedAfterConfiguredPages)
@@ -78,7 +81,7 @@ TEST(PagerDebugPageTest, AppendedAfterConfiguredPages)
     ChannelManager cm;
     ui::Pager pager(makePages(3), json::object(), cm);
 
-    EXPECT_EQ(pager.pageCount(), 4u);
+    EXPECT_EQ(pager.pageCount(), 5u);
 }
 
 TEST(PagerDebugPageTest, PresentWithNoConfiguredPages)
@@ -86,7 +89,7 @@ TEST(PagerDebugPageTest, PresentWithNoConfiguredPages)
     ChannelManager cm;
     ui::Pager pager(json::array(), json::object(), cm);
 
-    EXPECT_EQ(pager.pageCount(), 1u);
+    EXPECT_EQ(pager.pageCount(), 2u);
     EXPECT_EQ(pager.currentPage(), 0u);
 }
 
@@ -171,7 +174,7 @@ TEST(PagerSelectorTest, ClampsBeyondLastPage)
 
     knob->set(10);
     pager.update();
-    EXPECT_EQ(pager.currentPage(), 3u); // last page is the debug page
+    EXPECT_EQ(pager.currentPage(), 4u); // last page is the debug page
 }
 
 TEST(PagerSelectorTest, NulloptLeavesPageUnchanged)
@@ -284,14 +287,17 @@ TEST(PagerNextPrevTest, WrapTrueWrapsForward)
     pager.update();
     EXPECT_EQ(pager.currentPage(), 1u);
 
-    // Page 1 -> 2 (debug page)
-    next->set(0);
-    pager.update();
-    next->set(1);
-    pager.update();
-    EXPECT_EQ(pager.currentPage(), 2u);
+    // Page 1 -> 2 (status page) -> 3 (debug page)
+    for (unsigned expected : {2u, 3u})
+    {
+        next->set(0);
+        pager.update();
+        next->set(1);
+        pager.update();
+        EXPECT_EQ(pager.currentPage(), expected);
+    }
 
-    // Page 2 -> 0 (wrap)
+    // Page 3 -> 0 (wrap)
     next->set(0);
     pager.update();
     next->set(1);
@@ -313,10 +319,10 @@ TEST(PagerNextPrevTest, WrapTrueWrapsBackward)
 
     next->set(0);
 
-    // Page 0 -> 2 (wrap backward to the debug page)
+    // Page 0 -> 3 (wrap backward to the debug page)
     prev->set(1);
     pager.update();
-    EXPECT_EQ(pager.currentPage(), 2u);
+    EXPECT_EQ(pager.currentPage(), 3u);
 }
 
 TEST(PagerNextPrevTest, WrapFalseClampsForward)
@@ -338,19 +344,22 @@ TEST(PagerNextPrevTest, WrapFalseClampsForward)
     pager.update();
     EXPECT_EQ(pager.currentPage(), 1u);
 
-    // Page 1 -> 2 (debug page)
-    next->set(0);
-    pager.update();
-    next->set(1);
-    pager.update();
-    EXPECT_EQ(pager.currentPage(), 2u);
+    // Page 1 -> 2 (status page) -> 3 (debug page)
+    for (unsigned expected : {2u, 3u})
+    {
+        next->set(0);
+        pager.update();
+        next->set(1);
+        pager.update();
+        EXPECT_EQ(pager.currentPage(), expected);
+    }
 
-    // Page 2 -> still 2 (clamped)
+    // Page 3 -> still 3 (clamped)
     next->set(0);
     pager.update();
     next->set(1);
     pager.update();
-    EXPECT_EQ(pager.currentPage(), 2u);
+    EXPECT_EQ(pager.currentPage(), 3u);
 }
 
 TEST(PagerNextPrevTest, WrapFalseClampsBackward)
@@ -396,7 +405,13 @@ TEST(PagerNextPrevTest, DefaultWrapIsTrue)
     pager.update();
     next->set(1);
     pager.update();
-    EXPECT_EQ(pager.currentPage(), 2u); // debug page
+    EXPECT_EQ(pager.currentPage(), 2u); // status page
+
+    next->set(0);
+    pager.update();
+    next->set(1);
+    pager.update();
+    EXPECT_EQ(pager.currentPage(), 3u); // debug page
 
     next->set(0);
     pager.update();

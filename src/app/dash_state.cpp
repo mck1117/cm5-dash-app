@@ -105,20 +105,26 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
         }
     }
 
+    // Empty when not logging; the pager's status page shows this directory's disk.
+    std::string logDir;
+    if (config.contains("log"))
+    {
+        logDir = config.at("log").value("dir", "."); // default to working dir
+    }
+
     if (config.contains("pages"))
     {
         state->pager.emplace(config.at("pages"),
                              config.value("pager", nlohmann::json::object()),
                              *state->channelManager,
                              state->annunciatorSystem.get(),
-                             state->lapTimers);
+                             state->lapTimers,
+                             logDir);
     }
 
     if (config.contains("log"))
     {
-        const auto& logConfig = config.at("log");
-        auto logDir = logConfig.value("dir", "."); // default to working dir
-        auto logRate = logConfig.value<double>("rate", 10);
+        auto logRate = config.at("log").value<double>("rate", 10);
 
         state->logger.emplace(*state->channelManager, logDir, logRate);
     }

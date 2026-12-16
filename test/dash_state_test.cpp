@@ -525,8 +525,8 @@ TEST_F(DashStateTest, ValidConfigBuildsNonNullChannelManager)
     ASSERT_NE(state->channelManager, nullptr);
     EXPECT_NE(state->channelManager->getChannel("A"), nullptr);
     EXPECT_TRUE(state->pager.has_value());
-    // One configured page plus the always-appended debug page.
-    EXPECT_EQ(state->pager->pageCount(), 2u);
+    // One configured page plus the always-appended status and debug pages.
+    EXPECT_EQ(state->pager->pageCount(), 3u);
 }
 
 TEST_F(DashStateTest, ConfigWithLogGetsALogger)

@@ -26,6 +26,8 @@ target_sources(libraydash
 
         resources/resources.cpp
 
+        sysinfo/system_status.cpp
+
         ui/colors.cpp
         ui/layout.cpp
         ui/page.cpp
@@ -38,6 +40,7 @@ target_sources(libraydash
         ui/gauges/digital_gauge.cpp
         ui/gauges/history_graph.cpp
         ui/gauges/shift_lights.cpp
+        ui/gauges/status_panel.cpp
         ui/gauges/tape_gauge.cpp
         ui/gauges/track_map.cpp
 

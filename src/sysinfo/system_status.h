@@ -1,0 +1,62 @@
+#pragma once
+
+#include "net/interfaces.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <iosfwd>
+#include <optional>
+#include <string>
+#include <vector>
+
+// What the status page shows about the box itself: how to reach it (hostname, addresses, the
+// Wi-Fi access point) and how much room the logs have left. Gathered from the OS, not from
+// channels: none of it is telemetry, and none of it belongs in the log.
+namespace sysinfo
+{
+
+// Written by the OS image (cm5-dash-os, dash-wifi-ap) at boot: the access point's SSID and
+// password, as `ssid=` and `psk=` lines. Readable by the dash, since it's shown on the screen.
+inline constexpr const char* kAccessPointFile = "/data/wifi-ap.conf";
+
+struct AccessPoint
+{
+    std::string ssid;
+    std::string psk;
+};
+
+struct DiskUsage
+{
+    std::filesystem::path path; // what was asked about, not the mount point
+    std::uint64_t totalBytes = 0;
+    std::uint64_t availableBytes = 0; // to an unprivileged user, as the dash runs
+
+    std::uint64_t usedBytes() const { return totalBytes - std::min(availableBytes, totalBytes); }
+};
+
+struct SystemStatus
+{
+    std::string hostname;
+    std::vector<net::InterfaceAddress> addresses;
+    std::optional<AccessPoint> accessPoint; // nullopt: no access point file
+    std::optional<DiskUsage> logDisk;       // nullopt: not logging, or the disk couldn't be read
+};
+
+// `key=value` lines; blank lines and # comments ignored, whitespace around both trimmed.
+// nullopt unless there's an ssid (a psk-less file would be an open network: shown as such).
+std::optional<AccessPoint> parseAccessPoint(std::istream& in);
+std::optional<AccessPoint> readAccessPoint(const std::filesystem::path& file);
+
+// The filesystem `path` is on. A log directory the logger hasn't created yet is measured at its
+// nearest existing ancestor, which is where it will be created.
+std::optional<DiskUsage> diskUsage(const std::filesystem::path& path);
+
+// "512 B", "1.4 MB", "28.9 GB": decimal units, as disk sizes are sold.
+std::string formatBytes(std::uint64_t bytes);
+
+// Everything at once. An empty logDir means the config doesn't log.
+SystemStatus capture(const std::filesystem::path& logDir,
+                     const std::filesystem::path& accessPointFile = kAccessPointFile);
+
+} // namespace sysinfo

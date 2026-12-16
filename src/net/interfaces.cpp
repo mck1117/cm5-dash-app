@@ -91,6 +91,39 @@ std::vector<BroadcastInterface> broadcastInterfaces()
     return result;
 }
 
+std::vector<InterfaceAddress> interfaceAddresses()
+{
+    ifaddrs* raw = nullptr;
+    if (getifaddrs(&raw) != 0)
+    {
+        return {};
+    }
+
+    const std::unique_ptr<ifaddrs, decltype(&freeifaddrs)> list(raw, &freeifaddrs);
+
+    std::vector<InterfaceAddress> result;
+
+    for (const ifaddrs* ifa = list.get(); ifa != nullptr; ifa = ifa->ifa_next)
+    {
+        if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET)
+        {
+            continue;
+        }
+        if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0)
+        {
+            continue;
+        }
+
+        std::string address = addressToString(ifa->ifa_addr);
+        if (!address.empty())
+        {
+            result.push_back(InterfaceAddress{ifa->ifa_name, std::move(address)});
+        }
+    }
+
+    return result;
+}
+
 BroadcastInterface selectBroadcastInterface(const std::string& requested)
 {
     const std::vector<BroadcastInterface> candidates = broadcastInterfaces();
