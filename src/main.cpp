@@ -238,6 +238,13 @@ int main(int argc, char** argv)
 
     SetConfigFlags(FLAG_MSAA_4X_HINT);
     InitWindow(0, 0, "dash"); // 0,0 = native resolution on DRM
+    if (!IsWindowReady())
+    {
+        // raylib logs the reason above. Without a window the main loop would end at once and
+        // exit 0, which systemd treats as a clean stop and never restarts; fail loudly instead.
+        std::cerr << "raydash: failed to open the display window; exiting\n";
+        return EXIT_FAILURE;
+    }
     applyFontConfig(lastConfig);
 
     int screenW = GetScreenWidth();
