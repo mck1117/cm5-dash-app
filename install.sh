@@ -32,7 +32,7 @@ mkdir -p "${BUILD_DIR}"
 (
     cd "${BUILD_DIR}"
     bash "${APP_DIR}/configure_rpi_release.sh"
-    make -j"$(nproc)"
+    make -j"$(nproc)" raydash
 )
 
 echo ""
