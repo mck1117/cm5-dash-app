@@ -15,7 +15,15 @@ endif()
 
 add_subdirectory(json)
 add_subdirectory(googletest)
-add_subdirectory(libsensors-cpp)
+# libsensors-cpp is built here rather than with its own CMakeLists.txt, which only makes a shared
+# library (one more file to install and find at runtime) and asks for CMake 3.1, which CMake 4
+# refuses. Same target name, so nothing linking it changes. Static: it's linked into raydash.
+add_library(sensors-c++ STATIC
+    libsensors-cpp/src/sensors.cpp
+    libsensors-cpp/src/error.cpp)
+target_include_directories(sensors-c++ PUBLIC libsensors-cpp/include)
+find_library(LIBSENSORS sensors REQUIRED)
+target_link_libraries(sensors-c++ PUBLIC ${LIBSENSORS})
 add_subdirectory(raylib)
 
 # raylib caps its vertex batch at 2048 quads (8192 vertices) on the GLES2 path -- a quarter
