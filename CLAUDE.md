@@ -60,7 +60,9 @@ Or from the build directory:
 ### Data Flow: Provider → Channel → Display/Logger
 
 1. **ChannelProvider** - Sources of telemetry data that create and manage Channel objects
-   - `CanChannelProvider`: Spawns background thread reading CAN bus, decodes messages, updates TimeoutChannel objects
+   - `CanChannelProvider`: Spawns background thread reading CAN bus, decodes messages, updates TimeoutChannel objects.
+     Every channel decoded from one frame gets the same sample time: the kernel's receive timestamp
+     (`SO_TIMESTAMPNS`) converted to the steady clock, or the time `recvmsg()` returned without one
    - `LmSensorsProvider`: Reads system sensors via libsensors
    - `BuiltinChannels`: Provides system uptime and time channels (updated each frame)
    - `CsvChannelProvider`: Plays back recorded CSV data for testing/development (supports variable rate, skip, field filtering)

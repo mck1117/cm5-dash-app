@@ -5,6 +5,14 @@
 
 #include <nlohmann/json.hpp>
 
+#include <linux/can.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+
 using io::CanChannelProvider;
 using json = nlohmann::json;
 
@@ -391,4 +399,305 @@ TEST(CanBinaryChannel, MultiBitFieldStaysNumeric)
     json chCfg = {{"name", "SomeValue"}, {"bitpos", 0}, {"length", 2}, {"unit", "x"}};
 
     EXPECT_EQ(unitForChannel(chCfg), "x");
+}
+
+// =============================================================================
+// Sample times
+// =============================================================================
+
+namespace
+{
+
+using data::Clock;
+using namespace std::chrono_literals;
+
+// An interface that can't exist, so the provider never starts its read thread and the tests
+// drive handleFrame() alone.
+constexpr const char* kNoInterface = "rd-test-none";
+
+// Message 0x100 carries three channels (one of them binary), message 0x200 one.
+json twoMessageConfig()
+{
+    json msg100 = {{"id", 0x100},
+                   {"timeoutMs", 1000},
+                   {"channels",
+                    {{{"name", "Lat"}, {"bitpos", 7}, {"length", 16}},
+                     {{"name", "Lon"}, {"bitpos", 23}, {"length", 16}, {"factor", 0.5}},
+                     {{"name", "Flag"}, {"bitpos", 39}, {"length", 1}}}}};
+    json msg200 = {
+        {"id", 0x200}, {"timeoutMs", 1000}, {"channels", {{{"name", "Speed"}, {"bitpos", 7}, {"length", 8}}}}};
+    return {{"interface", kNoInterface}, {"messages", {msg100, msg200}}};
+}
+
+CanFrame frameWithId(uint32_t id, std::initializer_list<uint8_t> bytes)
+{
+    CanFrame f = frameFromBytes(bytes);
+    f.id = id;
+    return f;
+}
+
+} // namespace
+
+TEST(CanSampleTime, AllChannelsFromOneFrameShareSampleTime)
+{
+    CanChannelProvider provider(twoMessageConfig());
+    auto now = Clock::now();
+    auto sampleTime = now - 3ms;
+
+    provider.handleFrame(frameWithId(0x100, {0x00, 0x10, 0x00, 0x20, 0x80, 0, 0, 0}), sampleTime, now);
+
+    for (const char* name : {"Lat", "Lon", "Flag"})
+    {
+        SCOPED_TRACE(name);
+        auto s = provider.getChannel(name)->sample();
+        ASSERT_TRUE(s.has_value());
+        EXPECT_EQ(s->time, sampleTime);
+    }
+    EXPECT_DOUBLE_EQ(provider.getChannel("Lat")->get().value(), 0x10);
+    EXPECT_DOUBLE_EQ(provider.getChannel("Lon")->get().value(), 0x20 * 0.5);
+    EXPECT_DOUBLE_EQ(provider.getChannel("Flag")->get().value(), 1.0);
+}
+
+TEST(CanSampleTime, ChannelsFromOneFrameReadConsistently)
+{
+    CanChannelProvider provider(twoMessageConfig());
+    auto now = Clock::now();
+
+    provider.handleFrame(frameWithId(0x100, {0, 1, 0, 2, 0, 0, 0, 0}), now, now);
+
+    auto r =
+        data::readConsistent<3>({provider.getChannel("Lat"), provider.getChannel("Lon"), provider.getChannel("Flag")});
+
+    ASSERT_TRUE(r.has_value());
+    EXPECT_DOUBLE_EQ((*r)[0].value, 1.0);
+    EXPECT_DOUBLE_EQ((*r)[1].value, 1.0);
+    EXPECT_DOUBLE_EQ((*r)[2].value, 0.0);
+}
+
+// Channels from different messages are different measurements: readConsistent never pairs them.
+TEST(CanSampleTime, ChannelsFromDifferentFramesDoNotReadConsistently)
+{
+    CanChannelProvider provider(twoMessageConfig());
+    auto now = Clock::now();
+
+    provider.handleFrame(frameWithId(0x100, {0, 1, 0, 2, 0, 0, 0, 0}), now, now);
+    provider.handleFrame(frameWithId(0x200, {50, 0, 0, 0, 0, 0, 0, 0}), now + 1ms, now + 1ms);
+
+    EXPECT_EQ(provider.getChannel("Speed")->sample()->time, now + 1ms);
+    EXPECT_FALSE((data::readConsistent<2>({provider.getChannel("Lat"), provider.getChannel("Speed")}).has_value()));
+}
+
+// A frame only touches its own message's channels.
+TEST(CanSampleTime, FrameLeavesOtherMessagesAlone)
+{
+    CanChannelProvider provider(twoMessageConfig());
+    auto now = Clock::now();
+
+    provider.handleFrame(frameWithId(0x100, {0, 1, 0, 2, 0, 0, 0, 0}), now, now);
+    provider.handleFrame(frameWithId(0x100, {0, 3, 0, 4, 0, 0, 0, 0}), now + 1ms, now + 1ms);
+    provider.handleFrame(frameWithId(0x200, {50, 0, 0, 0, 0, 0, 0, 0}), now + 2ms, now + 2ms);
+
+    EXPECT_EQ(provider.getChannel("Lat")->sample()->time, now + 1ms);
+    EXPECT_DOUBLE_EQ(provider.getChannel("Lat")->get().value(), 3.0);
+    EXPECT_EQ(provider.getChannel("Speed")->sample()->time, now + 2ms);
+}
+
+TEST(CanSampleTime, UnknownIdIsIgnored)
+{
+    CanChannelProvider provider(twoMessageConfig());
+    auto now = Clock::now();
+
+    provider.handleFrame(frameWithId(0x300, {1, 2, 3, 4, 5, 6, 7, 8}), now, now);
+
+    for (auto* channel : provider.getChannels())
+    {
+        EXPECT_FALSE(channel->sample().has_value()) << channel->name();
+    }
+}
+
+// Expiry follows the arrival time handed in, not the (kernel) sample time.
+TEST(CanSampleTime, ExpiryFollowsArrivalTime)
+{
+    CanChannelProvider provider(twoMessageConfig()); // 1000 ms timeout
+    auto now = Clock::now();
+
+    provider.handleFrame(frameWithId(0x100, {0, 1, 0, 2, 0, 0, 0, 0}), now - 1h, now);
+    provider.handleFrame(frameWithId(0x200, {50, 0, 0, 0, 0, 0, 0, 0}), now, now - 2s);
+
+    EXPECT_TRUE(provider.getChannel("Lat")->sample().has_value());
+    EXPECT_FALSE(provider.getChannel("Speed")->sample().has_value());
+}
+
+// =============================================================================
+// Kernel timestamps
+// =============================================================================
+
+TEST(CanKernelTimestamp, ConvertsToSteadyClock)
+{
+    auto steadyNow = Clock::now();
+    auto systemNow = std::chrono::system_clock::now();
+
+    auto t = CanChannelProvider::kernelToSteady(systemNow - 250us, steadyNow, systemNow);
+
+    EXPECT_EQ(t, steadyNow - 250us);
+}
+
+TEST(CanKernelTimestamp, ZeroAgeIsSteadyNow)
+{
+    auto steadyNow = Clock::now();
+    auto systemNow = std::chrono::system_clock::now();
+
+    EXPECT_EQ(CanChannelProvider::kernelToSteady(systemNow, steadyNow, systemNow), steadyNow);
+}
+
+TEST(CanKernelTimestamp, MaxAgeIsStillConverted)
+{
+    auto steadyNow = Clock::now();
+    auto systemNow = std::chrono::system_clock::now();
+    auto maxAge = CanChannelProvider::kMaxKernelTimestampAge;
+
+    EXPECT_EQ(CanChannelProvider::kernelToSteady(systemNow - maxAge, steadyNow, systemNow), steadyNow - maxAge);
+}
+
+// The system clock stepped forward between the kernel stamping the frame and our clock reads
+// (NTP correcting a Pi with no RTC battery): the timestamp looks minutes old. Fall back.
+TEST(CanKernelTimestamp, ForwardStepFallsBackToSteadyNow)
+{
+    auto steadyNow = Clock::now();
+    auto systemNow = std::chrono::system_clock::now();
+
+    EXPECT_EQ(CanChannelProvider::kernelToSteady(systemNow - 46min, steadyNow, systemNow), steadyNow);
+    EXPECT_EQ(CanChannelProvider::kernelToSteady(
+                  systemNow - CanChannelProvider::kMaxKernelTimestampAge - 1us, steadyNow, systemNow),
+              steadyNow);
+}
+
+// A backward step makes the timestamp look like it's from the future.
+TEST(CanKernelTimestamp, BackwardStepFallsBackToSteadyNow)
+{
+    auto steadyNow = Clock::now();
+    auto systemNow = std::chrono::system_clock::now();
+
+    EXPECT_EQ(CanChannelProvider::kernelToSteady(systemNow + 1us, steadyNow, systemNow), steadyNow);
+    EXPECT_EQ(CanChannelProvider::kernelToSteady(systemNow + 10min, steadyNow, systemNow), steadyNow);
+}
+
+// The recvmsg()/control-message path, on a Unix datagram socketpair: it supports SO_TIMESTAMPNS
+// the same way a CAN_RAW socket does, so no CAN interface is needed.
+namespace
+{
+
+struct SocketPair
+{
+    SocketPair() { EXPECT_EQ(socketpair(AF_UNIX, SOCK_DGRAM, 0, fds), 0) << std::strerror(errno); }
+    ~SocketPair()
+    {
+        close(fds[0]);
+        close(fds[1]);
+    }
+
+    int fds[2] = {-1, -1};
+};
+
+struct can_frame rawFrame(canid_t id, std::initializer_list<uint8_t> bytes)
+{
+    struct can_frame raw;
+    std::memset(&raw, 0, sizeof(raw));
+    raw.can_id = id;
+    raw.can_dlc = static_cast<uint8_t>(bytes.size());
+    std::copy(bytes.begin(), bytes.end(), raw.data);
+    return raw;
+}
+
+} // namespace
+
+TEST(CanReceive, ReturnsFrameAndKernelTimestamp)
+{
+    SocketPair sp;
+    ASSERT_TRUE(CanChannelProvider::enableKernelTimestamps(sp.fds[1])) << std::strerror(errno);
+
+    auto sent = rawFrame(0x123, {1, 2, 3, 4, 5, 6, 7, 8});
+    auto before = std::chrono::system_clock::now();
+    ASSERT_EQ(send(sp.fds[0], &sent, sizeof(sent), 0), static_cast<ssize_t>(sizeof(sent)));
+
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime;
+    auto result = CanChannelProvider::receive(sp.fds[1], frame, kernelTime);
+    auto after = std::chrono::system_clock::now();
+
+    ASSERT_EQ(result, CanChannelProvider::ReceiveResult::Frame);
+    EXPECT_EQ(frame.id, 0x123u);
+    EXPECT_EQ(frame.dlc, 8u);
+    EXPECT_EQ(std::memcmp(frame.data, sent.data, 8), 0);
+    ASSERT_TRUE(kernelTime.has_value());
+    // The kernel clock is coarser than ours, so allow a little slack either side.
+    EXPECT_GE(*kernelTime, before - 10ms);
+    EXPECT_LE(*kernelTime, after + 10ms);
+}
+
+TEST(CanReceive, MasksIdFlags)
+{
+    SocketPair sp;
+
+    auto sent = rawFrame(0x18FEF100 | CAN_EFF_FLAG, {0xAA});
+    ASSERT_EQ(send(sp.fds[0], &sent, sizeof(sent), 0), static_cast<ssize_t>(sizeof(sent)));
+
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime;
+
+    ASSERT_EQ(CanChannelProvider::receive(sp.fds[1], frame, kernelTime), CanChannelProvider::ReceiveResult::Frame);
+    EXPECT_EQ(frame.id, 0x18FEF100u);
+    EXPECT_EQ(frame.dlc, 1u);
+    EXPECT_EQ(frame.data[0], 0xAA);
+}
+
+TEST(CanReceive, WithoutTimestampsGivesNullopt)
+{
+    SocketPair sp;
+
+    auto sent = rawFrame(0x100, {1, 2, 3, 4});
+    ASSERT_EQ(send(sp.fds[0], &sent, sizeof(sent), 0), static_cast<ssize_t>(sizeof(sent)));
+
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime = std::chrono::system_clock::now();
+
+    ASSERT_EQ(CanChannelProvider::receive(sp.fds[1], frame, kernelTime), CanChannelProvider::ReceiveResult::Frame);
+    EXPECT_FALSE(kernelTime.has_value());
+}
+
+TEST(CanReceive, ShortReadIsRetried)
+{
+    SocketPair sp;
+
+    const uint8_t runt[4] = {1, 2, 3, 4};
+    ASSERT_EQ(send(sp.fds[0], runt, sizeof(runt), 0), static_cast<ssize_t>(sizeof(runt)));
+
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime;
+
+    EXPECT_EQ(CanChannelProvider::receive(sp.fds[1], frame, kernelTime), CanChannelProvider::ReceiveResult::Retry);
+}
+
+TEST(CanReceive, NothingToReadIsRetried)
+{
+    SocketPair sp;
+
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime;
+
+    // The same receive timeout openDevice() sets, so readLoop() can check running_.
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 10 * 1000;
+    ASSERT_EQ(setsockopt(sp.fds[1], SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)), 0);
+
+    EXPECT_EQ(CanChannelProvider::receive(sp.fds[1], frame, kernelTime), CanChannelProvider::ReceiveResult::Retry);
+}
+
+TEST(CanReceive, BadSocketIsAnError)
+{
+    CanFrame frame{};
+    std::optional<std::chrono::system_clock::time_point> kernelTime;
+
+    EXPECT_EQ(CanChannelProvider::receive(-1, frame, kernelTime), CanChannelProvider::ReceiveResult::Error);
 }

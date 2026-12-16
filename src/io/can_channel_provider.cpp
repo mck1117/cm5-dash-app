@@ -6,6 +6,7 @@
 #include <cstring>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <sys/ioctl.h>
 #include <net/if.h>
 #include <linux/can/raw.h>
@@ -162,6 +163,12 @@ bool CanChannelProvider::openDevice(const std::string& device)
         return false;
     }
 
+    if (!enableKernelTimestamps(sock_))
+    {
+        std::cerr << "Kernel CAN timestamps unavailable (" << device << "): " << strerror(errno)
+                  << "; stamping frames on receipt instead" << std::endl;
+    }
+
     struct sockaddr_can addr;
     std::memset(&addr, 0, sizeof(addr));
     addr.can_family = AF_CAN;
@@ -206,38 +213,117 @@ void CanChannelProvider::readLoop()
 {
     while (running_)
     {
-        struct can_frame frame;
-        ssize_t nbytes = read(sock_, &frame, sizeof(frame));
+        CanFrame frame;
+        std::optional<std::chrono::system_clock::time_point> kernelTime;
+        auto result = receive(sock_, frame, kernelTime);
 
-        if (nbytes < 0)
+        // One clock read per frame, shared by every channel decoded from it. Both clocks are read
+        // through the vDSO, tens of ns each.
+        const auto steadyNow = data::Clock::now();
+        const auto systemNow = std::chrono::system_clock::now();
+
+        if (result == ReceiveResult::Retry)
         {
-            if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
-            {
-                // Timeout, check running_ flag and continue
-                continue;
-            }
-            std::cerr << "Error reading frame: " << strerror(errno) << std::endl;
+            // Includes the SO_RCVTIMEO timeout: check running_ and carry on
+            continue;
+        }
+        if (result == ReceiveResult::Error)
+        {
             break;
         }
 
-        if (nbytes < sizeof(frame))
-        {
-            std::cerr << "Incomplete frame read" << std::endl;
-            continue;
-        }
-
-        CanFrame outFrame;
-        outFrame.id = frame.can_id & 0x1FFFFFFF; // Mask out flags
-        outFrame.dlc = frame.can_dlc;
-        std::memcpy(outFrame.data, frame.data, 8);
-
-        if (messages_.contains(outFrame.id))
-        {
-            messages_.at(outFrame.id).decode(outFrame);
-        }
+        const auto sampleTime = kernelTime ? kernelToSteady(*kernelTime, steadyNow, systemNow) : steadyNow;
+        handleFrame(frame, sampleTime, steadyNow);
     }
 
     std::cout << "Processing thread stopped" << std::endl;
+}
+
+void CanChannelProvider::handleFrame(const CanFrame& frame,
+                                     data::Clock::time_point sampleTime,
+                                     data::Clock::time_point arrivalTime)
+{
+    auto it = messages_.find(frame.id);
+    if (it != messages_.end())
+    {
+        it->second.decode(frame, sampleTime, arrivalTime);
+    }
+}
+
+/*static*/ data::Clock::time_point CanChannelProvider::kernelToSteady(std::chrono::system_clock::time_point kernelTime,
+                                                                      data::Clock::time_point steadyNow,
+                                                                      std::chrono::system_clock::time_point systemNow)
+{
+    const auto age = systemNow - kernelTime;
+    if (age < std::chrono::system_clock::duration::zero() || age > kMaxKernelTimestampAge)
+    {
+        return steadyNow;
+    }
+    return steadyNow - std::chrono::duration_cast<data::Clock::duration>(age);
+}
+
+/*static*/ bool CanChannelProvider::enableKernelTimestamps(int sock)
+{
+    const int enable = 1;
+    return setsockopt(sock, SOL_SOCKET, SO_TIMESTAMPNS, &enable, sizeof(enable)) == 0;
+}
+
+/*static*/ CanChannelProvider::ReceiveResult
+CanChannelProvider::receive(int sock, CanFrame& frame, std::optional<std::chrono::system_clock::time_point>& kernelTime)
+{
+    kernelTime.reset();
+
+    struct can_frame raw;
+
+    struct iovec iov;
+    iov.iov_base = &raw;
+    iov.iov_len = sizeof(raw);
+
+    alignas(struct cmsghdr) char control[CMSG_SPACE(sizeof(struct timespec))];
+
+    struct msghdr msg;
+    std::memset(&msg, 0, sizeof(msg));
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+
+    ssize_t nbytes = recvmsg(sock, &msg, 0);
+
+    if (nbytes < 0)
+    {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+        {
+            return ReceiveResult::Retry;
+        }
+        std::cerr << "Error reading frame: " << strerror(errno) << std::endl;
+        return ReceiveResult::Error;
+    }
+
+    if (nbytes < sizeof(raw))
+    {
+        std::cerr << "Incomplete frame read" << std::endl;
+        return ReceiveResult::Retry;
+    }
+
+    frame.id = raw.can_id & CAN_EFF_MASK; // Mask out flags
+    frame.dlc = raw.can_dlc;
+    std::memcpy(frame.data, raw.data, sizeof(frame.data));
+
+    for (struct cmsghdr* cmsg = CMSG_FIRSTHDR(&msg); cmsg != nullptr; cmsg = CMSG_NXTHDR(&msg, cmsg))
+    {
+        if (cmsg->cmsg_level == SOL_SOCKET && cmsg->cmsg_type == SCM_TIMESTAMPNS)
+        {
+            // memcpy rather than a cast: the control buffer makes no alignment promise for timespec
+            struct timespec ts;
+            std::memcpy(&ts, CMSG_DATA(cmsg), sizeof(ts));
+            kernelTime =
+                std::chrono::system_clock::time_point(std::chrono::duration_cast<std::chrono::system_clock::duration>(
+                    std::chrono::seconds(ts.tv_sec) + std::chrono::nanoseconds(ts.tv_nsec)));
+        }
+    }
+
+    return ReceiveResult::Frame;
 }
 
 CanChannelProvider::Message& CanChannelProvider::findMessage(uint32_t id)
@@ -253,14 +339,19 @@ static uint64_t swap_uint64_t(uint64_t x)
     return x;
 }
 
-void CanChannelProvider::Message::decode(const CanFrame& frame)
+void CanChannelProvider::Message::decode(const CanFrame& frame,
+                                         data::Clock::time_point sampleTime,
+                                         data::Clock::time_point arrivalTime)
 {
-    std::for_each(decoders_.begin(), decoders_.end(), [&](auto& decoder) { decoder.decode(frame); });
+    std::for_each(
+        decoders_.begin(), decoders_.end(), [&](auto& decoder) { decoder.decode(frame, sampleTime, arrivalTime); });
 }
 
-void CanChannelProvider::Decoder::decode(const CanFrame& frame)
+void CanChannelProvider::Decoder::decode(const CanFrame& frame,
+                                         data::Clock::time_point sampleTime,
+                                         data::Clock::time_point arrivalTime)
 {
-    channel_->set(computeValue(frame.data64));
+    channel_->set(computeValue(frame.data64), sampleTime, arrivalTime);
 }
 
 double CanChannelProvider::Decoder::computeValue(uint64_t data64) const

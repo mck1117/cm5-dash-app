@@ -1,6 +1,7 @@
 # Channel sample times
 
-**Status: in progress.** Stage 1 (channel base) is implemented; stages 2–5 are not. This
+**Status: in progress.** Stages 1 (channel base) and 2 (CAN provider, with kernel receive
+timestamps) are implemented; stages 3–5 are not. This
 describes a change to the channel model, and the lap-timer and provider changes built on it. The evidence comes from the GPS investigation in
 `debugging/gps_findings.md`.
 
@@ -60,7 +61,7 @@ stale values alive for minutes (backward jump).
 - No change for consumers that only want the current value (gauges, annunciators, history graph).
 - Replay stays deterministic.
 
-Out of scope here: wheel-speed fusion, RC-side GPS timestamps, kernel CAN timestamps. Each is
+Out of scope here: wheel-speed fusion and RC-side GPS timestamps. Each is
 noted where the design has to leave room for it.
 
 ## Design
@@ -178,16 +179,18 @@ std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const
 
 | Provider | `sampleTime` | `arrivalTime` |
 |---|---|---|
-| CAN | One clock read per frame, right after `read()` returns, shared by every channel decoded from the frame | Same |
+| CAN | The frame's kernel receive timestamp, converted to the steady clock (below); one clock read per frame right after `recvmsg()` returns if there isn't one. Shared by every channel decoded from the frame | One clock read per frame, right after `recvmsg()` returns |
 | CSV (replay) | Row time, on the replay timeline | Real clock |
 | gpsd | One clock read per *new fix* report, shared by every channel from it, including `gps.time` | Same |
 | Builtin, lm-sensors, accumulators, lap-timer outputs, network | `set(value)`: now | Now |
 
-CAN kernel receive timestamps (`recvmsg` + `SO_TIMESTAMPNS`) are on `CLOCK_REALTIME`. If used
-later, convert each one immediately: `steady_now − (system_now − kernel_ts)`. The gap is
-microseconds, so a clock step would have to land inside it; treat a negative or >100 ms gap as a
-step and fall back to `steady_now`. The gain is small: it removes only kernel-to-thread wakeup
-latency. Hardware timestamps aren't available on the MCP2515.
+CAN kernel receive timestamps (`recvmsg` + `SO_TIMESTAMPNS`) are on `CLOCK_REALTIME`, so each is
+converted immediately (`CanChannelProvider::kernelToSteady()`): `steady_now − (system_now −
+kernel_ts)`, with both clocks read right after `recvmsg()` returns. The gap is microseconds, so
+a clock step would have to land inside it; a negative or >100 ms gap is treated as a step and
+falls back to `steady_now`, as does a socket that won't enable timestamps. The gain is small: it
+removes only kernel-to-thread wakeup latency. Hardware timestamps aren't available on the
+MCP2515, so the kernel's is a software timestamp, taken when the driver hands the frame up.
 
 ### GPS time
 
@@ -270,8 +273,10 @@ changes behaviour until stage 4.
    expiry from arrival, the two `set()` overloads, the documented contract, `readConsistent`.
    Tests: expiry follows arrival even when the sample time is far in the past or future (the
    replay case); `clear()`; consistent reads; torn reads detected and retried.
-2. **CAN provider:** one clock read per frame, passed to every channel decoded from it. Tests via
-   the existing decode tests: all channels from one frame share a timestamp.
+2. **CAN provider:** one clock read per frame, passed to every channel decoded from it, and the
+   kernel receive timestamp as the sample time where there is one. Tests via the existing decode
+   tests: all channels from one frame share a timestamp; the kernel-time conversion and its
+   clock-step fallbacks; the `recvmsg` path on a socketpair.
 3. **CSV provider:** row time as sample time, real clock as arrival time. Done before stage 4 on
    purpose: it makes `rayreplay` measure in log time, so the 8 race logs become a regression
    bench for the lap-timer change.
@@ -290,7 +295,7 @@ changes behaviour until stage 4.
    part can only be replayed on new logs; the logger records every channel, so new logs will
    have it.
 
-**Later, separately:** kernel CAN timestamps; tear-free logger rows (`readConsistent` per row
+**Later, separately:** tear-free logger rows (`readConsistent` per row
 group); RC GPS time over CAN (needs RC-side work and a pairing rule, since message 100 is full);
 the GPS-to-steady mapping and wheel-speed fusion.
 

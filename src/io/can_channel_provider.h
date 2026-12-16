@@ -6,6 +6,8 @@
 #include "data/channel_manager.h"
 
 #include <atomic>
+#include <chrono>
+#include <optional>
 #include <thread>
 
 namespace io
@@ -21,6 +23,41 @@ public:
     // value. Intended for unit tests; accepts the same JSON shape as the
     // per-channel entries inside `messages[*].channels[*]` in config.json.
     static double decodeSingleChannel(const nlohmann::json& channelCfg, const CanFrame& frame);
+
+    // Decode one received frame into every channel configured for its id. All of them get the
+    // same sample and arrival time: one frame is one measurement (see the provider contract in
+    // data/channel.h). Frames with an id nobody configured are ignored. Called by readLoop() for
+    // every frame; public for tests.
+    void handleFrame(const CanFrame& frame, data::Clock::time_point sampleTime, data::Clock::time_point arrivalTime);
+
+    // Kernel receive timestamps older than this are taken to mean the system clock stepped
+    // between the kernel stamping the frame and us reading the clock, so they're discarded.
+    static constexpr std::chrono::milliseconds kMaxKernelTimestampAge{100};
+
+    // Convert a kernel receive timestamp, which is on the system clock (CLOCK_REALTIME), to the
+    // steady clock: steadyNow - (systemNow - kernelTime). steadyNow and systemNow are read
+    // together, right after the frame was received, so only a clock step landing in that
+    // microseconds-wide gap can upset it -- and a gap that's negative or longer than
+    // kMaxKernelTimestampAge is treated as one, falling back to steadyNow.
+    static data::Clock::time_point kernelToSteady(std::chrono::system_clock::time_point kernelTime,
+                                                  data::Clock::time_point steadyNow,
+                                                  std::chrono::system_clock::time_point systemNow);
+
+    // Ask the kernel to timestamp every frame received on sock (SO_TIMESTAMPNS).
+    static bool enableKernelTimestamps(int sock);
+
+    enum class ReceiveResult
+    {
+        Frame, // frame (and kernelTime, if there was one) filled in
+        Retry, // nothing usable this time: the read timed out, was interrupted, or was short
+        Error, // the socket failed; give up on it
+    };
+
+    // Read one frame from a CAN_RAW socket into frame (id with the EFF/RTR/ERR flags masked off).
+    // kernelTime is the kernel's receive timestamp if one came with it (see
+    // enableKernelTimestamps()), else nullopt. Public for tests, which drive it on a socketpair.
+    static ReceiveResult
+    receive(int sock, CanFrame& frame, std::optional<std::chrono::system_clock::time_point>& kernelTime);
 
 private:
     bool openDevice(const std::string& device);
@@ -63,7 +100,7 @@ private:
         {
         }
 
-        void decode(const CanFrame& frame);
+        void decode(const CanFrame& frame, data::Clock::time_point sampleTime, data::Clock::time_point arrivalTime);
         double computeValue(uint64_t data64) const;
 
     private:
@@ -102,7 +139,7 @@ private:
             decoders_.emplace_back(bitpos, length, bigEndian, type, factor, offset, invert, channel);
         }
 
-        void decode(const CanFrame& frame);
+        void decode(const CanFrame& frame, data::Clock::time_point sampleTime, data::Clock::time_point arrivalTime);
 
     private:
         std::vector<Decoder> decoders_;
