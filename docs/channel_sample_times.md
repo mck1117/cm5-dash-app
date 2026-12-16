@@ -1,10 +1,11 @@
 # Channel sample times
 
-**Status: in progress.** Stages 1 (channel base), 2 (CAN provider, with kernel receive
-timestamps), 3 (CSV provider) and 4 (lap timer) are implemented; stage 5 (gpsd) is not. Stage 4's
-results on the race logs are under "Stages". This
-describes a change to the channel model, and the lap-timer and provider changes built on it. The evidence comes from the GPS investigation in
-`debugging/gps_findings.md`.
+**Status: stages 1–4 implemented, stage 5 (gpsd) next.** Work is on branch
+`channel-sample-times`. This describes a change to the channel model, and the lap-timer and
+provider changes built on it. The evidence comes from the GPS investigation in
+`debugging/gps_findings.md`. Progress, findings and changes against the original plan are in
+[Progress](#progress); stage 5 is to be done on a Pi with gpsd running, see
+[Stage 5 hand-off](#stage-5-hand-off).
 
 ## Problem
 
@@ -40,10 +41,10 @@ from lap times entirely, whatever the delay is.
 
 ### 4. Two timelines in replay
 
-`rayreplay` drives the lap timer with simulated time from the CSV (`src/replay.cpp`, `simTime`),
-while channel timeouts run on the real clock because `set()` stamps `now()`. Replay runs far
-faster than real time, so timeouts happen at a speed-dependent point in the log, and the output
-isn't the same twice.
+`rayreplay` drove the lap timer with simulated time from the CSV (`src/replay.cpp`, `simTime`),
+while channel timeouts ran on the real clock because `set()` stamped `now()`. Replay runs far
+faster than real time, so timeouts happened at a speed-dependent point in the log, and the output
+wasn't the same twice. (Resolved by the replay clock, below.)
 
 ### 5. The wall clock can't be trusted
 
@@ -63,8 +64,8 @@ stale values alive for minutes (backward jump).
 - No change for consumers that only want the current value (gauges, annunciators, history graph).
 - Replay is deterministic: the same log gives the same output however fast it's replayed.
 
-Out of scope here: wheel-speed fusion and RC-side GPS timestamps. Each is
-noted where the design has to leave room for it.
+Out of scope here: wheel-speed fusion and RC-side GPS timestamps. Each is noted where the design
+has to leave room for it.
 
 ## Design
 
@@ -105,9 +106,12 @@ Each channel stores:
 Two times, not one: sample times follow the measurement, expiry follows the dash's own clock.
 They differ for kernel CAN timestamps, and for CSV playback inside raydash, where sample times
 follow the log but expiry follows the real clock driving the display. Live they're normally the
-same instant and are passed as one clock read. There's
-deliberately no GPS-time field: GPS time is its own channel, so every `sampleTime` stays on one
-comparable time base.
+same instant and are passed as one clock read. There's deliberately no GPS-time field: GPS time
+is its own channel, so every `sampleTime` stays on one comparable time base.
+
+As built: `data::Clock`, `data::now()` and `data::ReplayClock` live in `src/data/clock.h`; the
+rest in `src/data/channel.h`. `ControllableChannel` (tests) and the page's "CHANNEL NOT FOUND"
+stand-in are the other `Channel` implementations.
 
 ```cpp
 using Clock = std::chrono::steady_clock;
@@ -165,7 +169,8 @@ expiry stays on the real clock. At `rate: 1` the two agree anyway.
 > All values from one measurement are set with the identical `sampleTime`, and different
 > measurements never share one.
 
-A measurement is one CAN frame, one gpsd report, one CSV row, one network data frame.
+A measurement is one CAN frame, one gpsd report, one CSV row (or row group, with
+`sampleGroups`), one network publish cycle.
 Uniqueness comes for free from the steady clock's resolution (the CM5's timer ticks every
 ~18.5 ns, and two measurements are never processed that close together).
 
@@ -193,6 +198,9 @@ std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const
     showing up as silently missing lap times.
 - **Not covered:** measurements split across messages (e.g. a future RC time frame separate from
   message 100). Those need a shared counter or an explicit pairing rule.
+- **As built:** `readConsistent` makes `kReadConsistentAttempts` (3) passes, and returns nullopt
+  straight away if any channel has no value. It doesn't say whether a failure was "missing" or
+  "mismatched"; the lap timer works that out itself (every channel has a value ⇒ mismatch).
 
 ### Per provider
 
@@ -225,10 +233,22 @@ MCP2515, so the kernel's is a software timestamp, taken when the driver hands th
 
 ### Lap timer
 
+`docs/lap_timer.md` section 2.6 describes the timer as built.
+
 - **Only process new samples:** read lat, lon and (if configured) the time channel with
   `readConsistent`, and process them only if the sample time is newer than the last one
   processed. Crossings and 5 m samples are interpolated between consecutive *samples*, never
-  frames. Don't interpolate across long gaps (as today).
+  frames. Gaps (no position, off track) are interpolated across, as before: the last on-track
+  fix stays the "last sample". See the open question on long gaps.
+- **Time going backwards** (time base of a new fix earlier than the last): the lap in progress
+  is abandoned and timing resumes at the next crossing, keeping bests. A new fix at the *same*
+  instant is ignored.
+- **Published channels** carry the fix's sample time (and arrive at `data::now()`), so they read
+  consistently with each other; `currentTime` is the exception, set every frame.
+- **Mismatched channels:** 2 s (`LapTimer::kMismatchReportAfter`) of reads where every channel
+  had a value but they never matched sets `LapTimer::problem()`, which `main.cpp` adds to the
+  on-screen banner; it clears on the next good read. `app::validate()` warns at load for
+  channels in different CAN messages, or CAN vs gpsd (`gps.*` with a `gpsd` provider).
 - **Choosing the time base per timer:** optional `"timeChannel"` in each `lap_timer` entry.
   - **Set:** e.g. `"gps.time"`. The timer works entirely in GPS time: crossings, lap times,
     elapsed times for delta/prediction. No system clock, no NTP, no conversion, so clock jumps
@@ -243,8 +263,10 @@ MCP2515, so the kernel's is a software timestamp, taken when the driver hands th
 - **Comparing timers:** lap times, deltas and predictions are durations, so they're directly
   comparable across timers. *Instants* (e.g. crossing times) aren't, without a common timeline.
 - **Live displays** that count up between fixes (`currentTime`) use the last fix time plus
-  steady time since that fix arrived. It lags by the delivery delay, which isn't visible on
+  steady time since that fix was processed. It lags by the delivery delay, which isn't visible on
   screen.
+- **`lap.number`** is now published after the crossing check, so it changes on the fix that
+  crossed the line (it used to lag one update).
 
 ### Mapping GPS time to the steady clock (later, for fusion)
 
@@ -290,8 +312,7 @@ delivery delay, a constant that can be calibrated (it's the same quantity as the
 
 ## Stages
 
-Each stage is its own commit, with build, tests and the clang-format check passing. Nothing
-changes behaviour until stage 4.
+Each stage is its own commit (or few), with build, tests and the clang-format check passing.
 
 1. **Channel base:** `Sample`, `sample()` with `get()` built on it, sample vs arrival time,
    expiry from arrival, the two `set()` overloads, the documented contract, `readConsistent`.
@@ -300,82 +321,183 @@ changes behaviour until stage 4.
 2. **CAN provider:** one clock read per frame, passed to every channel decoded from it, and the
    kernel receive timestamp as the sample time where there is one. Tests via the existing decode
    tests: all channels from one frame share a timestamp; the kernel-time conversion and its
-   clock-step fallbacks; the `recvmsg` path on a socketpair.
+   clock-step fallbacks; the `recvmsg` path on a socketpair and on `vcan0`.
 3. **CSV provider:** row time as sample time, `data::now()` as arrival time, and the replay clock
    in `rayreplay`. Done before stage 4 on purpose: it makes `rayreplay` measure in log time and
    its output deterministic, so the 8 race logs become a regression bench for the lap-timer
    change.
 4. **Lap timer:** new-sample processing, `readConsistent`, interpolation between samples, the
    optional `timeChannel`, config validation for channels that can never match, the config
-   schema, and `docs/lap_timer.md`. Validate with `rayreplay` on the race logs:
-   - Do `lap_rc` lap times get steadier?
-   - How do both timers compare against the wheel-odometer lap-length check?
-   - Do the two timers still agree where gpsd was healthy?
+   schema, and `docs/lap_timer.md`. Validated with `rayreplay` on the race logs (results under
+   [Progress](#progress)). Needed two prerequisites, each its own commit: gpsd and network
+   providers stamping one time per report / publish cycle, and CSV `sampleGroups`.
+5. **gpsd provider:** set channels only on new fixes, the `gps.time` channel, and make
+   `readLoop()` reconnect instead of giving up for good. Then set `"timeChannel": "gps.time"` on
+   `lap` in `volvo.json`. Old logs have no `gps.time`, so this part can only be replayed on new
+   logs; the logger records every channel, so new logs will have it. See
+   [Stage 5 hand-off](#stage-5-hand-off).
 
-   Both timers improve even before stage 5, since interpolating between samples on arrival time
-   already beats frame time.
-
-   **Results.** All 8 race logs replayed three ways, both timers each time (684 laps per
-   variant, every variant timing the same laps): the stage 3 binary (frame-based); stage 4
-   without `sampleGroups` (every row still a new fix); and stage 4 with each GPS source's
-   lat/lon grouped. Spread of the two timers' disagreement (`lap_rc − lap` lap time, all paired
-   laps, 1.4826 × MAD):
-
-   | Log | gpsd healthy | Frame-based | Stage 4, no groups | Stage 4, groups |
-   |---|---|---|---|---|
-   | 04 Sun Matthew | 99 % | 83 ms | 83 ms | **46 ms** |
-   | 05 Sun Christian | 85 % | 175 ms | 175 ms | **123 ms** |
-   | 04 Sat Christian | 76 % | 77 ms | 77 ms | **59 ms** |
-   | 03 Sun Donnie | 20 % | 265 ms | 266 ms | **264 ms** |
-   | 03 Sat Donnie | 14 % | 277 ms | 277 ms | **249 ms** |
-   | 02 Sat Matthew | 8 % | 336 ms | 336 ms | **320 ms** |
-   | 02 Sun Matthew | 8 % | 327 ms | 327 ms | **307 ms** |
-   | 01 Sun Christian | 0 % | 723 ms | 723 ms | **685 ms** |
-
-   - **Every log improves; the healthy ones most** (by 22–45 %), where the frame-to-fix phase
-     was a large part of what was left. In the degraded logs gpsd's swinging delivery delay
-     dominates, and without a `timeChannel` the gpsd timer still measures in arrival time;
-     that's stage 5.
-   - **Without groups, stage 4 matches frame-based timing exactly**, except one crossing in
-     each of three logs, at an RC reboot: the frame-based timer kept re-processing the RC's last
-     fix for 0.5 s of log time after the log went blank (nothing expired in a fast replay), and
-     interpolated the crossing from there. Stage 4 interpolates from the real last fix.
-   - **With groups, each lap moves by ~40 ms (std)** against frame-based timing. That's the
-     expected size: frame-based timing pinned each crossing to the arrival of the first fix past
-     the line, and interpolating between that fix and the previous one (100 ms earlier) moves
-     it by 0–100 ms.
-   - **The wheel-odometer lap-length check doesn't resolve it:** its 6–17 m scatter is mostly
-     driving-line variation, an order of magnitude above these timing changes.
-   - A plain std of the disagreement, excluding pairs > 0.5 s apart as in the findings, is too
-     noisy to compare variants: which pairs fall either side of the cut-off moves it more than
-     the change being measured.
-   Also needed for the race-log validation: CSV `sampleGroups`. The logger wrote the held GPS
-   position on every 50 Hz row, so in replay every row would look like a new fix -- exactly the
-   frame-based behaviour stage 4 removes. Grouping each source's GPS columns makes repeats replay
-   as held values.
-
-   Prerequisite, done first as its own commit: gpsd and network providers stamp one time per
-   report / publish cycle. Without it their lat and lon never read consistently, and stage 4
-   would leave a gpsd- or network-fed timer with no position at all.
-5. **gpsd provider:** set channels only on new fixes, the `gps.time`
-   channel, and make `readLoop()` reconnect instead of giving up for good. Then set
-   `"timeChannel": "gps.time"` on `lap` in `volvo.json`. Old logs have no `gps.time`, so this
-   part can only be replayed on new logs; the logger records every channel, so new logs will
-   have it.
-
-**Later, separately:** tear-free logger rows (`readConsistent` per row
-group); RC GPS time over CAN (needs RC-side work and a pairing rule, since message 100 is full);
-the GPS-to-steady mapping and wheel-speed fusion.
+**Later, separately:** tear-free logger rows (`readConsistent` per row group); RC GPS time over
+CAN (needs RC-side work and a pairing rule, since message 100 is full); the GPS-to-steady mapping
+and wheel-speed fusion.
 
 **On the car, independent of these stages:** the receiver configuration (`util/configure_gps.sh`),
 gpsd/chrony setup and the ML2032 backup cell (see `debugging/gps_findings.md`). That's the
 biggest single fix for the race-weekend problem, and logs from it are what stage 5 is validated
 against.
 
+## Progress
+
+### Commits (branch `channel-sample-times`, not yet merged)
+
+| Commit | Stage | What |
+|---|---|---|
+| `b396032` | 1 | `Sample`, `sample()`/`get()`, sample vs arrival time, `readConsistent` |
+| `535d71d` | 2 | CAN: one sample time per frame, from kernel receive timestamps |
+| `2dad833` | 2 | CAN: tests on a real `vcan0` socket (skip without one) |
+| `7f4b609` | 3 | CSV: row time as sample time; fixes a crash in raydash CSV playback with `skipFields` |
+| `53b07c7` | 3 | Replay clock: `rayreplay` expires channels in log time; CSV time column carried through |
+| `3047f26` | 4 (prereq) | gpsd and network: one sample time per report / publish cycle |
+| `5669edc` | 4 (prereq) | CSV `sampleGroups` |
+| `28f5b8d` | 4 | Lap timer: process fixes, not frames |
+
+### Changes against the original plan
+
+- **Kernel CAN timestamps were brought forward** from "later" into stage 2 (`SO_TIMESTAMPNS`,
+  converted as described under "Per provider"). `CanChannelProvider::receive()` owns all the
+  socket details and fills a `CanFrame`. Verified on `vcan0`; **not yet on the car's MCP2515**.
+- **The replay clock (`data::now()`, `data::ReplayClock`) is new.** The plan said arrival times
+  were always the real clock. That made `rayreplay` output depend on how fast it ran (see
+  "Alternatives considered"), which isn't what a max-rate replay is for: it should reprocess a
+  log as if it had run on the car. So `rayreplay` now runs channel timing on the log's timeline,
+  and two replays of the same log are byte-identical. raydash is unchanged.
+- **The CSV time column is now a channel with a value** (3 digits), so a replayed log's `Time`
+  column carries the original times. It used to read 0.00 on every row.
+- **gpsd and network providers needed the per-measurement stamp in stage 4, not stage 5.**
+  Without it, `readConsistent` never pairs their lat/lon and a timer on them gets no position at
+  all. gpsd now reads the clock once per report; the network provider once per publish cycle
+  (one `seq`), because a cycle can be split over several datagrams. gpsd still sets lat/lon from
+  every report, including SKY reports carrying the previous fix -- narrowing that to new fixes is
+  still stage 5.
+- **CSV `sampleGroups` is new.** The race logs were written at 50 Hz with each GPS fix repeated
+  on every row until the next, so replayed row by row every row looked like a new fix -- the
+  frame-based behaviour stage 4 removes, which would have made the logs useless as a bench. A
+  group's sample time only advances on rows where one of its columns changed (or came back after
+  a blank). One changed column advances the whole group, which matters for the RC: float32
+  quantization makes a third of its fixes move only one coordinate.
+- **`CsvChannelProvider::fromConfig()`** replaced the duplicated CSV config parsing in
+  `dash_state.cpp` and `replay.cpp`.
+- **Gap handling:** the plan said not to interpolate across long gaps "as today", but the timer
+  already did interpolate across gaps (positions invalid, off track) and still does; only
+  frame-based re-processing of held values is gone. Left as an open question.
+
+### Findings
+
+**Replay determinism (stage 3).** With expiry on the real clock, `rayreplay` on `ridge_log.csv`
+gave different output run to run: when the car left the track near the end (t = 1537.2 s), the
+`lap.*` outputs went blank at a speed-dependent row, having shown stale values for ~78 s of log
+time. With the replay clock they go blank 500 ms of log time later, every run. All lap times and
+every other column were unchanged.
+
+**Lap timer on the race logs (stage 4).** All 8 race logs replayed three ways, both timers each
+time (684 laps per variant, every variant timing the same laps): the stage 3 binary
+(frame-based); stage 4 without `sampleGroups` (every row still a new fix); and stage 4 with each
+GPS source's lat/lon grouped. Spread of the two timers' disagreement (`lap_rc − lap` lap time, all
+paired laps, 1.4826 × MAD):
+
+| Log | gpsd healthy | Frame-based | Stage 4, no groups | Stage 4, groups |
+|---|---|---|---|---|
+| 04 Sun Matthew | 99 % | 83 ms | 83 ms | **46 ms** |
+| 05 Sun Christian | 85 % | 175 ms | 175 ms | **123 ms** |
+| 04 Sat Christian | 76 % | 77 ms | 77 ms | **59 ms** |
+| 03 Sun Donnie | 20 % | 265 ms | 266 ms | **264 ms** |
+| 03 Sat Donnie | 14 % | 277 ms | 277 ms | **249 ms** |
+| 02 Sat Matthew | 8 % | 336 ms | 336 ms | **320 ms** |
+| 02 Sun Matthew | 8 % | 327 ms | 327 ms | **307 ms** |
+| 01 Sun Christian | 0 % | 723 ms | 723 ms | **685 ms** |
+
+- **Every log improves; the healthy ones most** (by 22–45 %), where the frame-to-fix phase was
+  a large part of what was left. In the degraded logs gpsd's swinging delivery delay dominates,
+  and without a `timeChannel` the gpsd timer still measures in arrival time; that's stage 5.
+- **Without groups, stage 4 matches frame-based timing exactly**, except one crossing in each of
+  three logs, at an RC reboot: the RC's last fix was held for 1.1 s (the CAN timeout), the log
+  went blank, then the RC sent 0,0 for ~6 s. The frame-based timer kept re-processing the held
+  fix for 0.5 s of log time after the log went blank (nothing expired in a fast replay) and
+  interpolated the crossing from there; stage 4 interpolates from the real last fix.
+- **With groups, each lap moves by ~40 ms (std)** against frame-based timing. That's the expected
+  size: frame-based timing pinned each crossing to the arrival of the first fix past the line,
+  and interpolating between that fix and the previous one (100 ms earlier) moves it by 0–100 ms.
+- **The wheel-odometer lap-length check doesn't resolve it:** its 6–17 m scatter is mostly
+  driving-line variation, an order of magnitude above these timing changes.
+- **A plain std of the disagreement**, excluding pairs > 0.5 s apart as in the findings, is too
+  noisy to compare variants: which pairs fall either side of the cut-off moves it more than the
+  change being measured. Use a robust spread.
+- **Reproducing:** `debugging/gps_scripts/replay_bench/` (`make_configs.py` writes the configs,
+  `analyze.py` the table). `debugging/` (the race logs and every analysis script) isn't tracked
+  in git, so it has to be copied to another machine by hand. The replayed timers use prefixes `rlap`/`rlap_rc` so they don't
+  collide with the logs' own `lap.*`/`lap_rc.*` columns. 24 Debug/ASan replays take ~6 min on
+  80 cores.
+
+### Build notes
+
+- On a machine with CMake 4, configuring needs `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`: the
+  `libsensors-cpp` submodule declares a minimum CMake version 4 no longer accepts. CI will hit
+  this when its runner moves to CMake 4.
+- Tests that read `../test_data/...` must run from `build/`.
+- The `CanVcan.*` tests need a `vcan0` interface (`modprobe vcan; ip link add dev vcan0 type
+  vcan; ip link set up vcan0`) and skip without one.
+
+## Stage 5 hand-off
+
+To be done on a Pi with gpsd running, against real reports.
+
+**First, check what's already in place:**
+
+- [ ] The `lap` timer gets positions from gpsd at all (needs `3047f26`): `lap.positionX` has a
+      value, and there's no "position channels never arrive as one measurement" banner.
+- [ ] CAN kernel timestamps on the MCP2515: raydash doesn't print "Kernel CAN timestamps
+      unavailable" at startup. `candump -t a can0` showing timestamps means the driver supplies
+      them (`receive()` falls back silently if a frame arrives without one).
+- [ ] The full test suite passes on the Pi, including `CanVcan.*` with a `vcan0` up.
+
+**Then find out how gpsd actually reports, before writing stage 5:**
+
+- `gpspipe -w` shows the report classes and order per epoch. With the new receiver
+  configuration (UBX NAV-PVT + NAV-EOE only) expect one TPV per epoch plus periodic SKY; with
+  NMEA, several.
+- Which `data->set` bits each report carries in `gps_rec.read()`: whether SKY reports really
+  leave `LATLON_SET` clear (so "TPV with `LATLON_SET` and mode ≥ 2" identifies a new fix), and
+  whether `TIME_SET` comes with every fix. A temporary log line in `readLoop()` printing
+  `data->set` and `fix.time` per report answers both.
+- `fix.time`'s type and resolution in the Pi's libgps (a `timespec_t` since gpsd 3.20): convert
+  to seconds as `tv_sec + tv_nsec * 1e-9`.
+- How far `fix.time` trails the report's arrival (the delivery delay) and how much it varies:
+  that's exactly what `timeChannel` removes from lap times.
+
+**Stage 5 itself:**
+
+- Set channels only on new fixes, all with the report's one sample time, including a new
+  `gps.time` (seconds, under the same mode ≥ 2 gate as position). Satellites, mode and the like
+  can keep their own reports.
+- `readLoop()` reconnects (with a back-off) instead of returning on a read error or a failed
+  connect, so a gpsd restart doesn't leave the dash without GPS until it restarts.
+- Nothing to add to `app::validate()`: it already treats any `gps.*` channel as gpsd's when a
+  `gpsd` provider is configured, so `gps.time` is covered.
+- Set `"timeChannel": "gps.time"` on `lap` in `volvo.json`.
+- Validate on new logs: replay them with and without `timeChannel` (both timers, `sampleGroups`
+  for each GPS source; `gps.time` changes on every new fix, so it can go in gpsd's group) and
+  compare the timers' disagreement as above. With the receiver configuration fixed and
+  `gps.time` as the time base, the gpsd timer should no longer track delivery delay at all.
+
 ## Open questions
 
 - Whether gpsd's TPV reports can be reliably told apart from reports carrying stale fix data
-  (`data->set` flags), so channels are set only on genuinely new fixes.
+  (`data->set` flags), so channels are set only on genuinely new fixes. To answer on the Pi (see
+  the hand-off).
+- **Long gaps.** The timer interpolates a crossing across any gap in position -- an RC reboot
+  makes that ~6 s. That's the best estimate at roughly constant speed, but a lap whose crossing
+  fell in a long gap is less trustworthy. Options: keep interpolating (current), or drop the lap
+  (no time) when the gap either side of the line exceeds a threshold.
 - Whether config validation can always tell which CAN message a channel comes from (it can for
   channels defined in the `can` section; derived channels are another matter).
 - Whether the logger should eventually record sample age, so held values can be told from new
