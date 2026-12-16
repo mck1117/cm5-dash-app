@@ -473,7 +473,15 @@ To be done on a Pi with gpsd running, against real reports.
 - `fix.time`'s type and resolution in the Pi's libgps (a `timespec_t` since gpsd 3.20): convert
   to seconds as `tv_sec + tv_nsec * 1e-9`.
 - How far `fix.time` trails the report's arrival (the delivery delay) and how much it varies:
-  that's exactly what `timeChannel` removes from lap times.
+  that's exactly what `timeChannel` removes from lap times. Measure arrival with the system
+  clock (`system_clock::now()` beside `fix.time`). The Pi has no chrony, so the absolute delay is
+  only meaningful if `timedatectl` shows the clock NTP-synced; otherwise use just the
+  *variation* in arrival − `fix.time`, which is the part that matters (a constant offset cancels
+  out of lap times).
+- Nothing in stage 5 needs chrony: lap timing with `timeChannel` takes only differences between
+  fix times. Chrony matters for the separate wall-clock fix in `docs/gps_findings.md` (fix 9:
+  log filenames and `Utc` without network), which needs it installed plus the drafted
+  `util/files/etc/chrony/conf.d/gps.conf`.
 
 **Stage 5 itself:**
 
