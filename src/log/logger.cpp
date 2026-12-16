@@ -28,9 +28,8 @@ std::chrono::system_clock::duration clockOffset(system_clock::time_point systemN
 // battery every boot starts at the same stale wall-clock time, so a log that never got renamed (no
 // sync that session) would otherwise be truncated by the next boot's. `own` is the logger's current
 // path, which doesn't count as taken.
-std::string makeLogFilePath(const std::filesystem::path& logDir,
-                            system_clock::time_point start,
-                            const std::string& own = {})
+std::string
+makeLogFilePath(const std::filesystem::path& logDir, system_clock::time_point start, const std::string& own = {})
 {
     auto stem = std::format("{:%Y-%m-%dT%H-%M-%SZ}", std::chrono::time_point_cast<std::chrono::seconds>(start));
 
