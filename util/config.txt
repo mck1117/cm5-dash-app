@@ -61,4 +61,10 @@ dtoverlay=uart4
 # GPS PPS input
 #dtoverlay=pps-gpio,gpiopin=26
 
+# RTC backup cell trickle charging (3.0 V). The coin cell is shared by the CM5 RTC and
+# the GPS module's V_BCKP. Enable ONLY with a rechargeable lithium-manganese cell
+# (ML2032) fitted. Never with a primary CR2032: charging a non-rechargeable lithium
+# cell is a fire hazard.
+#dtparam=rtc_bbat_vchg=3000000
+
 dtoverlay=disable-gigabit-ethernet

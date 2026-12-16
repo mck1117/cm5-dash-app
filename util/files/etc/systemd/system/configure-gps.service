@@ -1,5 +1,5 @@
 [Unit]
-Description=Configure u-blox MAX-M10S for lap timing (115200 / 10Hz / Automotive)
+Description=Configure u-blox MAX-M10S for lap timing (115200 / GPS+GAL+SBAS / 10 or 20Hz per high-perf mode / UBX)
 Documentation=file:///home/pi/source/cm5-dash-app/util/configure_gps.sh
 # The script drives the receiver over the raw serial port with ubxtool, so it
 # cannot run while gpsd holds /dev/ttyAMA4. The ordering that guarantees this
@@ -13,4 +13,4 @@ Type=oneshot
 # that it is re-run on every subsequent gpsd start, not just the first.
 RemainAfterExit=no
 ExecStart=/home/pi/source/cm5-dash-app/util/configure_gps.sh /dev/ttyAMA4
-TimeoutStartSec=60
+TimeoutStartSec=120
