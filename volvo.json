@@ -820,19 +820,6 @@
         "ackChannel": "DashAckButton",
         "channels": [
             {
-                "channel": "OilPress",
-                "text": "OIL PRESS LOW",
-                "level": "critical",
-                "below": 2,
-                "delayMs": 500,
-                "and": [
-                    {
-                        "channel": "EngineSpeed",
-                        "above": 500
-                    }
-                ]
-            },
-            {
                 "channel": "OilPressInt",
                 "text": "OIL PRESS LOW",
                 "level": "critical",
