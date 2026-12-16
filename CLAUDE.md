@@ -181,8 +181,10 @@ a running Pi with `sudo ./apply-on-pi.sh <stage>/<step>` from a clone of that re
    - Gauges hold raw pointers to Channels (safe because ChannelManager lifetime exceeds gauge lifetime)
    - `StatusPanel`: How to reach the box and how full its log disk is -- the Wi-Fi access point's
      SSID and password, hostname (and `<hostname>.local`), every IPv4 address (no IPv6: nobody
-     types one in), and free space on the filesystem `log.dir` is on. Read from the OS, not channels
-     (`sysinfo::capture()`), once a second while drawn. The access point comes from
+     types one in), free space on the filesystem `log.dir` is on, and the log's write rate with how
+     long until that disk is full. The rate is the `Logger`'s estimate (mean row size so far × the
+     configured `log.rate`), so `buildDashState()` builds the logger before the pager. The rest is
+     read from the OS, not channels (`sysinfo::capture()`), once a second while drawn. The access point comes from
      `/data/wifi-ap.conf` (`ssid=`/`psk=` lines), written at boot by `cm5-dash-os`'s `dash-wifi-ap`.
    - `Pager` always appends two extra pages after the configured ones: a full-page `StatusPanel`,
      then a full-page `ChannelTable` debug view. They are not configurable, so page indices in

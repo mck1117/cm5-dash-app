@@ -39,8 +39,9 @@ struct SystemStatus
 {
     std::string hostname;
     std::vector<net::InterfaceAddress> addresses;
-    std::optional<AccessPoint> accessPoint; // nullopt: no access point file
-    std::optional<DiskUsage> logDisk;       // nullopt: not logging, or the disk couldn't be read
+    std::optional<AccessPoint> accessPoint;  // nullopt: no access point file
+    std::optional<DiskUsage> logDisk;        // nullopt: not logging, or the disk couldn't be read
+    std::optional<double> logBytesPerSecond; // nullopt: not logging, or no rows yet
 };
 
 // `key=value` lines; blank lines and # comments ignored, whitespace around both trimmed.
@@ -55,7 +56,12 @@ std::optional<DiskUsage> diskUsage(const std::filesystem::path& path);
 // "512 B", "1.4 MB", "28.9 GB": decimal units, as disk sizes are sold.
 std::string formatBytes(std::uint64_t bytes);
 
-// Everything at once. An empty logDir means the config doesn't log.
+// "45 s", "12 min", "31 h", "9 days": rounded down, in the largest unit that keeps it above 1
+// (hours up to two days), for how long the log disk lasts.
+std::string formatDuration(double seconds);
+
+// Everything at once except logBytesPerSecond, which comes from the logger. An empty logDir means the config doesn't
+// log.
 SystemStatus capture(const std::filesystem::path& logDir,
                      const std::filesystem::path& accessPointFile = kAccessPointFile);
 

@@ -105,11 +105,14 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
         }
     }
 
-    // Empty when not logging; the pager's status page shows this directory's disk.
-    std::string logDir;
+    // Before the pager: its status page shows the logger's disk and write rate.
     if (config.contains("log"))
     {
-        logDir = config.at("log").value("dir", "."); // default to working dir
+        const auto& logConfig = config.at("log");
+        auto logDir = logConfig.value("dir", "."); // default to working dir
+        auto logRate = logConfig.value<double>("rate", 10);
+
+        state->logger.emplace(*state->channelManager, logDir, logRate);
     }
 
     if (config.contains("pages"))
@@ -119,14 +122,7 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
                              *state->channelManager,
                              state->annunciatorSystem.get(),
                              state->lapTimers,
-                             logDir);
-    }
-
-    if (config.contains("log"))
-    {
-        auto logRate = config.at("log").value<double>("rate", 10);
-
-        state->logger.emplace(*state->channelManager, logDir, logRate);
+                             state->logger ? &*state->logger : nullptr);
     }
 
     if (config.contains("racecapture"))

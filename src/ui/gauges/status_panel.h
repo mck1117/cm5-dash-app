@@ -11,6 +11,11 @@
 #include <string>
 #include <vector>
 
+namespace logging
+{
+class Logger;
+}
+
 namespace ui
 {
 
@@ -28,12 +33,13 @@ struct StatusLine
 std::vector<StatusLine> statusLines(const sysinfo::SystemStatus& status);
 
 // The status page: how to reach the dash (Wi-Fi access point, hostname, every address) and how
-// much room the logs have, for someone who'd otherwise need a shell to find out. Re-reads the
-// system once a second, and only while drawn, like HistoryGraph's sampling.
+// much room the logs have and how fast they're filling it, for someone who'd otherwise need a
+// shell to find out. Re-reads the system once a second, and only while drawn, like
+// HistoryGraph's sampling. `logger` is null when the config doesn't log.
 class StatusPanel : public Drawable
 {
 public:
-    StatusPanel(std::filesystem::path logDir,
+    StatusPanel(const logging::Logger* logger,
                 Vector2 position,
                 Vector2 size,
                 std::filesystem::path accessPointFile = sysinfo::kAccessPointFile);
@@ -43,7 +49,7 @@ public:
 private:
     void drawLine(const StatusLine& line, Rectangle row, float labelWidth, float fontSize) const;
 
-    const std::filesystem::path logDir_;
+    const logging::Logger* const logger_;
     const std::filesystem::path accessPointFile_;
     const Vector2 position_;
     const Vector2 size_;

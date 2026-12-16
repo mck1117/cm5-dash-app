@@ -15,7 +15,7 @@ Pager::Pager(const nlohmann::json& pagesJson,
              const data::ChannelProvider& channels,
              const annunciator::Annunciator* annunciator,
              const std::vector<lap_timer::LapTimer*>& lapTimers,
-             const std::filesystem::path& logDir)
+             const logging::Logger* logger)
 {
     pages_.reserve(pagesJson.size() + 2);
 
@@ -29,7 +29,7 @@ Pager::Pager(const nlohmann::json& pagesJson,
         const PageDimensions dims{};
 
         Page statusPage(nlohmann::json::object(), channels, dims, annunciator);
-        statusPage.add(std::make_unique<StatusPanel>(logDir, Vector2{0.0f, 0.0f}, Vector2{dims.width, dims.height}));
+        statusPage.add(std::make_unique<StatusPanel>(logger, Vector2{0.0f, 0.0f}, Vector2{dims.width, dims.height}));
 
         pages_.push_back(std::move(statusPage));
     }

@@ -1,5 +1,6 @@
 #include "status_panel.h"
 
+#include "log/logger.h"
 #include "ui/text.h"
 
 #include <algorithm>
@@ -79,17 +80,30 @@ std::vector<StatusLine> statusLines(const sysinfo::SystemStatus& status)
                                      sysinfo::formatBytes(disk.totalBytes)),
                          color,
                          used});
+
+        if (status.logBytesPerSecond && *status.logBytesPerSecond > 0.0)
+        {
+            const double rate = *status.logBytesPerSecond;
+            lines.push_back({"Log rate",
+                             std::format("{}/s, {}/h: full in {}",
+                                         sysinfo::formatBytes(static_cast<std::uint64_t>(rate)),
+                                         sysinfo::formatBytes(static_cast<std::uint64_t>(rate * 3600.0)),
+                                         sysinfo::formatDuration(static_cast<double>(disk.availableBytes) / rate)),
+                             color,
+                             std::nullopt});
+        }
+
         lines.push_back({"Logging to", disk.path.string(), GRAY, std::nullopt});
     }
 
     return lines;
 }
 
-StatusPanel::StatusPanel(std::filesystem::path logDir,
+StatusPanel::StatusPanel(const logging::Logger* logger,
                          Vector2 position,
                          Vector2 size,
                          std::filesystem::path accessPointFile)
-    : logDir_(std::move(logDir))
+    : logger_(logger)
     , accessPointFile_(std::move(accessPointFile))
     , position_(position)
     , size_(size)
@@ -101,7 +115,12 @@ void StatusPanel::draw() const
     const auto now = std::chrono::steady_clock::now();
     if (!refreshedAt_ || now - *refreshedAt_ >= kRefreshInterval)
     {
-        lines_ = statusLines(sysinfo::capture(logDir_, accessPointFile_));
+        auto status = sysinfo::capture(logger_ ? logger_->logDir() : std::filesystem::path{}, accessPointFile_);
+        if (logger_)
+        {
+            status.logBytesPerSecond = logger_->estimatedBytesPerSecond();
+        }
+        lines_ = statusLines(status);
         refreshedAt_ = now;
     }
 

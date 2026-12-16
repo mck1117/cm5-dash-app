@@ -623,3 +623,55 @@ TEST_F(LoggerTest, OpeningDoesNotOverwriteAnExistingLog)
     EXPECT_EQ(readFile(tempDir_ / logName(systemStart)), "previous boot");
     EXPECT_EQ(countLogFiles(tempDir_), 3u);
 }
+
+// =============================================================================
+// Write rate estimate
+// =============================================================================
+
+TEST_F(LoggerTest, AverageRowBytesIsTheMeanDataRowSize)
+{
+    ControllableChannelProvider provider;
+    auto* speed = provider.addChannel("speed", "km/h", 0);
+    auto* rpm = provider.addChannel("rpm", "RPM", 0);
+
+    Logger logger(provider, tempDir_.string());
+    EXPECT_FALSE(logger.averageRowBytes().has_value());
+
+    speed->set(100.0); // "100\t3000\n": 9 bytes
+    rpm->set(3000.0);
+    logger.step();
+    EXPECT_DOUBLE_EQ(logger.averageRowBytes().value(), 9.0);
+
+    speed->set(5.0); // "5\t3000\n": 7 bytes
+    logger.step();
+    EXPECT_DOUBLE_EQ(logger.averageRowBytes().value(), 8.0);
+}
+
+TEST_F(LoggerTest, SteppedModeHasNoRateEstimate)
+{
+    ControllableChannelProvider provider;
+    provider.addChannel("speed", "km/h", 0)->set(100.0);
+
+    Logger logger(provider, tempDir_.string());
+    logger.step();
+
+    EXPECT_TRUE(logger.averageRowBytes().has_value());
+    EXPECT_FALSE(logger.estimatedBytesPerSecond().has_value());
+}
+
+TEST_F(LoggerTest, ThreadedRateEstimateIsRowSizeTimesRate)
+{
+    ControllableChannelProvider provider;
+    provider.addChannel("speed", "km/h", 0)->set(100.0); // "100\n": 4 bytes
+
+    Logger logger(provider, tempDir_.string(), 50.0);
+
+    // The first row is written as soon as the thread starts
+    for (int i = 0; i < 100 && !logger.estimatedBytesPerSecond(); i++)
+    {
+        std::this_thread::sleep_for(10ms);
+    }
+
+    ASSERT_TRUE(logger.estimatedBytesPerSecond().has_value());
+    EXPECT_DOUBLE_EQ(*logger.estimatedBytesPerSecond(), 4.0 * 50.0);
+}

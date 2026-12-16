@@ -138,6 +138,35 @@ std::string formatBytes(std::uint64_t bytes)
     return std::format("{:.{}f} {}", value, digits, units[unit]);
 }
 
+std::string formatDuration(double seconds)
+{
+    constexpr double minute = 60.0;
+    constexpr double hour = 60.0 * minute;
+    constexpr double day = 24.0 * hour;
+
+    if (!(seconds >= 0.0)) // also NaN
+    {
+        return "0 s";
+    }
+    if (seconds < minute)
+    {
+        return std::format("{} s", static_cast<long long>(seconds));
+    }
+    if (seconds < hour)
+    {
+        return std::format("{} min", static_cast<long long>(seconds / minute));
+    }
+    if (seconds < 2.0 * day)
+    {
+        return std::format("{} h", static_cast<long long>(seconds / hour));
+    }
+    if (seconds > 9999.0 * day)
+    {
+        return "9999+ days";
+    }
+    return std::format("{} days", static_cast<long long>(seconds / day));
+}
+
 SystemStatus capture(const std::filesystem::path& logDir, const std::filesystem::path& accessPointFile)
 {
     return SystemStatus{
@@ -145,6 +174,7 @@ SystemStatus capture(const std::filesystem::path& logDir, const std::filesystem:
         .addresses = net::interfaceAddresses(),
         .accessPoint = readAccessPoint(accessPointFile),
         .logDisk = diskUsage(logDir),
+        .logBytesPerSecond = std::nullopt,
     };
 }
 

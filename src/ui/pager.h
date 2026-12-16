@@ -2,7 +2,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include <filesystem>
 #include <vector>
 
 #include "data/channel_manager.h"
@@ -18,21 +17,26 @@ namespace lap_timer
 class LapTimer;
 }
 
+namespace logging
+{
+class Logger;
+}
+
 namespace ui
 {
 
 class Pager
 {
 public:
-    // After the configured pages come two more, always: the status page (StatusPanel; `logDir`
-    // is the directory whose disk it reports, empty when the config doesn't log), then the
+    // After the configured pages come two more, always: the status page (StatusPanel, which
+    // reports `logger`'s disk and write rate; null when the config doesn't log), then the
     // channel table debug page.
     Pager(const nlohmann::json& pagesJson,
           const nlohmann::json& pagerConfig,
           const data::ChannelProvider& channels,
           const annunciator::Annunciator* annunciator = nullptr,
           const std::vector<lap_timer::LapTimer*>& lapTimers = {},
-          const std::filesystem::path& logDir = {});
+          const logging::Logger* logger = nullptr);
 
     Pager(const Pager&) = delete;
     Pager& operator=(const Pager&) = delete;

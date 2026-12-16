@@ -22,6 +22,7 @@ SystemStatus fullStatus()
         .addresses = {{"eth0", "192.168.1.20"}, {"wlan0", "10.42.0.1"}, {"eth0", "192.168.2.20"}},
         .accessPoint = sysinfo::AccessPoint{"raydash", "abcdefgh"},
         .logDisk = sysinfo::DiskUsage{"/home/pi/logs", 10'000'000'000, 4'000'000'000},
+        .logBytesPerSecond = 20'000.0,
     };
 }
 
@@ -69,6 +70,24 @@ TEST(StatusLinesTest, DiskLineCarriesUsedFraction)
     EXPECT_EQ(line->value, "4.00 GB free of 10.0 GB");
     ASSERT_TRUE(line->fraction.has_value());
     EXPECT_FLOAT_EQ(*line->fraction, 0.6f);
+}
+
+TEST(StatusLinesTest, LogRateWithTimeUntilFull)
+{
+    const auto lines = ui::statusLines(fullStatus());
+    const auto* line = find(lines, "Log rate");
+
+    // 4 GB free at 20 kB/s: 200000 s, 2.3 days
+    ASSERT_NE(line, nullptr);
+    EXPECT_EQ(line->value, "20.0 kB/s, 72.0 MB/h: full in 2 days");
+}
+
+TEST(StatusLinesTest, NoLogRateBeforeTheFirstRow)
+{
+    auto status = fullStatus();
+    status.logBytesPerSecond.reset();
+
+    EXPECT_EQ(find(ui::statusLines(status), "Log rate"), nullptr);
 }
 
 TEST(StatusLinesTest, NearlyFullDiskIsRed)

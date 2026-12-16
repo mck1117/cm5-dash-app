@@ -86,6 +86,17 @@ TEST(FormatBytesTest, ThreeSignificantFiguresInDecimalUnits)
     EXPECT_EQ(sysinfo::formatBytes(5'000'000'000'000'000), "5000 TB");
 }
 
+TEST(FormatDurationTest, LargestUnitAboveOne)
+{
+    EXPECT_EQ(sysinfo::formatDuration(45), "45 s");
+    EXPECT_EQ(sysinfo::formatDuration(12 * 60 + 59), "12 min");
+    EXPECT_EQ(sysinfo::formatDuration(31 * 3600), "31 h");
+    EXPECT_EQ(sysinfo::formatDuration(47.9 * 3600), "47 h");
+    EXPECT_EQ(sysinfo::formatDuration(9 * 86400 + 3600), "9 days");
+    EXPECT_EQ(sysinfo::formatDuration(1e12), "9999+ days");
+    EXPECT_EQ(sysinfo::formatDuration(-1), "0 s");
+}
+
 TEST(CaptureTest, ReadsTheAccessPointFileItIsGiven)
 {
     const auto file = std::filesystem::temp_directory_path() / "raydash-status-test-wifi-ap.conf";
