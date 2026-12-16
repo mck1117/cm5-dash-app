@@ -404,6 +404,7 @@ Detailed design docs live in `docs/`; read the relevant one before changing that
 - `docs/lap_timer.md` - Lap timer: on-track localization, lap timing, and prediction
 - `docs/network_channels.md` - Network channels: wire format, framing, failure modes
 - `docs/channel_sample_times.md` - Channel sample/arrival times, consistent multi-channel reads, GPS-time lap timing (staged; see its status line)
+- `docs/gps_findings.md` - Investigation of gpsd vs RaceCapture GPS and lap-timer disagreement (evidence for the above; its logs and scripts live in the untracked `debugging/`)
 
 ## Dependencies
 

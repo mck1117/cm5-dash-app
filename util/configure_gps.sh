@@ -17,7 +17,7 @@
 #
 # Output is UBX only. Full NMEA at 10 Hz with four constellations (GSV/GSA scale with the
 # satellite count) overruns 115200 baud once ~27+ satellites are tracked, which showed up
-# in race logs as dropped fixes and 0.4-1.4 s of extra latency (debugging/gps_findings.md).
+# in race logs as dropped fixes and 0.4-1.4 s of extra latency (docs/gps_findings.md).
 # NAV-PVT is ~100 bytes per epoch regardless of satellite count; at 20 Hz the whole output
 # is ~2.6 kB/s, about a fifth of the link.
 #

@@ -3,7 +3,7 @@
 **Status: stages 1–4 implemented, stage 5 (gpsd) next.** Work is on branch
 `channel-sample-times`. This describes a change to the channel model, and the lap-timer and
 provider changes built on it. The evidence comes from the GPS investigation in
-`debugging/gps_findings.md`. Progress, findings and changes against the original plan are in
+`docs/gps_findings.md`. Progress, findings and changes against the original plan are in
 [Progress](#progress); stage 5 is to be done on a Pi with gpsd running, see
 [Stage 5 hand-off](#stage-5-hand-off).
 
@@ -342,7 +342,7 @@ CAN (needs RC-side work and a pairing rule, since message 100 is full); the GPS-
 and wheel-speed fusion.
 
 **On the car, independent of these stages:** the receiver configuration (`util/configure_gps.sh`),
-gpsd/chrony setup and the ML2032 backup cell (see `debugging/gps_findings.md`). That's the
+gpsd/chrony setup and the ML2032 backup cell (see `docs/gps_findings.md`). That's the
 biggest single fix for the race-weekend problem, and logs from it are what stage 5 is validated
 against.
 
@@ -434,7 +434,8 @@ paired laps, 1.4826 × MAD):
   change being measured. Use a robust spread.
 - **Reproducing:** `debugging/gps_scripts/replay_bench/` (`make_configs.py` writes the configs,
   `analyze.py` the table). `debugging/` (the race logs and every analysis script) isn't tracked
-  in git, so it has to be copied to another machine by hand. The replayed timers use prefixes `rlap`/`rlap_rc` so they don't
+  in git, so it has to be copied to another machine by hand; the findings themselves are in
+  `docs/gps_findings.md`. The replayed timers use prefixes `rlap`/`rlap_rc` so they don't
   collide with the logs' own `lap.*`/`lap_rc.*` columns. 24 Debug/ASan replays take ~6 min on
   80 cores.
 
