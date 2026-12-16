@@ -325,6 +325,81 @@ TEST_F(TimeoutChannelTest, SetAfterClearRestoresSample)
 }
 
 // =============================================================================
+// ReplayClock
+// =============================================================================
+
+namespace
+{
+const Clock::time_point kT0 = Clock::time_point{} + 1h;
+} // namespace
+
+TEST(ReplayClockTest, NowIsSteadyClockWithoutReplayClock)
+{
+    auto before = Clock::now();
+    auto now = data::now();
+    auto after = Clock::now();
+
+    EXPECT_GE(now, before);
+    EXPECT_LE(now, after);
+}
+
+TEST(ReplayClockTest, OverridesNowWhileItExists)
+{
+    const auto t = Clock::time_point{} + 10h;
+    {
+        ReplayClock clock(t);
+        EXPECT_EQ(data::now(), t);
+
+        clock.set(t + 5s);
+        EXPECT_EQ(data::now(), t + 5s);
+
+        clock.advance(250ms);
+        EXPECT_EQ(data::now(), t + 5250ms);
+    }
+
+    // Back to the real clock once it's gone
+    auto before = Clock::now();
+    EXPECT_GE(data::now(), before);
+}
+
+TEST(ReplayClockTest, SetWithoutTimesUsesReplayTime)
+{
+    TimeoutChannel channel("test", "unit", 100, 0);
+    ReplayClock clock(kT0);
+
+    channel.set(1.0);
+
+    ASSERT_TRUE(channel.sample().has_value());
+    EXPECT_EQ(channel.sample()->time, kT0);
+}
+
+// Expiry happens on replay time: exactly at the timeout, however much or little real time passes.
+TEST(ReplayClockTest, ExpiryFollowsReplayTime)
+{
+    TimeoutChannel channel("test", "unit", 100, 0);
+    ReplayClock clock(kT0);
+
+    channel.set(1.0);
+
+    clock.advance(100ms);
+    EXPECT_TRUE(channel.sample().has_value()) << "still live at exactly the timeout";
+
+    clock.advance(1ns);
+    EXPECT_FALSE(channel.sample().has_value());
+}
+
+TEST(ReplayClockTest, RealTimePassingDoesNotExpire)
+{
+    TimeoutChannel channel("test", "unit", 1, 0);
+    ReplayClock clock(kT0);
+
+    channel.set(1.0);
+    std::this_thread::sleep_for(5ms);
+
+    EXPECT_TRUE(channel.sample().has_value());
+}
+
+// =============================================================================
 // readConsistent
 // =============================================================================
 
@@ -354,8 +429,6 @@ private:
     std::vector<std::optional<Sample>> script_;
     mutable size_t reads_ = 0;
 };
-
-const Clock::time_point kT0 = Clock::time_point{} + 1h;
 
 } // namespace
 

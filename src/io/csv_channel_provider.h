@@ -24,12 +24,17 @@ public:
     void update();
 
     // Advance exactly one CSV row, set channels, return the row's time. nullopt if finished.
+    // Values arrive at data::now(), so a replay that runs a ReplayClock should set it to the row's
+    // sample time first (see nextRowTime()).
     std::optional<double> step();
+
+    // The time of the row the next step() will play, without playing it. nullopt if finished.
+    std::optional<double> nextRowTime();
 
     // The sample time given to every channel set from a row with this time (seconds, as step()
     // returns it). Rows are measurements on the log's own timeline, so this is rowTime after a
     // fixed epoch, whatever the playback rate or skip: durations between samples are log
-    // durations. Arrival times, which drive expiry, are the real clock when the row is played.
+    // durations. Arrival times, which drive expiry, are data::now() when the row is played.
     data::Clock::time_point sampleTimeOf(double rowTime) const;
 
     bool isValid() const { return !channels_.empty(); }

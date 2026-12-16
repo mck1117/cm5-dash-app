@@ -1,6 +1,7 @@
 #include "app/config_validate.h"
 #include "data/builtin_channels.h"
 #include "data/channel_manager.h"
+#include "data/clock.h"
 #include "data/rollover_accumulator.h"
 #include "io/csv_channel_provider.h"
 #include "laps/lap_timer.h"
@@ -113,8 +114,17 @@ int runReplay(const nlohmann::json& config, bool realtime)
     double csvStart = 0.0;
     bool firstRow = true;
 
-    while (auto t = csvProvider->step())
+    // Channel timing runs on the log's timeline: data::now() is set to each row's sample time
+    // before the row is played, so values arrive, and expire, when they would have in the car,
+    // and the output doesn't depend on how fast the replay runs.
+    data::ReplayClock replayClock(csvProvider->sampleTimeOf(csvProvider->nextRowTime().value_or(0.0)));
+
+    while (auto next = csvProvider->nextRowTime())
     {
+        const auto rowTime = csvProvider->sampleTimeOf(*next);
+        replayClock.set(rowTime);
+
+        auto t = csvProvider->step();
         ++rowsProcessed;
 
         if (realtime)
@@ -135,14 +145,10 @@ int runReplay(const nlohmann::json& config, bool realtime)
             }
         }
 
-        if (!lapTimers.empty())
+        // The lap timer runs on the same timeline as the channels it reads
+        for (auto* lapTimer : lapTimers)
         {
-            // The row's sample time: the lap timer runs on the same timeline as the channels it reads
-            auto simTime = csvProvider->sampleTimeOf(*t);
-            for (auto* lapTimer : lapTimers)
-            {
-                lapTimer->update(simTime);
-            }
+            lapTimer->update(rowTime);
         }
 
         for (auto* accumulator : accumulators)

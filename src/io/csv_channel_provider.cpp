@@ -70,7 +70,7 @@ void CsvChannelProvider::setRow(const Row& row, data::Clock::time_point arrivalT
     lastSampleTime_ = sampleTime;
 }
 
-std::optional<double> CsvChannelProvider::step()
+std::optional<double> CsvChannelProvider::nextRowTime()
 {
     if (currentRow_ >= chunkRows_)
     {
@@ -80,8 +80,18 @@ std::optional<double> CsvChannelProvider::step()
         }
     }
 
+    return rows_[currentRow_].time;
+}
+
+std::optional<double> CsvChannelProvider::step()
+{
+    if (!nextRowTime())
+    {
+        return std::nullopt;
+    }
+
     const auto& row = rows_[currentRow_];
-    setRow(row, data::Clock::now());
+    setRow(row, data::now());
 
     ++currentRow_;
     return row.time;
@@ -94,16 +104,18 @@ void CsvChannelProvider::update()
         return;
     }
 
-    // Every row played this call arrived now, whatever its own time.
-    const auto now = data::Clock::now();
+    // Pacing is always on the real clock. Every row played this call arrived now, whatever its own
+    // time.
+    const auto realNow = data::Clock::now();
+    const auto arrivalTime = data::now();
 
     if (!started_)
     {
-        startTime_ = now;
+        startTime_ = realNow;
         started_ = true;
     }
 
-    auto elapsed = std::chrono::duration<double>(now - startTime_).count();
+    auto elapsed = std::chrono::duration<double>(realNow - startTime_).count();
 
     // Calculate playback time: apply rate scaling and skip offset
     double playbackTime = elapsed * rate_ + skipSeconds_;
@@ -127,7 +139,7 @@ void CsvChannelProvider::update()
             break;
         }
 
-        setRow(row, now);
+        setRow(row, arrivalTime);
 
         ++currentRow_;
     }
@@ -260,7 +272,9 @@ void CsvChannelProvider::parseHeader()
         }
 
         std::string unit = i < units.size() ? units[i] : "";
-        auto channel = std::make_unique<data::TimeoutChannel>(headers[i], unit, 500, 2);
+        // Times get millisecond precision; everything else the default of 2 digits.
+        const size_t digits = static_cast<int>(i) == timeColumn_ ? 3 : 2;
+        auto channel = std::make_unique<data::TimeoutChannel>(headers[i], unit, 500, digits);
         channelPtrs_.push_back(channel.get());
         channels_.push_back(std::move(channel));
     }
@@ -327,14 +341,9 @@ bool CsvChannelProvider::readChunk()
         size_t cols = std::min(numFields, numColumns_);
         for (size_t i = 0; i < cols; ++i)
         {
-            if (static_cast<int>(i) != timeColumn_)
-            {
-                row.values[i] = parseValue(fieldsBuf_[i]);
-            }
-            else
-            {
-                row.values[i] = std::nullopt;
-            }
+            // The time column too: its channel carries the row's time as it appears in the file,
+            // so a replayed log has the original's Time column.
+            row.values[i] = parseValue(fieldsBuf_[i]);
         }
         // Clear remaining columns if this line had fewer fields
         for (size_t i = cols; i < numColumns_; ++i)

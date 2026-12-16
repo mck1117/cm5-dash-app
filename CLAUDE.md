@@ -53,7 +53,7 @@ Or from the build directory:
 ./src/rayreplay ../config.json
 ```
 
-`rayreplay` replays a CSV file through the processing pipeline (e.g. lap timing) and writes the results to a log file, all without opening a window. It requires a `providers.csv` entry in the config. It uses the `log.rate` from config to determine output sample rate, but runs as fast as possible (no real-time pacing). The CSV provider's `step()` method advances one row at a time and the logger's stepped mode writes on demand, making the entire replay deterministic.
+`rayreplay` replays a CSV file through the processing pipeline (e.g. lap timing) and writes the results to a log file, all without opening a window. It requires a `providers.csv` entry in the config. It uses the `log.rate` from config to determine output sample rate, but runs as fast as possible (no real-time pacing). The CSV provider's `step()` method advances one row at a time and the logger's stepped mode writes on demand, and a `data::ReplayClock` set to each row's time makes channel timeouts happen in log time rather than wall time -- so the replay behaves as if it had run on the car, and the same log gives byte-identical output however fast it runs.
 
 ## Architecture
 
@@ -80,15 +80,17 @@ Or from the build directory:
    - `Channel::get()` is built on it and returns just the value, for consumers that don't care
      when it was measured (gauges, annunciators, the logger)
    - `TimeoutChannel`: Thread-safe channel that expires if not updated within timeout duration.
-     Keeps a separate **arrival time** (real steady clock) used only for expiry, so in replay the
-     sample time can follow the CSV while timeouts still follow the real clock. `set(value)`
-     stamps both as now; `set(value, sampleTime, arrivalTime)` sets them explicitly.
+     Keeps a separate **arrival time** used only for expiry, which can differ from the sample
+     time (kernel CAN timestamps; raydash CSV playback). `set(value)` stamps both as
+     `data::now()`; `set(value, sampleTime, arrivalTime)` sets them explicitly.
    - **Provider contract:** every value from one measurement (CAN frame, gpsd report, CSV row)
      gets the identical sample time, and different measurements never share one.
      `data::readConsistent()` relies on that to read several channels as one measurement
      without tearing.
    - All times are `data::Clock` (`steady_clock`), never the system clock, which steps at boot.
-     `docs/channel_sample_times.md` is the design.
+     Channel timing (arrival stamps, expiry) reads `data::now()` (`data/clock.h`): the steady
+     clock, except while a `data::ReplayClock` exists. `rayreplay` runs one on the log's
+     timeline; raydash never does. `docs/channel_sample_times.md` is the design.
 
 4. **UI (Pager/Page/Gauges)** - Display system
    - `Pager` manages multiple pages, each page contains multiple gauge drawables
@@ -365,8 +367,9 @@ The panel is placed like any other gauge, but takes no `channel`:
 - Each CSV column becomes a channel with the header name
 - Each row is one measurement: every channel set from it gets the sample time
   `sampleTimeOf(rowTime)`, a fixed epoch plus the row's time, whatever the playback rate.
-  Arrival (expiry) is the real clock. `rayreplay` drives its lap timers on the same mapping, so
-  they and the channels share one timeline
+  Arrival (expiry) is `data::now()`. `rayreplay` sets its replay clock to each row's sample time
+  before playing it and drives its lap timers on the same mapping, so everything shares the
+  log's timeline. The time column is a channel too, so a replayed log keeps the original times
 
 ### Critical Implementation Details
 
@@ -408,6 +411,7 @@ src/
 │   └── channel_annunciator_provider.* - Threshold conditions on channels
 ├── data/
 │   ├── channel.h            - Channel interface and TimeoutChannel
+│   ├── clock.h              - data::Clock, data::now(), and the ReplayClock rayreplay runs
 │   ├── channel_manager.h    - ChannelProvider composite pattern
 │   ├── builtin_channels.*   - System time/uptime channels
 │   └── rollover_accumulator.* - Unwraps a wrapping counter channel into a running total

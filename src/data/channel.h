@@ -1,5 +1,7 @@
 #pragma once
 
+#include "clock.h"
+
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -10,11 +12,6 @@
 namespace data
 {
 
-// Every time inside the process is on the steady clock (CLOCK_MONOTONIC), never the system
-// clock: the system clock steps when NTP corrects it, by minutes at boot on a Pi without an RTC
-// battery. See docs/channel_sample_times.md.
-using Clock = std::chrono::steady_clock;
-
 // A value together with when it was measured.
 struct Sample
 {
@@ -22,7 +19,7 @@ struct Sample
 
     // The sample time: when the value was measured, as best the provider knows. On the data
     // timeline -- the steady clock live, the CSV's own time in replay -- so it is for comparing
-    // samples with each other, never with Clock::now().
+    // samples with each other, not with the real clock.
     Clock::time_point time;
 };
 
@@ -77,9 +74,12 @@ private:
 // A thread-safe channel whose value expires if it isn't set again within the timeout.
 //
 // It keeps two times per value. The sample time is when the value was measured, and is what
-// sample() reports. The arrival time is when the dash received it, always on the real steady
-// clock, and is used only for expiry (arrival + timeout). Live they are the same instant; in
-// replay the sample time follows the CSV while expiry still has to follow the real clock.
+// sample() reports. The arrival time is when the dash received it, on data::now(), and is used
+// only for expiry: the value is gone once data::now() passes arrival + timeout. Usually they're
+// the same instant. They differ when a provider knows better when the value was measured (a
+// kernel CAN timestamp), and in CSV playback inside raydash, where sample times follow the log
+// but expiry follows the real clock. (rayreplay runs data::now() on the log's timeline too, so
+// there both follow the log -- see ReplayClock.)
 class TimeoutChannel : public Channel
 {
 public:
@@ -91,7 +91,7 @@ public:
 
     std::optional<Sample> sample() const override
     {
-        const auto now = Clock::now();
+        const auto now = data::now();
 
         std::scoped_lock lock(mutex_);
 
@@ -103,11 +103,11 @@ public:
         return sample_;
     }
 
-    // Sample time = arrival time = now. For values that aren't one of several fields from a
-    // single measurement.
+    // Sample time = arrival time = data::now(). For values that aren't one of several fields
+    // from a single measurement.
     void set(double value)
     {
-        const auto now = Clock::now();
+        const auto now = data::now();
         set(value, now, now);
     }
 

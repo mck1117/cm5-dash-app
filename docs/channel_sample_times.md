@@ -40,8 +40,9 @@ from lap times entirely, whatever the delay is.
 ### 4. Two timelines in replay
 
 `rayreplay` drives the lap timer with simulated time from the CSV (`src/replay.cpp`, `simTime`),
-while channel timeouts run on the real clock because `set()` stamps `now()`. Any timestamp
-carried by channels must keep the two apart.
+while channel timeouts run on the real clock because `set()` stamps `now()`. Replay runs far
+faster than real time, so timeouts happen at a speed-dependent point in the log, and the output
+isn't the same twice.
 
 ### 5. The wall clock can't be trusted
 
@@ -59,7 +60,7 @@ stale values alive for minutes (backward jump).
   (exact GPS fix time where available).
 - Nothing in the data path depends on the system clock.
 - No change for consumers that only want the current value (gauges, annunciators, history graph).
-- Replay stays deterministic.
+- Replay is deterministic: the same log gives the same output however fast it's replayed.
 
 Out of scope here: wheel-speed fusion and RC-side GPS timestamps. Each is
 noted where the design has to leave room for it.
@@ -98,10 +99,12 @@ Each channel stores:
 |---|---|---|---|
 | `value` | The value | | Everything, as today |
 | `sampleTime` | When the value was measured (best estimate) | The data timeline: steady clock live, CSV time in replay | Interpolation, new-sample detection, consistency checks |
-| `arrivalTime` | When the dash received it | Always the real steady clock | Expiry only: `arrivalTime + timeout` |
+| `arrivalTime` | When the dash received it | `data::now()`: the steady clock, except in `rayreplay` (below) | Expiry only: `arrivalTime + timeout` |
 
-Two times, not one, because of replay: sample times must follow the CSV, and expiry must follow
-the real clock. Live they're normally the same instant and are passed as one clock read. There's
+Two times, not one: sample times follow the measurement, expiry follows the dash's own clock.
+They differ for kernel CAN timestamps, and for CSV playback inside raydash, where sample times
+follow the log but expiry follows the real clock driving the display. Live they're normally the
+same instant and are passed as one clock read. There's
 deliberately no GPS-time field: GPS time is its own channel, so every `sampleTime` stays on one
 comparable time base.
 
@@ -140,6 +143,21 @@ public:
 - **Value and times are read together** under the existing mutex.
 - **The stored `expirationTime_` goes away;** expiry is worked out when the channel is read.
 - **There's no `set(value, sampleTime)`.** It would leave the arrival time ambiguous.
+
+### Replay clock
+
+Channel timing -- the arrival time `set(value)` stamps, and the "now" expiry is checked against
+-- comes from `data::now()`, not the steady clock directly. It is the steady clock, except while
+a `data::ReplayClock` exists. `rayreplay` creates one and sets it to each row's sample time
+before playing the row, so in replay everything runs on the log's timeline: CSV values arrive at
+their row's time, lap-timer and accumulator outputs are stamped with it, and anything that stops
+being set expires when it would have in the car. That's the point of a max-rate replay:
+reprocessing a log as if it had run on the car. On the real clock, a channel that stops being
+set would expire after 500 ms of *wall* time -- many seconds of log time, and a different row on
+every run. With the replay clock the output is byte-identical however fast the replay runs.
+
+raydash never creates one: CSV playback there runs beside live providers and a real display, so
+expiry stays on the real clock. At `rate: 1` the two agree anyway.
 
 ### Provider contract
 
@@ -180,9 +198,9 @@ std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const
 | Provider | `sampleTime` | `arrivalTime` |
 |---|---|---|
 | CAN | The frame's kernel receive timestamp, converted to the steady clock (below); one clock read per frame right after `recvmsg()` returns if there isn't one. Shared by every channel decoded from the frame | One clock read per frame, right after `recvmsg()` returns |
-| CSV (replay and raydash playback) | Row time after a fixed epoch (`sampleTimeOf()`), shared by every channel from the row. Playback `rate`/`skip` don't scale it, so durations between samples are log durations; `reset()` moves the epoch on so replayed rows never reuse a sample time | Real clock when the row is played |
+| CSV (replay and raydash playback) | Row time after a fixed epoch (`sampleTimeOf()`), shared by every channel from the row. Playback `rate`/`skip` don't scale it, so durations between samples are log durations; `reset()` moves the epoch on so replayed rows never reuse a sample time | `data::now()` when the row is played: the same as the sample time in `rayreplay`, the real clock in raydash playback |
 | gpsd | One clock read per *new fix* report, shared by every channel from it, including `gps.time` | Same |
-| Builtin, lm-sensors, accumulators, lap-timer outputs, network | `set(value)`: now | Now |
+| Builtin, lm-sensors, accumulators, lap-timer outputs, network | `set(value)`: `data::now()` | `data::now()` |
 
 CAN kernel receive timestamps (`recvmsg` + `SO_TIMESTAMPNS`) are on `CLOCK_REALTIME`, so each is
 converted immediately (`CanChannelProvider::kernelToSteady()`): `steady_now − (system_now −
@@ -250,8 +268,12 @@ delivery delay, a constant that can be calibrated (it's the same quantity as the
 
 - **System clock for timestamps, for some or all channels:** see "Time bases". It jumps, and a
   mixed scheme is worse than either pure one.
-- **A single timestamp per channel:** can't satisfy replay (sample time on the CSV timeline)
-  and timeouts (real clock) at once.
+- **A single timestamp per channel:** can't satisfy raydash CSV playback (sample time on the
+  log's timeline, timeouts on the real clock driving the display) or kernel CAN timestamps.
+- **Expiry on the real clock in `rayreplay`:** what stage 3 first did. Output then depended on
+  how fast the replay ran: on `ridge_log.csv`, when the car left the track near the end, the
+  `lap.*` outputs went blank at a different row on every run, and stayed showing stale values
+  for ~78 s of log time instead of 0.5 s. Replaced by the replay clock.
 - **A tearing check written in each consumer:** works, but it's easy to forget or get subtly
   wrong, and channels that can never match fail silently. Replaced by `readConsistent` plus
   validation.
@@ -277,9 +299,10 @@ changes behaviour until stage 4.
    kernel receive timestamp as the sample time where there is one. Tests via the existing decode
    tests: all channels from one frame share a timestamp; the kernel-time conversion and its
    clock-step fallbacks; the `recvmsg` path on a socketpair.
-3. **CSV provider:** row time as sample time, real clock as arrival time. Done before stage 4 on
-   purpose: it makes `rayreplay` measure in log time, so the 8 race logs become a regression
-   bench for the lap-timer change.
+3. **CSV provider:** row time as sample time, `data::now()` as arrival time, and the replay clock
+   in `rayreplay`. Done before stage 4 on purpose: it makes `rayreplay` measure in log time and
+   its output deterministic, so the 8 race logs become a regression bench for the lap-timer
+   change.
 4. **Lap timer:** new-sample processing, `readConsistent`, interpolation between samples, the
    optional `timeChannel`, config validation for channels that can never match, the config
    schema, and `docs/lap_timer.md`. Validate with `rayreplay` on the race logs:
@@ -312,11 +335,3 @@ against.
   channels defined in the `can` section; derived channels are another matter).
 - Whether the logger should eventually record sample age, so held values can be told from new
   ones in logs.
-- **Replay determinism and real-clock expiry.** Expiry follows the real clock by design, but
-  `rayreplay` runs many times faster than real time, so a channel that stops being set expires
-  after a speed-dependent number of rows. Seen on `ridge_log.csv`: when the car leaves the track
-  near the end, the `lap.*` outputs go blank a few rows earlier or later from run to run of the
-  same build. Lap times aren't affected, but a stage 4 regression bench comparing whole logs
-  will see it. Options: expire on the data timeline in stepped replay (a clock the channels
-  read, or arrival = sample time when `rayreplay` steps), or compare only fields that don't
-  depend on expiry.

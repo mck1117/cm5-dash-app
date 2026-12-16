@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "data/clock.h"
 #include "io/csv_channel_provider.h"
 
 #include <chrono>
@@ -341,6 +342,78 @@ TEST_F(CsvChannelProviderTest, ResetMovesTimelineForward)
     EXPECT_GT(firstAfterReset, lastBeforeReset);
     EXPECT_EQ(firstAfterReset, csv.sampleTimeOf(5.0));
     EXPECT_NEAR(std::chrono::duration<double>(secondAfterReset - firstAfterReset).count(), 0.2, 1e-9);
+}
+
+TEST_F(CsvChannelProviderTest, NextRowTimeDoesNotAdvance)
+{
+    auto path = writeFile("peek.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.10,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+
+    EXPECT_EQ(csv.nextRowTime(), 0.0);
+    EXPECT_EQ(csv.nextRowTime(), 0.0);
+    EXPECT_FALSE(csv.getChannel("A")->get().has_value());
+
+    EXPECT_EQ(csv.step(), 0.0);
+    EXPECT_EQ(csv.nextRowTime(), 0.10);
+    EXPECT_EQ(csv.step(), 0.10);
+    EXPECT_FALSE(csv.nextRowTime().has_value());
+    EXPECT_FALSE(csv.step().has_value());
+}
+
+// The time column is a channel like any other, so a replayed log keeps the original's times.
+TEST_F(CsvChannelProviderTest, TimeColumnChannelCarriesRowTime)
+{
+    auto path = writeFile("timecol.csv",
+                          "Time,A,B,C,D,E\n"
+                          "12.345,10.0,20.0,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* time = csv.getChannel("Time");
+    ASSERT_NE(time, nullptr);
+
+    csv.step();
+
+    ASSERT_TRUE(time->get().has_value());
+    EXPECT_DOUBLE_EQ(time->get().value(), 12.345);
+    EXPECT_EQ(time->digits(), 3u);
+    EXPECT_EQ(csv.getChannel("A")->digits(), 2u);
+}
+
+// How rayreplay drives it: data::now() set to each row's sample time before it plays. A channel
+// that stops appearing in the log expires 500 ms of log time later, as it would have in the car.
+TEST_F(CsvChannelProviderTest, ReplayClockExpiresOnLogTime)
+{
+    auto path = writeFile("replay_expiry.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.40,11.0,,31.0,41.0,51.0\n"
+                          "0.60,12.0,,32.0,42.0,52.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* a = csv.getChannel("A");
+    auto* b = csv.getChannel("B");
+    ReplayClock clock(csv.sampleTimeOf(*csv.nextRowTime()));
+
+    auto stepWithClock = [&]()
+    {
+        clock.set(csv.sampleTimeOf(*csv.nextRowTime()));
+        csv.step();
+    };
+
+    stepWithClock(); // 0.00
+    EXPECT_TRUE(b->get().has_value());
+
+    stepWithClock(); // 0.40: B last set 0.4 s ago, inside its 500 ms timeout
+    EXPECT_TRUE(b->get().has_value());
+
+    stepWithClock(); // 0.60: B last set 0.6 s ago
+    EXPECT_FALSE(b->get().has_value());
+    ASSERT_TRUE(a->sample().has_value());
+    EXPECT_EQ(a->sample()->time, csv.sampleTimeOf(0.60));
 }
 
 // =============================================================================
