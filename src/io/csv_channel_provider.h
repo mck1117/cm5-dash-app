@@ -26,10 +26,17 @@ public:
     // Advance exactly one CSV row, set channels, return the row's time. nullopt if finished.
     std::optional<double> step();
 
+    // The sample time given to every channel set from a row with this time (seconds, as step()
+    // returns it). Rows are measurements on the log's own timeline, so this is rowTime after a
+    // fixed epoch, whatever the playback rate or skip: durations between samples are log
+    // durations. Arrival times, which drive expiry, are the real clock when the row is played.
+    data::Clock::time_point sampleTimeOf(double rowTime) const;
+
     bool isValid() const { return !channels_.empty(); }
     bool isFinished() const { return fileExhausted_ && currentRow_ >= chunkRows_; }
 
-    // Reset playback to beginning
+    // Reset playback to beginning. The replayed rows are new measurements, so the timeline moves
+    // on: their sample times come after every sample time already given out.
     void reset();
 
     void setSkip(double seconds) { skipSeconds_ = seconds; }
@@ -70,6 +77,12 @@ private:
     // Reusable buffers to avoid per-row allocation
     std::string lineBuf_;
     std::vector<std::string> fieldsBuf_;
+
+    void setRow(const Row& row, data::Clock::time_point arrivalTime);
+
+    // sampleTimeOf() is epoch_ + row time
+    data::Clock::time_point epoch_{data::Clock::now()};
+    std::optional<data::Clock::time_point> lastSampleTime_;
 
     std::chrono::steady_clock::time_point startTime_;
     size_t currentRow_{0};

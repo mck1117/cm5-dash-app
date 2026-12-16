@@ -363,6 +363,10 @@ The panel is placed like any other gauge, but takes no `channel`:
 - Supports playback rate control and skipping to a specific time
 - Can filter out specific fields via `skipFields` configuration
 - Each CSV column becomes a channel with the header name
+- Each row is one measurement: every channel set from it gets the sample time
+  `sampleTimeOf(rowTime)`, a fixed epoch plus the row's time, whatever the playback rate.
+  Arrival (expiry) is the real clock. `rayreplay` drives its lap timers on the same mapping, so
+  they and the channels share one timeline
 
 ### Critical Implementation Details
 

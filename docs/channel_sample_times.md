@@ -1,7 +1,7 @@
 # Channel sample times
 
-**Status: in progress.** Stages 1 (channel base) and 2 (CAN provider, with kernel receive
-timestamps) are implemented; stages 3–5 are not. This
+**Status: in progress.** Stages 1 (channel base), 2 (CAN provider, with kernel receive
+timestamps) and 3 (CSV provider) are implemented; stages 4–5 are not. This
 describes a change to the channel model, and the lap-timer and provider changes built on it. The evidence comes from the GPS investigation in
 `debugging/gps_findings.md`.
 
@@ -180,7 +180,7 @@ std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const
 | Provider | `sampleTime` | `arrivalTime` |
 |---|---|---|
 | CAN | The frame's kernel receive timestamp, converted to the steady clock (below); one clock read per frame right after `recvmsg()` returns if there isn't one. Shared by every channel decoded from the frame | One clock read per frame, right after `recvmsg()` returns |
-| CSV (replay) | Row time, on the replay timeline | Real clock |
+| CSV (replay and raydash playback) | Row time after a fixed epoch (`sampleTimeOf()`), shared by every channel from the row. Playback `rate`/`skip` don't scale it, so durations between samples are log durations; `reset()` moves the epoch on so replayed rows never reuse a sample time | Real clock when the row is played |
 | gpsd | One clock read per *new fix* report, shared by every channel from it, including `gps.time` | Same |
 | Builtin, lm-sensors, accumulators, lap-timer outputs, network | `set(value)`: now | Now |
 
@@ -312,3 +312,11 @@ against.
   channels defined in the `can` section; derived channels are another matter).
 - Whether the logger should eventually record sample age, so held values can be told from new
   ones in logs.
+- **Replay determinism and real-clock expiry.** Expiry follows the real clock by design, but
+  `rayreplay` runs many times faster than real time, so a channel that stops being set expires
+  after a speed-dependent number of rows. Seen on `ridge_log.csv`: when the car leaves the track
+  near the end, the `lap.*` outputs go blank a few rows earlier or later from run to run of the
+  same build. Lap times aren't affected, but a stage 4 regression bench comparing whole logs
+  will see it. Options: expire on the data timeline in stepped replay (a clock the channels
+  read, or arrival = sample time when `rayreplay` steps), or compare only fields that don't
+  depend on expiry.

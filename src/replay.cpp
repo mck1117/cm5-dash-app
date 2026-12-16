@@ -107,7 +107,6 @@ int runReplay(const nlohmann::json& config, bool realtime)
     logging::Logger logger(*channelManager, logDir);
 
     // Replay loop
-    auto epoch = std::chrono::steady_clock::now();
     size_t rowsProcessed = 0;
 
     std::chrono::steady_clock::time_point wallStart;
@@ -138,8 +137,8 @@ int runReplay(const nlohmann::json& config, bool realtime)
 
         if (!lapTimers.empty())
         {
-            auto simTime = epoch + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                                       std::chrono::duration<double>(*t));
+            // The row's sample time: the lap timer runs on the same timeline as the channels it reads
+            auto simTime = csvProvider->sampleTimeOf(*t);
             for (auto* lapTimer : lapTimers)
             {
                 lapTimer->update(simTime);

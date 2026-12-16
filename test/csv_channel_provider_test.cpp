@@ -2,11 +2,14 @@
 
 #include "io/csv_channel_provider.h"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 using namespace io;
 using namespace data;
+using namespace std::chrono_literals;
 
 // skipMetadata() requires >= 5 columns to detect a header row.
 // The units-row heuristic treats values with length <= 3 as potential units,
@@ -175,6 +178,169 @@ TEST_F(CsvChannelProviderTest, SkipFields)
     csv.step();
     EXPECT_DOUBLE_EQ(csv.getChannel("Keep")->get().value(), 10.0);
     EXPECT_DOUBLE_EQ(csv.getChannel("Also")->get().value(), 30.0);
+}
+
+// update() is the playback path raydash uses; skipped fields leave null channel slots behind.
+TEST_F(CsvChannelProviderTest, SkipFieldsDuringRealtimePlayback)
+{
+    auto path = writeFile("skip_update.csv",
+                          "Time,Keep,Skip,Also,Extra1,Extra2\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {"Skip"});
+    ASSERT_TRUE(csv.isValid());
+
+    csv.update();
+
+    ASSERT_TRUE(csv.getChannel("Keep")->get().has_value());
+    EXPECT_DOUBLE_EQ(csv.getChannel("Keep")->get().value(), 10.0);
+    EXPECT_DOUBLE_EQ(csv.getChannel("Also")->get().value(), 30.0);
+}
+
+// =============================================================================
+// Sample times
+// =============================================================================
+
+TEST_F(CsvChannelProviderTest, ChannelsFromOneRowShareSampleTime)
+{
+    auto path = writeFile("rowtime.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.10,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+    csv.step();
+    auto t = csv.step();
+    ASSERT_TRUE(t.has_value());
+
+    for (const char* name : {"A", "B", "C", "D", "E"})
+    {
+        SCOPED_TRACE(name);
+        auto s = csv.getChannel(name)->sample();
+        ASSERT_TRUE(s.has_value());
+        EXPECT_EQ(s->time, csv.sampleTimeOf(*t));
+    }
+
+    auto r = readConsistent<3>({csv.getChannel("A"), csv.getChannel("C"), csv.getChannel("E")});
+    ASSERT_TRUE(r.has_value());
+    EXPECT_DOUBLE_EQ((*r)[0].value, 11.0);
+    EXPECT_DOUBLE_EQ((*r)[2].value, 51.0);
+}
+
+// Sample times are on the log's timeline: spaced as the rows are, however fast step() runs.
+TEST_F(CsvChannelProviderTest, SampleTimesFollowRowTimes)
+{
+    auto path = writeFile("spacing.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.25,11.0,21.0,31.0,41.0,51.0\n"
+                          "60.25,12.0,22.0,32.0,42.0,52.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* a = csv.getChannel("A");
+
+    csv.step();
+    auto t0 = a->sample()->time;
+    csv.step();
+    auto t1 = a->sample()->time;
+    csv.step();
+    auto t2 = a->sample()->time;
+
+    EXPECT_EQ(t0, csv.sampleTimeOf(0.0));
+    EXPECT_NEAR(std::chrono::duration<double>(t1 - t0).count(), 0.25, 1e-9);
+    EXPECT_NEAR(std::chrono::duration<double>(t2 - t1).count(), 60.0, 1e-9);
+}
+
+// A channel with no value in the latest row keeps the previous row's sample, so it can be told
+// apart from a new one -- and it doesn't read consistently with the channels that did update.
+TEST_F(CsvChannelProviderTest, HeldValueKeepsItsOwnSampleTime)
+{
+    auto path = writeFile("held.csv",
+                          "Time,Lat,Lon,C,D,E\n"
+                          "0.00,47.25,-123.1,30.0,40.0,50.0\n"
+                          "0.10,47.26,,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* lat = csv.getChannel("Lat");
+    auto* lon = csv.getChannel("Lon");
+
+    csv.step();
+    csv.step();
+
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.10));
+    EXPECT_EQ(lon->sample()->time, csv.sampleTimeOf(0.00));
+    EXPECT_DOUBLE_EQ(lon->get().value(), -123.1);
+    EXPECT_FALSE((readConsistent<2>({lat, lon}).has_value()));
+}
+
+// Expiry follows the real clock, not the row time: a log whose times are far from now (Utc in
+// ms, or hours in) is still live when played, and replaying faster than real time doesn't
+// expire anything.
+TEST_F(CsvChannelProviderTest, RowTimeDoesNotAffectExpiry)
+{
+    auto path = writeFile("far.csv",
+                          "Time,A,B,C,D,E\n"
+                          "36000.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "36100.00,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* a = csv.getChannel("A");
+
+    csv.step();
+    ASSERT_TRUE(a->sample().has_value());
+    EXPECT_EQ(a->sample()->time, csv.sampleTimeOf(36000.0));
+
+    csv.step(); // 100 s later in the log, microseconds later in reality
+    ASSERT_TRUE(a->sample().has_value());
+    EXPECT_DOUBLE_EQ(a->sample()->value, 11.0);
+}
+
+// Playback rate changes when rows are played, not their sample times.
+TEST_F(CsvChannelProviderTest, RealtimePlaybackUsesRowTimeAtAnyRate)
+{
+    auto path = writeFile("rate.csv",
+                          "Time,A,B,C,D,E\n"
+                          "0.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "0.50,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1000.0); // 0.5 s of log in 0.5 ms
+    auto* a = csv.getChannel("A");
+
+    csv.update();
+    EXPECT_EQ(a->sample()->time, csv.sampleTimeOf(0.0));
+
+    std::this_thread::sleep_for(5ms);
+    csv.update();
+    ASSERT_TRUE(csv.isFinished());
+    EXPECT_DOUBLE_EQ(a->get().value(), 11.0);
+    EXPECT_EQ(a->sample()->time, csv.sampleTimeOf(0.5));
+}
+
+// After a reset the replayed rows are new measurements: their sample times move on past every
+// one given out before, keeping the rows' own spacing.
+TEST_F(CsvChannelProviderTest, ResetMovesTimelineForward)
+{
+    auto path = writeFile("reset_time.csv",
+                          "Time,A,B,C,D,E\n"
+                          "5.00,10.0,20.0,30.0,40.0,50.0\n"
+                          "5.20,11.0,21.0,31.0,41.0,51.0\n");
+
+    CsvChannelProvider csv(path);
+    auto* a = csv.getChannel("A");
+
+    csv.step();
+    csv.step();
+    auto lastBeforeReset = a->sample()->time;
+
+    csv.reset();
+    csv.step();
+    auto firstAfterReset = a->sample()->time;
+    csv.step();
+    auto secondAfterReset = a->sample()->time;
+
+    EXPECT_GT(firstAfterReset, lastBeforeReset);
+    EXPECT_EQ(firstAfterReset, csv.sampleTimeOf(5.0));
+    EXPECT_NEAR(std::chrono::duration<double>(secondAfterReset - firstAfterReset).count(), 0.2, 1e-9);
 }
 
 // =============================================================================

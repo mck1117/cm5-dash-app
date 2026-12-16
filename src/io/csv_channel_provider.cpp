@@ -39,6 +39,35 @@ void CsvChannelProvider::reset()
     currentRow_ = 0;
     started_ = false;
     readChunk();
+
+    if (lastSampleTime_ && chunkRows_ > 0)
+    {
+        // Restart the timeline a second after the last sample given out, so no replayed row shares
+        // (or precedes) the sample time of one already played.
+        epoch_ = *lastSampleTime_ + std::chrono::seconds(1) -
+                 std::chrono::duration_cast<data::Clock::duration>(std::chrono::duration<double>(rows_[0].time));
+    }
+}
+
+data::Clock::time_point CsvChannelProvider::sampleTimeOf(double rowTime) const
+{
+    return epoch_ + std::chrono::duration_cast<data::Clock::duration>(std::chrono::duration<double>(rowTime));
+}
+
+void CsvChannelProvider::setRow(const Row& row, data::Clock::time_point arrivalTime)
+{
+    // One row is one measurement: every channel from it gets the same sample time.
+    const auto sampleTime = sampleTimeOf(row.time);
+
+    for (size_t i = 0; i < numColumns_ && i < channelPtrs_.size(); ++i)
+    {
+        if (row.values[i].has_value() && channelPtrs_[i])
+        {
+            channelPtrs_[i]->set(row.values[i].value(), sampleTime, arrivalTime);
+        }
+    }
+
+    lastSampleTime_ = sampleTime;
 }
 
 std::optional<double> CsvChannelProvider::step()
@@ -52,14 +81,7 @@ std::optional<double> CsvChannelProvider::step()
     }
 
     const auto& row = rows_[currentRow_];
-
-    for (size_t i = 0; i < numColumns_ && i < channelPtrs_.size(); ++i)
-    {
-        if (row.values[i].has_value() && channelPtrs_[i])
-        {
-            channelPtrs_[i]->set(row.values[i].value());
-        }
-    }
+    setRow(row, data::Clock::now());
 
     ++currentRow_;
     return row.time;
@@ -72,13 +94,16 @@ void CsvChannelProvider::update()
         return;
     }
 
+    // Every row played this call arrived now, whatever its own time.
+    const auto now = data::Clock::now();
+
     if (!started_)
     {
-        startTime_ = std::chrono::steady_clock::now();
+        startTime_ = now;
         started_ = true;
     }
 
-    auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime_).count();
+    auto elapsed = std::chrono::duration<double>(now - startTime_).count();
 
     // Calculate playback time: apply rate scaling and skip offset
     double playbackTime = elapsed * rate_ + skipSeconds_;
@@ -102,14 +127,7 @@ void CsvChannelProvider::update()
             break;
         }
 
-        // Update channels with values from this row
-        for (size_t i = 0; i < numColumns_ && i < channelPtrs_.size(); ++i)
-        {
-            if (row.values[i].has_value())
-            {
-                channelPtrs_[i]->set(row.values[i].value());
-            }
-        }
+        setRow(row, now);
 
         ++currentRow_;
     }
