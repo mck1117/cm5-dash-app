@@ -73,8 +73,20 @@ Or from the build directory:
 2. **ChannelManager** - Composite pattern that aggregates multiple providers and looks up channels by name
 
 3. **Channel** - Interface for reading telemetry values
-   - `Channel::get()` returns `std::optional<double>` (nullopt if no data/timeout)
-   - `TimeoutChannel`: Thread-safe channel that expires if not updated within timeout duration
+   - `Channel::sample()` returns `std::optional<Sample>` -- the value and its **sample time**
+     (when it was measured), read together; nullopt if no data/timeout. It's the only virtual.
+   - `Channel::get()` is built on it and returns just the value, for consumers that don't care
+     when it was measured (gauges, annunciators, the logger)
+   - `TimeoutChannel`: Thread-safe channel that expires if not updated within timeout duration.
+     Keeps a separate **arrival time** (real steady clock) used only for expiry, so in replay the
+     sample time can follow the CSV while timeouts still follow the real clock. `set(value)`
+     stamps both as now; `set(value, sampleTime, arrivalTime)` sets them explicitly.
+   - **Provider contract:** every value from one measurement (CAN frame, gpsd report, CSV row)
+     gets the identical sample time, and different measurements never share one.
+     `data::readConsistent()` relies on that to read several channels as one measurement
+     without tearing.
+   - All times are `data::Clock` (`steady_clock`), never the system clock, which steps at boot.
+     `docs/channel_sample_times.md` is the design.
 
 4. **UI (Pager/Page/Gauges)** - Display system
    - `Pager` manages multiple pages, each page contains multiple gauge drawables
@@ -371,6 +383,7 @@ Detailed design docs live in `docs/`; read the relevant one before changing that
 
 - `docs/lap_timer.md` - Lap timer: on-track localization, lap timing, and prediction
 - `docs/network_channels.md` - Network channels: wire format, framing, failure modes
+- `docs/channel_sample_times.md` - Channel sample/arrival times, consistent multi-channel reads, GPS-time lap timing (staged; see its status line)
 
 ## Dependencies
 

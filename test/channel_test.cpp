@@ -4,10 +4,12 @@
 #include "data/channel_manager.h"
 #include "test_helpers.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <vector>
 
 using namespace data;
 using namespace std::chrono_literals;
@@ -195,6 +197,314 @@ TEST_F(TimeoutChannelTest, ConcurrentReadsAndWrites)
     // Verify substantial work was done
     EXPECT_GT(writeCount.load(), 100);
     EXPECT_GT(readCount.load(), 100);
+}
+
+// =============================================================================
+// Sample and arrival times
+// =============================================================================
+
+TEST_F(TimeoutChannelTest, SampleIsNulloptBeforeSet)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+
+    EXPECT_FALSE(channel.sample().has_value());
+}
+
+TEST_F(TimeoutChannelTest, SetWithoutTimesStampsNow)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+
+    auto before = Clock::now();
+    channel.set(7.0);
+    auto after = Clock::now();
+
+    auto s = channel.sample();
+    ASSERT_TRUE(s.has_value());
+    EXPECT_DOUBLE_EQ(s->value, 7.0);
+    EXPECT_GE(s->time, before);
+    EXPECT_LE(s->time, after);
+}
+
+TEST_F(TimeoutChannelTest, SampleReportsSampleTimeNotArrivalTime)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+    auto now = Clock::now();
+    auto sampleTime = now - 250ms;
+
+    channel.set(3.0, sampleTime, now);
+
+    auto s = channel.sample();
+    ASSERT_TRUE(s.has_value());
+    EXPECT_DOUBLE_EQ(s->value, 3.0);
+    EXPECT_EQ(s->time, sampleTime);
+}
+
+TEST_F(TimeoutChannelTest, GetMatchesSampleValue)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+    auto now = Clock::now();
+
+    channel.set(12.5, now - 1h, now);
+
+    ASSERT_TRUE(channel.get().has_value());
+    EXPECT_DOUBLE_EQ(channel.get().value(), channel.sample()->value);
+}
+
+// Replay: the sample time is on the CSV's timeline, which may be far from the real clock in
+// either direction. Expiry must follow the arrival time regardless.
+TEST_F(TimeoutChannelTest, SampleTimeFarInPastDoesNotExpire)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+    auto now = Clock::now();
+    auto ancient = Clock::time_point{} + 1s;
+
+    channel.set(1.0, ancient, now);
+
+    auto s = channel.sample();
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(s->time, ancient);
+}
+
+TEST_F(TimeoutChannelTest, SampleTimeFarInFutureStillExpires)
+{
+    constexpr int shortTimeoutMs = 50;
+    TimeoutChannel channel("test", "unit", shortTimeoutMs, 0);
+    auto now = Clock::now();
+
+    channel.set(1.0, now + 24h, now);
+    ASSERT_TRUE(channel.sample().has_value());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(shortTimeoutMs + 20));
+
+    EXPECT_FALSE(channel.sample().has_value());
+    EXPECT_FALSE(channel.get().has_value());
+}
+
+TEST_F(TimeoutChannelTest, ExpiryFollowsArrivalTime)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+    auto now = Clock::now();
+
+    // Arrived longer ago than the timeout: already expired, though the sample time is now.
+    channel.set(1.0, now, now - std::chrono::milliseconds(kDefaultTimeoutMs) - 10ms);
+    EXPECT_FALSE(channel.sample().has_value());
+
+    // Arrived just now: live, though the sample time is long past the timeout.
+    channel.set(2.0, now - 1h, now);
+    ASSERT_TRUE(channel.sample().has_value());
+    EXPECT_DOUBLE_EQ(channel.sample()->value, 2.0);
+}
+
+TEST_F(TimeoutChannelTest, ClearRemovesSample)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+    auto now = Clock::now();
+
+    channel.set(5.0, now, now);
+    ASSERT_TRUE(channel.sample().has_value());
+
+    channel.clear();
+
+    EXPECT_FALSE(channel.sample().has_value());
+    EXPECT_FALSE(channel.get().has_value());
+}
+
+TEST_F(TimeoutChannelTest, SetAfterClearRestoresSample)
+{
+    TimeoutChannel channel("test", "unit", kDefaultTimeoutMs, 0);
+    auto now = Clock::now();
+
+    channel.set(5.0, now, now);
+    channel.clear();
+    channel.set(6.0, now + 1ms, now + 1ms);
+
+    auto s = channel.sample();
+    ASSERT_TRUE(s.has_value());
+    EXPECT_DOUBLE_EQ(s->value, 6.0);
+    EXPECT_EQ(s->time, now + 1ms);
+}
+
+// =============================================================================
+// readConsistent
+// =============================================================================
+
+namespace
+{
+
+// Returns a scripted sequence of samples, one per sample() call, then repeats the last.
+class ScriptedChannel : public Channel
+{
+public:
+    explicit ScriptedChannel(std::vector<std::optional<Sample>> script)
+        : Channel("scripted", "", 0)
+        , script_(std::move(script))
+    {
+    }
+
+    std::optional<Sample> sample() const override
+    {
+        size_t i = std::min(reads_, script_.size() - 1);
+        ++reads_;
+        return script_[i];
+    }
+
+    size_t reads() const { return reads_; }
+
+private:
+    std::vector<std::optional<Sample>> script_;
+    mutable size_t reads_ = 0;
+};
+
+const Clock::time_point kT0 = Clock::time_point{} + 1h;
+
+} // namespace
+
+TEST(ReadConsistentTest, SingleChannel)
+{
+    TimeoutChannel a("a", "", 60000, 0);
+    a.set(1.0, kT0, Clock::now());
+
+    auto r = readConsistent<1>({&a});
+
+    ASSERT_TRUE(r.has_value());
+    EXPECT_DOUBLE_EQ((*r)[0].value, 1.0);
+    EXPECT_EQ((*r)[0].time, kT0);
+}
+
+TEST(ReadConsistentTest, MatchingSampleTimes)
+{
+    TimeoutChannel lat("lat", "", 60000, 0);
+    TimeoutChannel lon("lon", "", 60000, 0);
+    auto now = Clock::now();
+    lat.set(47.25, kT0, now);
+    lon.set(-123.1, kT0, now);
+
+    auto r = readConsistent<2>({&lat, &lon});
+
+    ASSERT_TRUE(r.has_value());
+    EXPECT_DOUBLE_EQ((*r)[0].value, 47.25);
+    EXPECT_DOUBLE_EQ((*r)[1].value, -123.1);
+    EXPECT_EQ((*r)[0].time, kT0);
+    EXPECT_EQ((*r)[1].time, kT0);
+}
+
+TEST(ReadConsistentTest, MismatchedSampleTimesFail)
+{
+    TimeoutChannel lat("lat", "", 60000, 0);
+    TimeoutChannel lon("lon", "", 60000, 0);
+    auto now = Clock::now();
+    lat.set(47.25, kT0, now);
+    lon.set(-123.1, kT0 + 1ns, now);
+
+    EXPECT_FALSE((readConsistent<2>({&lat, &lon}).has_value()));
+}
+
+TEST(ReadConsistentTest, MissingValueFails)
+{
+    TimeoutChannel lat("lat", "", 60000, 0);
+    TimeoutChannel lon("lon", "", 60000, 0);
+    lat.set(47.25, kT0, Clock::now());
+
+    EXPECT_FALSE((readConsistent<2>({&lat, &lon}).has_value()));
+}
+
+TEST(ReadConsistentTest, ExpiredValueFails)
+{
+    TimeoutChannel lat("lat", "", 50, 0);
+    TimeoutChannel lon("lon", "", 60000, 0);
+    auto now = Clock::now();
+    lat.set(47.25, kT0, now - 1s);
+    lon.set(-123.1, kT0, now);
+
+    EXPECT_FALSE((readConsistent<2>({&lat, &lon}).has_value()));
+}
+
+TEST(ReadConsistentTest, MissingValueDoesNotRetry)
+{
+    ScriptedChannel a({std::nullopt, Sample{1.0, kT0}});
+    ScriptedChannel b({Sample{2.0, kT0}});
+
+    EXPECT_FALSE((readConsistent<2>({&a, &b}).has_value()));
+    EXPECT_EQ(a.reads(), 1u);
+}
+
+// A provider updated b between reading a and reading b: the first pass is torn, the second
+// sees both from the new measurement.
+TEST(ReadConsistentTest, TornReadIsRetried)
+{
+    ScriptedChannel a({Sample{1.0, kT0}, Sample{10.0, kT0 + 100ms}});
+    ScriptedChannel b({Sample{20.0, kT0 + 100ms}});
+
+    auto r = readConsistent<2>({&a, &b});
+
+    ASSERT_TRUE(r.has_value());
+    EXPECT_DOUBLE_EQ((*r)[0].value, 10.0);
+    EXPECT_DOUBLE_EQ((*r)[1].value, 20.0);
+    EXPECT_EQ((*r)[0].time, kT0 + 100ms);
+    EXPECT_EQ(a.reads(), 2u);
+    EXPECT_EQ(b.reads(), 2u);
+}
+
+TEST(ReadConsistentTest, GivesUpAfterAttempts)
+{
+    ScriptedChannel a({Sample{1.0, kT0}});
+    ScriptedChannel b({Sample{2.0, kT0 + 1ms}});
+
+    EXPECT_FALSE((readConsistent<2>({&a, &b}).has_value()));
+    EXPECT_EQ(a.reads(), static_cast<size_t>(kReadConsistentAttempts));
+    EXPECT_EQ(b.reads(), static_cast<size_t>(kReadConsistentAttempts));
+}
+
+// A writer updates three channels as one measurement per iteration, values and sample times all
+// derived from the iteration number. Whatever readConsistent returns must be all from one
+// iteration, however the reads interleave with the writes.
+TEST(ReadConsistentTest, NeverReturnsTornSetUnderConcurrentWrites)
+{
+    TimeoutChannel a("a", "", 60000, 0);
+    TimeoutChannel b("b", "", 60000, 0);
+    TimeoutChannel c("c", "", 60000, 0);
+    std::atomic<bool> stop{false};
+    std::atomic<int> writes{0};
+
+    std::thread writer(
+        [&]()
+        {
+            for (int i = 1; !stop.load(); ++i)
+            {
+                auto time = kT0 + std::chrono::microseconds(i);
+                auto now = Clock::now();
+                a.set(i, time, now);
+                b.set(2.0 * i, time, now);
+                c.set(-i, time, now);
+                writes++;
+            }
+        });
+
+    int consistent = 0;
+    int reads = 0;
+    auto end = Clock::now() + 100ms;
+    while (Clock::now() < end)
+    {
+        auto r = readConsistent<3>({&a, &b, &c});
+        reads++;
+        if (!r)
+        {
+            continue;
+        }
+        consistent++;
+
+        const double i = (*r)[0].value;
+        EXPECT_DOUBLE_EQ((*r)[1].value, 2.0 * i);
+        EXPECT_DOUBLE_EQ((*r)[2].value, -i);
+        EXPECT_EQ((*r)[0].time, kT0 + std::chrono::microseconds(static_cast<int>(i)));
+    }
+
+    stop.store(true);
+    writer.join();
+
+    EXPECT_GT(writes.load(), 100);
+    EXPECT_GT(consistent, 0);
+    EXPECT_GT(reads, 0);
 }
 
 // =============================================================================

@@ -193,7 +193,7 @@ std::unique_ptr<ui::Drawable> parseGauge(const nlohmann::json& j,
             {
             }
 
-            std::optional<double> get() const override { return std::nullopt; }
+            std::optional<data::Sample> sample() const override { return std::nullopt; }
         } s_missing;
 
         channel = &s_missing; // TEMPORARY

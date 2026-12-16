@@ -28,27 +28,30 @@ public:
     {
     }
 
-    std::optional<double> get() const override
+    std::optional<data::Sample> sample() const override
     {
         std::scoped_lock lock(mutex_);
-        return value_;
+        return sample_;
     }
 
-    void set(double value)
+    // Sample time = now
+    void set(double value) { set(value, data::Clock::now()); }
+
+    void set(double value, data::Clock::time_point sampleTime)
     {
         std::scoped_lock lock(mutex_);
-        value_ = value;
+        sample_ = data::Sample{value, sampleTime};
     }
 
     void clear()
     {
         std::scoped_lock lock(mutex_);
-        value_ = std::nullopt;
+        sample_ = std::nullopt;
     }
 
 private:
     mutable std::mutex mutex_;
-    std::optional<double> value_;
+    std::optional<data::Sample> sample_;
 };
 
 // ChannelProvider with ControllableChannels — for tests that need set()/clear() without timeouts

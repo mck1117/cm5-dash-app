@@ -1,0 +1,309 @@
+# Channel sample times
+
+**Status: in progress.** Stage 1 (channel base) is implemented; stages 2–5 are not. This
+describes a change to the channel model, and the lap-timer and provider changes built on it. The evidence comes from the GPS investigation in
+`debugging/gps_findings.md`.
+
+## Problem
+
+### 1. A channel is a value with no time
+
+`Channel::get()` returns `std::optional<double>`, and `TimeoutChannel` keeps only an expiry time.
+So a consumer can't tell:
+
+- **A new sample from a held one.** The lap timer (`src/laps/lap_timer.cpp`) runs every frame
+  against whatever position is held. It stamps samples with frame time (`steady_clock::now()`),
+  so a start/finish crossing gets interpolated between the previous frame and the frame where the
+  new fix happened to arrive. In effect every crossing is pinned to its fix's *arrival* time, and
+  all delivery jitter goes straight into lap times and the 5 m delta samples. Reconstructing
+  crossings offline from one log, interpolating between fixes instead of frames cut lap-time
+  scatter between the two timers from 120 to 91 ms.
+- **When a value was measured,** as opposed to when the dash happened to look at it.
+- **Whether two values came from the same measurement** (next point).
+
+### 2. Multi-field measurements tear
+
+A GPS fix or a CAN frame is one record of several fields, but each field is an independent
+channel with its own lock. `GpsdChannelProvider` sets `gps.latitude` and `gps.longitude` in
+separate `set()` calls. In the race logs, ~1% of gpsd updates while moving changed only one of
+the two coordinates. It also re-sets lat/lon from every gpsd report, including satellite (SKY)
+reports carrying the previous fix's position, so "updated" doesn't mean "new fix".
+
+### 3. The measurement's own time is thrown away
+
+gpsd provides each fix's GPS time (`fix.time`), which the dash ignores. With the old receiver
+configuration, fix *delivery* delay swung between ~0.3 and ~1.5 s, and the two lap timers'
+disagreement tracked it one-for-one. Timing crossings by fix time would remove delivery delay
+from lap times entirely, whatever the delay is.
+
+### 4. Two timelines in replay
+
+`rayreplay` drives the lap timer with simulated time from the CSV (`src/replay.cpp`, `simTime`),
+while channel timeouts run on the real clock because `set()` stamps `now()`. Any timestamp
+carried by channels must keep the two apart.
+
+### 5. The wall clock can't be trusted
+
+In every race log the system clock jumped forward once, 3–46 minutes, 9–67 s after logging
+started. That was NTP correcting a Pi with no RTC battery. Many users will have no network at
+all. Anything that subtracts or interpolates system-clock times across such a jump is wrong by
+the whole jump, and timeouts based on it would expire everything at once (forward jump) or keep
+stale values alive for minutes (backward jump).
+
+## Goals
+
+- Consumers can tell new samples from held ones, and when each was measured.
+- Multi-field measurements can be read consistently.
+- Lap timing interpolates between real samples, using the best time each source provides
+  (exact GPS fix time where available).
+- Nothing in the data path depends on the system clock.
+- No change for consumers that only want the current value (gauges, annunciators, history graph).
+- Replay stays deterministic.
+
+Out of scope here: wheel-speed fusion, RC-side GPS timestamps, kernel CAN timestamps. Each is
+noted where the design has to leave room for it.
+
+## Design
+
+### Time bases
+
+**Everything inside the process uses `std::chrono::steady_clock`** (Linux `CLOCK_MONOTONIC`).
+
+| | Steady clock for everything | System clock for some or all |
+|---|---|---|
+| Jumps | Never; gradual corrections only | Yes: +3 to +46 min at every boot in the logs |
+| Comparing channels | One time base, direct | Needs to know each channel's base; mixing is the worst option |
+| Timeouts | Safe | Mass expiry (forward jump) or stale values (backward jump) |
+| Without network | Unaffected | May be wrong all session |
+| Meaning across reboots/machines | None (zero is boot) | Absolute |
+| External times (GPS, kernel CAN) | Need converting, or a separate channel | Line up directly when synced |
+
+The system clock is used only where data leaves the process: the `Utc` column and log filenames
+convert when written, and a future network protocol could send sample *age* or synced system
+time. GPS time is a separate channel (below), never a channel's timestamp.
+
+Linux adjusts `CLOCK_REALTIME` and `CLOCK_MONOTONIC` together when NTP corrects gradually; only
+steps separate them.
+
+Clock reads are cheap: both clocks are read through the vDSO from the ARM generic timer, tens of
+ns each, not a system call. A completely full 500 kbit/s CAN bus (~4,500 frames/s) costs well
+under 0.1% of a core.
+
+### Channel model
+
+Each channel stores:
+
+| Field | Meaning | Clock | Used for |
+|---|---|---|---|
+| `value` | The value | | Everything, as today |
+| `sampleTime` | When the value was measured (best estimate) | The data timeline: steady clock live, CSV time in replay | Interpolation, new-sample detection, consistency checks |
+| `arrivalTime` | When the dash received it | Always the real steady clock | Expiry only: `arrivalTime + timeout` |
+
+Two times, not one, because of replay: sample times must follow the CSV, and expiry must follow
+the real clock. Live they're normally the same instant and are passed as one clock read. There's
+deliberately no GPS-time field: GPS time is its own channel, so every `sampleTime` stays on one
+comparable time base.
+
+```cpp
+using Clock = std::chrono::steady_clock;
+
+struct Sample
+{
+    double value;
+    Clock::time_point time; // sampleTime
+};
+
+class Channel
+{
+public:
+    virtual std::optional<Sample> sample() const = 0; // nullopt if never set, cleared or expired
+    std::optional<double> get() const;                 // non-virtual: sample()->value
+    // name(), units(), digits() unchanged
+};
+
+class TimeoutChannel : public Channel
+{
+public:
+    // sample time = arrival time = now
+    void set(double value);
+    // Both explicit. All values from one measurement get the identical sampleTime, and
+    // different measurements never share one (see "Provider contract").
+    void set(double value, Clock::time_point sampleTime, Clock::time_point arrivalTime);
+    void clear();
+};
+```
+
+- **`sample()` is the only virtual method.** `get()` is built on it, so the ~40 call sites of
+  `get()` don't change and value and time can't disagree. `TimeoutChannel` is the only `Channel`
+  implementation today.
+- **Value and times are read together** under the existing mutex.
+- **The stored `expirationTime_` goes away;** expiry is worked out when the channel is read.
+- **There's no `set(value, sampleTime)`.** It would leave the arrival time ambiguous.
+
+### Provider contract
+
+> All values from one measurement are set with the identical `sampleTime`, and different
+> measurements never share one.
+
+A measurement is one CAN frame, one gpsd report, one CSV row, one network data frame.
+Uniqueness comes for free from the steady clock's resolution (the CM5's timer ticks every
+~18.5 ns, and two measurements are never processed that close together).
+
+### Consistent multi-channel reads
+
+```cpp
+// All samples if they come from the same measurement, i.e. identical sample times.
+// nullopt if any channel has no value, or they still don't match after a few
+// immediate re-reads.
+template <size_t N>
+std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const Channel*, N>&);
+```
+
+- **Why it's sufficient:** each `sample()` returns value and time together, and timestamps are
+  unique per measurement, so equal timestamps can only mean the same update. Any interleaving
+  with a provider shows up as a mismatch. It's the "read, then check the version" (seqlock)
+  pattern, with the sample time as the version.
+- **Immediate re-reads:** a provider's update of a few channels takes microseconds, so a second
+  read almost always succeeds. There's no need to wait for the next frame.
+- **The real failure mode is channels that can never match,** e.g. lat and lon from different
+  CAN messages, or a time channel in a separate frame. Catch it twice:
+  - `app::validate()` flags a lap timer whose position (and time) channels come from different
+    CAN messages or different providers.
+  - At runtime, continuous mismatches are reported in the on-screen config banner rather than
+    showing up as silently missing lap times.
+- **Not covered:** measurements split across messages (e.g. a future RC time frame separate from
+  message 100). Those need a shared counter or an explicit pairing rule.
+
+### Per provider
+
+| Provider | `sampleTime` | `arrivalTime` |
+|---|---|---|
+| CAN | One clock read per frame, right after `read()` returns, shared by every channel decoded from the frame | Same |
+| CSV (replay) | Row time, on the replay timeline | Real clock |
+| gpsd | One clock read per *new fix* report, shared by every channel from it, including `gps.time` | Same |
+| Builtin, lm-sensors, accumulators, lap-timer outputs, network | `set(value)`: now | Now |
+
+CAN kernel receive timestamps (`recvmsg` + `SO_TIMESTAMPNS`) are on `CLOCK_REALTIME`. If used
+later, convert each one immediately: `steady_now − (system_now − kernel_ts)`. The gap is
+microseconds, so a clock step would have to land inside it; treat a negative or >100 ms gap as a
+step and fall back to `steady_now`. The gain is small: it removes only kernel-to-thread wakeup
+latency. Hardware timestamps aren't available on the MCP2515.
+
+### GPS time
+
+- **`gps.time` channel:** the fix's GPS/UTC time in seconds (a double has ~0.24 µs resolution at
+  today's epoch values), set from the same report and with the same `sampleTime` as lat/lon.
+- **Valid fix ⇒ valid time.** The receiver solves position and time together, so a 2D/3D fix
+  comes with time accurate to well under a microsecond. The provider already gates position on
+  mode ≥ 2; the time is set under the same condition. (UBX NAV-PVT also has explicit validity
+  flags.)
+- **Leap seconds:** none are expected again, and a constant GPS–UTC offset cancels in
+  differences anyway.
+
+### Lap timer
+
+- **Only process new samples:** read lat, lon and (if configured) the time channel with
+  `readConsistent`, and process them only if the sample time is newer than the last one
+  processed. Crossings and 5 m samples are interpolated between consecutive *samples*, never
+  frames. Don't interpolate across long gaps (as today).
+- **Choosing the time base per timer:** optional `"timeChannel"` in each `lap_timer` entry.
+  - **Set:** e.g. `"gps.time"`. The timer works entirely in GPS time: crossings, lap times,
+    elapsed times for delta/prediction. No system clock, no NTP, no conversion, so clock jumps
+    can't affect it.
+  - **Not set:** the timer uses the position channels' `sampleTime` (arrival).
+
+  | Timer | Source | Time base |
+  |---|---|---|
+  | `lap` | gpsd | `gps.time`: exact fix time |
+  | `lap_rc` | CAN message 100 (lat/lon only) | Frame receive time (~12 ms jitter, mostly RC-side) |
+
+- **Comparing timers:** lap times, deltas and predictions are durations, so they're directly
+  comparable across timers. *Instants* (e.g. crossing times) aren't, without a common timeline.
+- **Live displays** that count up between fixes (`currentTime`) use the last fix time plus
+  steady time since that fix arrived. It lags by the delivery delay, which isn't visible on
+  screen.
+
+### Mapping GPS time to the steady clock (later, for fusion)
+
+Only needed where GPS data meets dash-stamped data, i.e. wheel-speed fusion.
+
+**Do not convert through the system clock** (`steady_now − (system_now − fix_time)`). Before
+NTP's boot-time jump the system clock is minutes wrong, so converted times are shifted by the
+clock's error and then jump with it. Every interval spanning the jump is wrong by up to 46 min:
+the lap in progress, its delta samples, fusion alignment.
+
+Instead, estimate the mapping in-process from arrivals:
+- Each fix gives `arrival_steady − fix_time` = true offset + that fix's delivery delay.
+- Estimate the offset from the lowest values over a sliding window (the fastest deliveries), and
+  let it drift slowly to follow the clock-rate difference (tens of ppm).
+- Stamp as `fix_time + offset_estimate`.
+
+The result is independent of the system clock. Differences between mapped times equal
+fix-time differences to a few ppm. The absolute alignment against CAN is off by the minimum
+delivery delay, a constant that can be calibrated (it's the same quantity as the chrony GPS
+`offset`) or measured exactly with PPS.
+
+## Alternatives considered
+
+- **System clock for timestamps, for some or all channels:** see "Time bases". It jumps, and a
+  mixed scheme is worse than either pure one.
+- **A single timestamp per channel:** can't satisfy replay (sample time on the CSV timeline)
+  and timeouts (real clock) at once.
+- **A tearing check written in each consumer:** works, but it's easy to forget or get subtly
+  wrong, and channels that can never match fail silently. Replaced by `readConsistent` plus
+  validation.
+- **Channel groups with a shared lock:** providers update a group as one transaction and readers
+  snapshot it. No retries, but providers must declare groups, a channel can only be in one, and
+  derived channels need groups of their own. More machinery for the same guarantee.
+- **A typed GPS-fix interface** (`PositionSource`): tear-free by construction, but a second data
+  path. CAN, CSV and network positions would need adapters back to channels, which need
+  `readConsistent` anyway. It could still sit on top of the primitive later, for clarity.
+- **Converting GPS time to steady time through the system clock:** breaks at clock jumps (see
+  above).
+
+## Stages
+
+Each stage is its own commit, with build, tests and the clang-format check passing. Nothing
+changes behaviour until stage 4.
+
+1. **Channel base:** `Sample`, `sample()` with `get()` built on it, sample vs arrival time,
+   expiry from arrival, the two `set()` overloads, the documented contract, `readConsistent`.
+   Tests: expiry follows arrival even when the sample time is far in the past or future (the
+   replay case); `clear()`; consistent reads; torn reads detected and retried.
+2. **CAN provider:** one clock read per frame, passed to every channel decoded from it. Tests via
+   the existing decode tests: all channels from one frame share a timestamp.
+3. **CSV provider:** row time as sample time, real clock as arrival time. Done before stage 4 on
+   purpose: it makes `rayreplay` measure in log time, so the 8 race logs become a regression
+   bench for the lap-timer change.
+4. **Lap timer:** new-sample processing, `readConsistent`, interpolation between samples, the
+   optional `timeChannel`, config validation for channels that can never match, the config
+   schema, and `docs/lap_timer.md`. Validate with `rayreplay` on the race logs:
+   - Do `lap_rc` lap times get steadier?
+   - How do both timers compare against the wheel-odometer lap-length check?
+   - Do the two timers still agree where gpsd was healthy?
+
+   Both timers improve even before stage 5, since interpolating between samples on arrival time
+   already beats frame time.
+5. **gpsd provider:** set channels only on new fixes, one timestamp per report, the `gps.time`
+   channel, and make `readLoop()` reconnect instead of giving up for good. Then set
+   `"timeChannel": "gps.time"` on `lap` in `volvo.json`. Old logs have no `gps.time`, so this
+   part can only be replayed on new logs; the logger records every channel, so new logs will
+   have it.
+
+**Later, separately:** kernel CAN timestamps; tear-free logger rows (`readConsistent` per row
+group); RC GPS time over CAN (needs RC-side work and a pairing rule, since message 100 is full);
+the GPS-to-steady mapping and wheel-speed fusion.
+
+**On the car, independent of these stages:** the receiver configuration (`util/configure_gps.sh`),
+gpsd/chrony setup and the ML2032 backup cell (see `debugging/gps_findings.md`). That's the
+biggest single fix for the race-weekend problem, and logs from it are what stage 5 is validated
+against.
+
+## Open questions
+
+- Whether gpsd's TPV reports can be reliably told apart from reports carrying stale fix data
+  (`data->set` flags), so channels are set only on genuinely new fixes.
+- Whether config validation can always tell which CAN message a channel comes from (it can for
+  channels defined in the `can` section; derived channels are another matter).
+- Whether the logger should eventually record sample age, so held values can be told from new
+  ones in logs.
