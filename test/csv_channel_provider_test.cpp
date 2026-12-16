@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "app/config_validate.h"
 #include "data/clock.h"
 #include "io/csv_channel_provider.h"
+
+#include <nlohmann/json.hpp>
 
 #include <chrono>
 #include <filesystem>
@@ -417,6 +420,145 @@ TEST_F(CsvChannelProviderTest, ReplayClockExpiresOnLogTime)
 }
 
 // =============================================================================
+// Sample groups
+// =============================================================================
+
+// A log written at a fixed rate repeats a GPS fix on every row until the next one arrives. In a
+// sample group, rows that only repeat it keep the fix's own sample time.
+TEST_F(CsvChannelProviderTest, SampleGroupHoldsSampleTimeUntilAValueChanges)
+{
+    auto path = writeFile("groups.csv",
+                          "Time,Lat,Lon,Rpm,D,E\n"
+                          "0.00,47.25,-123.10,3000,40.0,50.0\n"
+                          "0.02,47.25,-123.10,3100,40.0,50.0\n"
+                          "0.04,47.25,-123.10,3200,40.0,50.0\n"
+                          "0.10,47.26,-123.11,3300,40.0,50.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {}, {{"Lat", "Lon"}});
+    auto* lat = csv.getChannel("Lat");
+    auto* lon = csv.getChannel("Lon");
+    auto* rpm = csv.getChannel("Rpm");
+
+    csv.step();
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.00));
+
+    csv.step();
+    csv.step();
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.00));
+    EXPECT_EQ(lon->sample()->time, csv.sampleTimeOf(0.00));
+    EXPECT_EQ(rpm->sample()->time, csv.sampleTimeOf(0.04)) << "ungrouped columns get every row's time";
+    EXPECT_TRUE((readConsistent<2>({lat, lon}).has_value()));
+
+    csv.step();
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.10));
+    EXPECT_EQ(lon->sample()->time, csv.sampleTimeOf(0.10));
+}
+
+// Two thirds of the RC's fixes change only one coordinate (float32 quantization). One changed
+// column is a new measurement for the whole group, so the pair still reads consistently.
+TEST_F(CsvChannelProviderTest, SampleGroupAdvancesWhenAnyColumnChanges)
+{
+    auto path = writeFile("groups_one.csv",
+                          "Time,Lat,Lon,C,D,E\n"
+                          "0.00,47.25,-123.10,30.0,40.0,50.0\n"
+                          "0.10,47.25,-123.11,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {}, {{"Lat", "Lon"}});
+    auto* lat = csv.getChannel("Lat");
+    auto* lon = csv.getChannel("Lon");
+
+    csv.step();
+    csv.step();
+
+    auto r = readConsistent<2>({lat, lon});
+    ASSERT_TRUE(r.has_value());
+    EXPECT_EQ((*r)[0].time, csv.sampleTimeOf(0.10));
+    EXPECT_DOUBLE_EQ((*r)[0].value, 47.25);
+    EXPECT_DOUBLE_EQ((*r)[1].value, -123.11);
+}
+
+// A blank means the value was unavailable when the log was written; its return is a new
+// measurement even if the value is the same as before.
+TEST_F(CsvChannelProviderTest, SampleGroupReturningAfterBlankIsNew)
+{
+    auto path = writeFile("groups_blank.csv",
+                          "Time,Lat,Lon,C,D,E\n"
+                          "0.00,47.25,-123.10,30.0,40.0,50.0\n"
+                          "0.10,,,30.0,40.0,50.0\n"
+                          "0.20,47.25,-123.10,30.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {}, {{"Lat", "Lon"}});
+    auto* lat = csv.getChannel("Lat");
+
+    csv.step();
+    csv.step();
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.00)) << "blank row sets nothing";
+    csv.step();
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.20));
+}
+
+// A held value is still refreshed every row it's repeated on, so it doesn't expire while the log
+// keeps carrying it -- only when the log stops.
+TEST_F(CsvChannelProviderTest, HeldSampleGroupDoesNotExpire)
+{
+    std::string content = "Time,Lat,Lon,C,D,E\n";
+    for (int i = 0; i <= 20; ++i)
+    {
+        content += std::to_string(i * 0.1) + ",47.25,-123.10,30.0,40.0,50.0\n";
+    }
+    auto path = writeFile("groups_held.csv", content);
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {}, {{"Lat", "Lon"}});
+    auto* lat = csv.getChannel("Lat");
+    ReplayClock clock(csv.sampleTimeOf(*csv.nextRowTime()));
+
+    while (auto next = csv.nextRowTime())
+    {
+        clock.set(csv.sampleTimeOf(*next));
+        csv.step();
+    }
+
+    ASSERT_TRUE(lat->sample().has_value()) << "2 s of repeats, 500 ms timeout";
+    EXPECT_EQ(lat->sample()->time, csv.sampleTimeOf(0.0));
+}
+
+TEST_F(CsvChannelProviderTest, SampleGroupIgnoresUnknownColumns)
+{
+    auto path = writeFile("groups_unknown.csv",
+                          "Time,Lat,Lon,C,D,E\n"
+                          "0.00,47.25,-123.10,30.0,40.0,50.0\n"
+                          "0.10,47.25,-123.10,31.0,40.0,50.0\n");
+
+    CsvChannelProvider csv(path, 0.0, 1.0, {}, {{"Lat", "Nope", "Lon"}, {"AlsoNope"}});
+    ASSERT_TRUE(csv.isValid());
+
+    csv.step();
+    csv.step();
+    EXPECT_EQ(csv.getChannel("Lat")->sample()->time, csv.sampleTimeOf(0.00));
+    EXPECT_EQ(csv.getChannel("C")->sample()->time, csv.sampleTimeOf(0.10));
+}
+
+TEST_F(CsvChannelProviderTest, FromConfigReadsSampleGroups)
+{
+    auto path = writeFile("groups_config.csv",
+                          "Time,Lat,Lon,C,D,E\n"
+                          "0.00,47.25,-123.10,30.0,40.0,50.0\n"
+                          "0.10,47.25,-123.10,31.0,40.0,50.0\n");
+
+    using nlohmann::json;
+    json config = {{"file", path},
+                   {"sampleGroups", json::array({json::array({"Lat", "Lon"})})},
+                   {"skipFields", json::array({"E"})}};
+    auto csv = CsvChannelProvider::fromConfig(config);
+    ASSERT_TRUE(csv->isValid());
+    EXPECT_EQ(csv->getChannel("E"), nullptr);
+
+    csv->step();
+    csv->step();
+    EXPECT_EQ(csv->getChannel("Lat")->sample()->time, csv->sampleTimeOf(0.00));
+}
+
+// =============================================================================
 // Delimiter detection
 // =============================================================================
 
@@ -698,4 +840,24 @@ TEST_F(CsvChannelProviderTest, RealDataFile)
     EXPECT_DOUBLE_EQ(t.value(), 0.0);
     EXPECT_NEAR(speed->get().value(), 6.7577, 0.001);
     EXPECT_NEAR(rpm->get().value(), 1498.0, 0.1);
+}
+
+// =============================================================================
+// Config validation
+// =============================================================================
+
+TEST(CsvConfigValidation, SampleGroupsMustBeArraysOfNames)
+{
+    auto errorsFor = [](nlohmann::json groups)
+    {
+        nlohmann::json config = {{"providers", {{"csv", {{"file", "x.csv"}, {"sampleGroups", groups}}}}}};
+        return app::validate(config).errors;
+    };
+
+    using nlohmann::json;
+    EXPECT_TRUE(errorsFor(json::array({json::array({"a", "b"}), json::array({"c"})})).empty());
+    EXPECT_FALSE(errorsFor("a").empty());
+    EXPECT_FALSE(errorsFor(json::array({"a", "b"})).empty());
+    EXPECT_FALSE(errorsFor(json::array({json::array({"a", 1})})).empty());
+    EXPECT_FALSE(errorsFor(json::object({{"a", "b"}})).empty());
 }

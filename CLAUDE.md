@@ -150,7 +150,7 @@ The application is entirely configured via JSON:
 - **providers**: Object containing data source configurations
   - `can`: Array of CAN interfaces with message definitions (ID, bit positions, data types, scaling)
   - `lm-sensors`: Array of system sensor mappings (chip, feature, name)
-  - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`)
+  - `csv`: CSV playback config (`file`, `skip`, `rate`, `skipFields`, `sampleGroups`)
   - `net`: Channels received from another raydash instance's `broadcast` section
   - Channels can have custom `timeoutMs` (defaults to 500ms) and `digits` for display precision
 - **lap_timer**: Track definition with GPS channel names and track coordinates (top-level, not under
@@ -370,6 +370,10 @@ The panel is placed like any other gauge, but takes no `channel`:
   Arrival (expiry) is `data::now()`. `rayreplay` sets its replay clock to each row's sample time
   before playing it and drives its lap timers on the same mapping, so everything shares the
   log's timeline. The time column is a channel too, so a replayed log keeps the original times
+- `sampleGroups` lists columns measured together (a GPS fix's fields). A fixed-rate log repeats
+  each value until the next measurement; a group's sample time only advances on rows where one of
+  its columns changed, so repeats replay as held values rather than new samples. Needed to replay
+  GPS through the lap timer faithfully, since it processes only new samples
 
 ### Critical Implementation Details
 

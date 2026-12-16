@@ -2,7 +2,10 @@
 
 #include "data/channel_manager.h"
 
+#include <nlohmann/json_fwd.hpp>
+
 #include <chrono>
+#include <memory>
 #include <fstream>
 #include <optional>
 #include <set>
@@ -15,10 +18,22 @@ namespace io
 class CsvChannelProvider final : public data::ChannelProviderBase
 {
 public:
+    // sampleGroups: sets of columns that were measured together (a GPS fix's latitude,
+    // longitude, speed, ...). A log written at a fixed rate repeats each value on every row until
+    // the next measurement, so taken row by row every row would look like a new measurement. A
+    // group's sample time only advances on rows where at least one of its columns changed value;
+    // on rows that just repeat it, the group keeps the sample time of the row it last changed on,
+    // so a consumer sees a held value rather than a new one. Columns in no group get every row's
+    // time, as before. A name that isn't a column is ignored, with a warning.
     explicit CsvChannelProvider(const std::string& filename,
                                 double skipSeconds = 0.0,
                                 double rate = 1.0,
-                                std::set<std::string> skipFields = {});
+                                std::set<std::string> skipFields = {},
+                                std::vector<std::vector<std::string>> sampleGroups = {});
+
+    // From a providers.csv config section: file, and optionally skip, rate, skipFields,
+    // sampleGroups.
+    static std::unique_ptr<CsvChannelProvider> fromConfig(const nlohmann::json& config);
 
     // Call each frame to advance playback (wall-clock driven)
     void update();
@@ -84,6 +99,18 @@ private:
     std::vector<std::string> fieldsBuf_;
 
     void setRow(const Row& row, data::Clock::time_point arrivalTime);
+    void assignSampleGroups(const std::vector<std::vector<std::string>>& groups, const std::vector<std::string>& names);
+
+    // Column index -> index into groups_, or -1 for a column in no group
+    std::vector<int> groupOf_;
+
+    struct SampleGroup
+    {
+        std::vector<size_t> columns;
+        std::vector<std::optional<double>> lastValues; // parallel to columns
+        std::optional<data::Clock::time_point> sampleTime;
+    };
+    std::vector<SampleGroup> groups_;
 
     // sampleTimeOf() is epoch_ + row time
     data::Clock::time_point epoch_{data::Clock::now()};

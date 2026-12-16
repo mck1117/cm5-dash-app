@@ -1,5 +1,7 @@
 #include "csv_channel_provider.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -12,7 +14,8 @@ namespace io
 CsvChannelProvider::CsvChannelProvider(const std::string& filename,
                                        double skipSeconds,
                                        double rate,
-                                       std::set<std::string> skipFields)
+                                       std::set<std::string> skipFields,
+                                       std::vector<std::vector<std::string>> sampleGroups)
     : skipSeconds_(skipSeconds)
     , rate_(rate)
     , skipFields_(std::move(skipFields))
@@ -28,6 +31,80 @@ CsvChannelProvider::CsvChannelProvider(const std::string& filename,
     parseHeader();
     allocateBuffer();
     readChunk();
+
+    std::vector<std::string> names(numColumns_);
+    for (size_t i = 0; i < numColumns_; ++i)
+    {
+        if (channelPtrs_[i])
+        {
+            names[i] = channelPtrs_[i]->name();
+        }
+    }
+    assignSampleGroups(sampleGroups, names);
+}
+
+std::unique_ptr<CsvChannelProvider> CsvChannelProvider::fromConfig(const nlohmann::json& config)
+{
+    std::set<std::string> skipFields;
+    if (config.contains("skipFields"))
+    {
+        for (const auto& field : config.at("skipFields"))
+        {
+            skipFields.insert(field.get<std::string>());
+        }
+    }
+
+    std::vector<std::vector<std::string>> sampleGroups;
+    if (config.contains("sampleGroups"))
+    {
+        for (const auto& group : config.at("sampleGroups"))
+        {
+            sampleGroups.push_back(group.get<std::vector<std::string>>());
+        }
+    }
+
+    return std::make_unique<CsvChannelProvider>(config.at("file").get<std::string>(),
+                                                config.value("skip", 0.0),
+                                                config.value("rate", 1.0),
+                                                std::move(skipFields),
+                                                std::move(sampleGroups));
+}
+
+void CsvChannelProvider::assignSampleGroups(const std::vector<std::vector<std::string>>& groups,
+                                            const std::vector<std::string>& names)
+{
+    groupOf_.assign(numColumns_, -1);
+
+    for (const auto& group : groups)
+    {
+        SampleGroup g;
+        for (const auto& name : group)
+        {
+            auto it = std::find(names.begin(), names.end(), name);
+            if (name.empty() || it == names.end())
+            {
+                std::cerr << "CsvChannelProvider: sample group column not found: " << name << std::endl;
+                continue;
+            }
+
+            const size_t column = static_cast<size_t>(it - names.begin());
+            if (groupOf_[column] >= 0)
+            {
+                std::cerr << "CsvChannelProvider: column " << name << " is in more than one sample group; "
+                          << "keeping the first" << std::endl;
+                continue;
+            }
+
+            groupOf_[column] = static_cast<int>(groups_.size());
+            g.columns.push_back(column);
+        }
+
+        if (!g.columns.empty())
+        {
+            g.lastValues.resize(g.columns.size());
+            groups_.push_back(std::move(g));
+        }
+    }
 }
 
 void CsvChannelProvider::reset()
@@ -39,6 +116,12 @@ void CsvChannelProvider::reset()
     currentRow_ = 0;
     started_ = false;
     readChunk();
+
+    for (auto& group : groups_)
+    {
+        std::fill(group.lastValues.begin(), group.lastValues.end(), std::nullopt);
+        group.sampleTime.reset();
+    }
 
     if (lastSampleTime_ && chunkRows_ > 0)
     {
@@ -56,14 +139,36 @@ data::Clock::time_point CsvChannelProvider::sampleTimeOf(double rowTime) const
 
 void CsvChannelProvider::setRow(const Row& row, data::Clock::time_point arrivalTime)
 {
-    // One row is one measurement: every channel from it gets the same sample time.
+    // A row is one measurement: every ungrouped channel from it gets the same sample time.
     const auto sampleTime = sampleTimeOf(row.time);
+
+    // A group is measured anew on a row where any of its columns changed (or came back after a
+    // blank); otherwise the row just repeats it, and it keeps the time of the row it changed on.
+    for (auto& group : groups_)
+    {
+        bool changed = !group.sampleTime;
+        for (size_t k = 0; k < group.columns.size(); ++k)
+        {
+            const auto& value = row.values[group.columns[k]];
+            if (value && (!group.lastValues[k] || *group.lastValues[k] != *value))
+            {
+                changed = true;
+            }
+            group.lastValues[k] = value;
+        }
+
+        if (changed)
+        {
+            group.sampleTime = sampleTime;
+        }
+    }
 
     for (size_t i = 0; i < numColumns_ && i < channelPtrs_.size(); ++i)
     {
         if (row.values[i].has_value() && channelPtrs_[i])
         {
-            channelPtrs_[i]->set(row.values[i].value(), sampleTime, arrivalTime);
+            const auto time = groupOf_[i] >= 0 ? *groups_[groupOf_[i]].sampleTime : sampleTime;
+            channelPtrs_[i]->set(row.values[i].value(), time, arrivalTime);
         }
     }
 

@@ -39,19 +39,8 @@ int runReplay(const nlohmann::json& config, bool realtime)
 
     if (config.contains("providers") && config.at("providers").contains("csv"))
     {
-        const auto& csvConfig = config.at("providers").at("csv");
-        std::string csvFile = csvConfig.at("file").get<std::string>();
-        double skip = csvConfig.value("skip", 0.0);
-        std::set<std::string> skipFields;
-        if (csvConfig.contains("skipFields"))
-        {
-            for (const auto& field : csvConfig.at("skipFields"))
-            {
-                skipFields.insert(field.get<std::string>());
-            }
-        }
-        // rate=1.0 — step() ignores rate anyway
-        auto provider = std::make_unique<io::CsvChannelProvider>(csvFile, skip, 1.0, std::move(skipFields));
+        // step() ignores rate, so a config written for raydash playback works here unchanged
+        auto provider = io::CsvChannelProvider::fromConfig(config.at("providers").at("csv"));
         if (!provider->isValid())
         {
             std::cerr << "CSV provider failed to load" << std::endl;

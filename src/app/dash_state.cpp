@@ -47,19 +47,7 @@ std::unique_ptr<DashState> buildDashState(const nlohmann::json& config)
         }
         else if (providerConfig.key() == "csv")
         {
-            const auto& csvConfig = providerConfig.value();
-            std::string csvFile = csvConfig.at("file").get<std::string>();
-            double skip = csvConfig.value("skip", 0.0);
-            double rate = csvConfig.value("rate", 1.0);
-            std::set<std::string> skipFields;
-            if (csvConfig.contains("skipFields"))
-            {
-                for (const auto& field : csvConfig.at("skipFields"))
-                {
-                    skipFields.insert(field.get<std::string>());
-                }
-            }
-            auto provider = std::make_unique<io::CsvChannelProvider>(csvFile, skip, rate, std::move(skipFields));
+            auto provider = io::CsvChannelProvider::fromConfig(providerConfig.value());
             state->csvProvider = provider.get();
             state->channelManager->add(std::move(provider));
         }

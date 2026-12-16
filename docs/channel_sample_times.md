@@ -198,7 +198,7 @@ std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const
 | Provider | `sampleTime` | `arrivalTime` |
 |---|---|---|
 | CAN | The frame's kernel receive timestamp, converted to the steady clock (below); one clock read per frame right after `recvmsg()` returns if there isn't one. Shared by every channel decoded from the frame | One clock read per frame, right after `recvmsg()` returns |
-| CSV (replay and raydash playback) | Row time after a fixed epoch (`sampleTimeOf()`), shared by every channel from the row. Playback `rate`/`skip` don't scale it, so durations between samples are log durations; `reset()` moves the epoch on so replayed rows never reuse a sample time | `data::now()` when the row is played: the same as the sample time in `rayreplay`, the real clock in raydash playback |
+| CSV (replay and raydash playback) | Row time after a fixed epoch (`sampleTimeOf()`), shared by every channel from the row. Columns in a `sampleGroups` entry keep the time of the row the group last changed on, since a fixed-rate log repeats each value until the next measurement. Playback `rate`/`skip` don't scale it, so durations between samples are log durations; `reset()` moves the epoch on so replayed rows never reuse a sample time | `data::now()` when the row is played: the same as the sample time in `rayreplay`, the real clock in raydash playback |
 | gpsd | One clock read per report, shared by every channel from it. Stage 5 narrows this to *new fix* reports and adds `gps.time` | Same |
 | Network | One clock read per publish cycle (one `seq`), shared by every channel from it however many datagrams the cycle was split into | `data::now()` per datagram |
 | Builtin, lm-sensors, accumulators, lap-timer outputs | `set(value)`: `data::now()` | `data::now()` |
@@ -313,6 +313,11 @@ changes behaviour until stage 4.
 
    Both timers improve even before stage 5, since interpolating between samples on arrival time
    already beats frame time.
+   Also needed for the race-log validation: CSV `sampleGroups`. The logger wrote the held GPS
+   position on every 50 Hz row, so in replay every row would look like a new fix -- exactly the
+   frame-based behaviour stage 4 removes. Grouping each source's GPS columns makes repeats replay
+   as held values.
+
    Prerequisite, done first as its own commit: gpsd and network providers stamp one time per
    report / publish cycle. Without it their lat and lon never read consistently, and stage 4
    would leave a gpsd- or network-fed timer with no position at all.

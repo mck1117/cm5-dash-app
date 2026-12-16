@@ -2,6 +2,7 @@
 
 #include "ui/layout.h"
 
+#include <algorithm>
 #include <optional>
 #include <set>
 
@@ -544,6 +545,22 @@ void checkCsvProvider(const nlohmann::json& csv, const std::string& path, Valida
     if (csv.contains("skipFields") && !csv.at("skipFields").is_array())
     {
         r.errors.push_back(path + ".skipFields: must be an array");
+    }
+
+    // CsvChannelProvider::fromConfig() reads each group as an array of strings
+    if (csv.contains("sampleGroups"))
+    {
+        const auto& groups = csv.at("sampleGroups");
+        bool ok = groups.is_array();
+        for (size_t i = 0; ok && i < groups.size(); ++i)
+        {
+            ok = groups[i].is_array() &&
+                 std::all_of(groups[i].begin(), groups[i].end(), [](const auto& n) { return n.is_string(); });
+        }
+        if (!ok)
+        {
+            r.errors.push_back(path + ".sampleGroups: must be an array of arrays of column names");
+        }
     }
 }
 

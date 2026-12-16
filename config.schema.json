@@ -213,8 +213,20 @@
               "items": {
                 "type": "string"
               }
+            },
+            "sampleGroups": {
+              "description": "Sets of columns that were measured together, e.g. one GPS fix's latitude, longitude and speed. A log written at a fixed rate repeats each value on every row until the next measurement; within a group, the sample time only advances on rows where at least one of its columns changed, so repeated rows replay as a held value rather than a new one. Columns in no group get every row's time. Unknown names are ignored with a warning.",
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
             }
-          }        },
+          }
+        },
         "net": {
           "description": "Channels received over the local network from another raydash instance's \"broadcast\" publisher. The channel list is fixed at construction from the publisher's metadata; if the publisher's list later changes, the dash rebuilds itself. See docs/network_channels.md.",
           "type": "object",
