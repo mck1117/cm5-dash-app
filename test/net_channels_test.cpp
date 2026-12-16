@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <array>
 #include <chrono>
 #include <functional>
 #include <mutex>
@@ -160,6 +161,43 @@ TEST(NetChannelsTest, ValuesArriveAndTrackTheSource)
 
     rpm->set(6200);
     EXPECT_TRUE(waitFor([&] { return received->get() == 6200.0; }));
+}
+
+// One publish cycle is one measurement, however many datagrams it's split into: channels from
+// different slices of it still share a sample time, so a lat/lon pair a long channel list puts in
+// different datagrams reads consistently.
+TEST(NetChannelsTest, ChannelsFromOnePublishCycleShareSampleTime)
+{
+    const uint16_t port = freePort();
+
+    // Enough channels that one cycle can't fit in a single default-size datagram
+    TestChannelProvider source;
+    auto* lat = source.addChannel("lat", "deg", 60000, 7);
+    for (int i = 0; i < 400; ++i)
+    {
+        source.addChannel("filler" + std::to_string(i), "", 60000, 0)->set(i);
+    }
+    auto* lon = source.addChannel("lon", "deg", 60000, 7);
+    lat->set(47.25);
+    lon->set(-123.1);
+
+    net::ChannelPublisher publisher(source, loopbackPublisher(port));
+    net::NetworkChannelProvider receiver(receiverOn(port));
+
+    const data::Channel* rxLat = receiver.getChannel("lat");
+    const data::Channel* rxLon = receiver.getChannel("lon");
+    ASSERT_NE(rxLat, nullptr);
+    ASSERT_NE(rxLon, nullptr);
+
+    std::optional<std::array<data::Sample, 2>> r;
+    ASSERT_TRUE(waitFor(
+        [&]
+        {
+            r = data::readConsistent<2>({rxLat, rxLon});
+            return r.has_value();
+        }));
+    EXPECT_DOUBLE_EQ((*r)[0].value, 47.25);
+    EXPECT_DOUBLE_EQ((*r)[1].value, -123.1);
 }
 
 // A channel the publisher has no reading for is sent as an explicit "nothing", so the receiver

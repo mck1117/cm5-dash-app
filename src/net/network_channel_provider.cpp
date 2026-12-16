@@ -254,6 +254,15 @@ void NetworkChannelProvider::onData(const DataFrame& frame)
         return; // reordered in flight, and we already have newer values than these
     }
 
+    // A publish cycle is one measurement, and may arrive as several slices sharing its seq: every
+    // value from it gets the sample time of its first slice, so channels from different slices
+    // still read consistently (data::readConsistent()).
+    const auto now = data::now();
+    if (!haveSeq_ || frame.seq != lastSeq_)
+    {
+        seqSampleTime_ = now;
+    }
+
     lastSeq_ = frame.seq;
     haveSeq_ = true;
 
@@ -267,7 +276,7 @@ void NetworkChannelProvider::onData(const DataFrame& frame)
 
         if (frame.values[i])
         {
-            byIndex_[slot]->set(*frame.values[i]);
+            byIndex_[slot]->set(*frame.values[i], seqSampleTime_, now);
         }
         else
         {

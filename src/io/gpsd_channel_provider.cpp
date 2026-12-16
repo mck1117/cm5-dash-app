@@ -75,38 +75,46 @@ void GpsdChannelProvider::readLoop()
             return;
         }
 
+        // One gpsd report is one measurement: every channel set from it shares one sample time, so
+        // latitude and longitude read consistently (data::readConsistent()).
+        const auto now = data::now();
+        auto set = [now](data::TimeoutChannel* channel, double value)
+        {
+            channel->set(value, now, now);
+        };
+
         int fixMode = data->fix.mode;
-        mode_->set(fixMode);
+        set(mode_, fixMode);
 
         // gpsd sends several SKY sentences per cycle; only some carry satellite counts, and the
         // rest zero out satellites_used rather than leaving it at its last value, so this has to
         // be gated on the SATELLITE_SET bit or the channel flickers between the real count and 0.
         if (data->set & SATELLITE_SET)
         {
-            satellites_->set(data->satellites_used);
+            set(satellites_, data->satellites_used);
         }
 
         if (fixMode >= MODE_2D)
         {
             if (std::isfinite(data->fix.latitude))
             {
-                latitude_->set(data->fix.latitude);
+                set(latitude_, data->fix.latitude);
             }
             if (std::isfinite(data->fix.longitude))
             {
-                longitude_->set(data->fix.longitude);
+                set(longitude_, data->fix.longitude);
             }
             if (std::isfinite(data->fix.speed))
             {
-                speed_->set(data->fix.speed * MPS_TO_KPH);
+                set(speed_, data->fix.speed * MPS_TO_KPH);
             }
             if (std::isfinite(data->fix.track))
             {
-                heading_->set(data->fix.track);
+                set(heading_, data->fix.track);
             }
             if (std::isfinite(data->fix.eph))
             {
-                eph_->set(data->fix.eph);
+                set(eph_, data->fix.eph);
             }
         }
 
@@ -114,7 +122,7 @@ void GpsdChannelProvider::readLoop()
         {
             if (std::isfinite(data->fix.altMSL))
             {
-                altitude_->set(data->fix.altMSL);
+                set(altitude_, data->fix.altMSL);
             }
         }
     }

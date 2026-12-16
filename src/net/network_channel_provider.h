@@ -92,6 +92,10 @@ private:
     uint64_t lastSeq_ = 0;
     bool haveSeq_ = false;
 
+    // The sample time every value from the current publish cycle (one seq, however many
+    // datagrams it was split into) is set with: one cycle is one measurement.
+    data::Clock::time_point seqSampleTime_{};
+
     std::atomic<bool> epochChanged_{false};
     std::atomic<bool> running_{false};
     std::thread thread_;

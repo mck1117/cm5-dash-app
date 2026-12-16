@@ -199,8 +199,9 @@ std::optional<std::array<Sample, N>> data::readConsistent(const std::array<const
 |---|---|---|
 | CAN | The frame's kernel receive timestamp, converted to the steady clock (below); one clock read per frame right after `recvmsg()` returns if there isn't one. Shared by every channel decoded from the frame | One clock read per frame, right after `recvmsg()` returns |
 | CSV (replay and raydash playback) | Row time after a fixed epoch (`sampleTimeOf()`), shared by every channel from the row. Playback `rate`/`skip` don't scale it, so durations between samples are log durations; `reset()` moves the epoch on so replayed rows never reuse a sample time | `data::now()` when the row is played: the same as the sample time in `rayreplay`, the real clock in raydash playback |
-| gpsd | One clock read per *new fix* report, shared by every channel from it, including `gps.time` | Same |
-| Builtin, lm-sensors, accumulators, lap-timer outputs, network | `set(value)`: `data::now()` | `data::now()` |
+| gpsd | One clock read per report, shared by every channel from it. Stage 5 narrows this to *new fix* reports and adds `gps.time` | Same |
+| Network | One clock read per publish cycle (one `seq`), shared by every channel from it however many datagrams the cycle was split into | `data::now()` per datagram |
+| Builtin, lm-sensors, accumulators, lap-timer outputs | `set(value)`: `data::now()` | `data::now()` |
 
 CAN kernel receive timestamps (`recvmsg` + `SO_TIMESTAMPNS`) are on `CLOCK_REALTIME`, so each is
 converted immediately (`CanChannelProvider::kernelToSteady()`): `steady_now − (system_now −
@@ -312,7 +313,10 @@ changes behaviour until stage 4.
 
    Both timers improve even before stage 5, since interpolating between samples on arrival time
    already beats frame time.
-5. **gpsd provider:** set channels only on new fixes, one timestamp per report, the `gps.time`
+   Prerequisite, done first as its own commit: gpsd and network providers stamp one time per
+   report / publish cycle. Without it their lat and lon never read consistently, and stage 4
+   would leave a gpsd- or network-fed timer with no position at all.
+5. **gpsd provider:** set channels only on new fixes, the `gps.time`
    channel, and make `readLoop()` reconnect instead of giving up for good. Then set
    `"timeChannel": "gps.time"` on `lap` in `volvo.json`. Old logs have no `gps.time`, so this
    part can only be replayed on new logs; the logger records every channel, so new logs will
