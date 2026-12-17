@@ -32,6 +32,7 @@ target_sources(libraydash
         ui/layout.cpp
         ui/page.cpp
         ui/pager.cpp
+        ui/qr.cpp
         ui/secondary_viewport.cpp
         ui/text.cpp
         ui/gauges/annunciator_panel.cpp
@@ -57,9 +58,15 @@ set(RAYDASH_SOURCE_ASSETS_DIR "${CMAKE_SOURCE_DIR}/assets")
 configure_file(resources/resources_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/resources_config.h" @ONLY)
 target_include_directories(libraydash PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
+# The status page shows the web page's address only when the package has one (web/CMakeLists.txt)
+if(RAYDASH_WEB_ENABLED)
+    target_compile_definitions(libraydash PRIVATE RAYDASH_WEB_INTERFACE)
+endif()
+
 target_link_libraries(libraydash
     PRIVATE
         common
+        qrcodegen
     PUBLIC
         raylib
         nlohmann_json::nlohmann_json

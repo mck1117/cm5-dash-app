@@ -115,3 +115,37 @@ TEST(StatusLinesTest, SaysWhatIsMissing)
     ASSERT_NE(find(lines, "Log disk"), nullptr);
     EXPECT_EQ(find(lines, "Log disk")->value, "not logging");
 }
+
+TEST(StatusQrCodesTest, JoinThenOpen)
+{
+    const auto codes = ui::statusQrCodes(fullStatus(), true);
+
+    ASSERT_EQ(codes.size(), 2u);
+    EXPECT_EQ(codes[0].caption, "Join Wi-Fi");
+    EXPECT_EQ(codes[0].text, "WIFI:T:WPA;S:raydash;P:abcdefgh;;");
+    EXPECT_EQ(codes[1].caption, "Open dash page");
+    EXPECT_EQ(codes[1].text, "http://10.42.0.1/");
+}
+
+TEST(StatusQrCodesTest, OnlyWhatThereIs)
+{
+    auto status = fullStatus();
+    status.accessPoint.reset();
+
+    // No web interface built: no page to open either
+    EXPECT_TRUE(ui::statusQrCodes(status, false).empty());
+
+    const auto codes = ui::statusQrCodes(status, true);
+    ASSERT_EQ(codes.size(), 1u);
+    EXPECT_EQ(codes[0].caption, "Open dash page");
+}
+
+TEST(StatusLinesTest, WebPageLineOnlyWithTheWebInterface)
+{
+    const auto with = ui::statusLines(fullStatus(), true);
+    ASSERT_NE(find(with, "Web page"), nullptr);
+    EXPECT_EQ(find(with, "Web page")->value, "http://10.42.0.1/");
+
+    const auto without = ui::statusLines(fullStatus(), false);
+    EXPECT_EQ(find(without, "Web page"), nullptr);
+}

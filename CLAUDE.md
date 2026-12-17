@@ -217,6 +217,11 @@ changes anything, and it's CSRF-safe because the server never answers CORS prefl
      configured `log.rate`), so `buildDashState()` builds the logger before the pager. The rest is
      read from the OS, not channels (`sysinfo::capture()`), once a second while drawn. The access point comes from
      `/data/wifi-ap.conf` (`ssid=`/`psk=` lines), written at boot by `cm5-dash-os`'s `dash-wifi-ap`.
+     Down the right-hand side, QR codes (`statusQrCodes()`, drawn by `ui/qr.h` over the vendored
+     `third_party/qrcodegen`): one to join the access point (`WIFI:T:WPA;S:...;P:...;;`), and,
+     when the package has the web interface (`RAYDASH_WEB_INTERFACE`, defined from
+     `RAYDASH_WEB_ENABLED`), one to open its page, at wlan0's address (the network the first code
+     joins) or else the first address. The page's address is also a text line.
    - `Pager` always appends two extra pages after the configured ones: a full-page `StatusPanel`,
      then a full-page `ChannelTable` debug view. They are not configurable, so page indices in
      `pages` are unaffected, but the page count (and therefore selector clamping and next/prev
@@ -504,6 +509,9 @@ Detailed design docs live in `docs/`; read the relevant one before changing that
 - **raylib**: Graphics library (git submodule)
 - **nlohmann/json**: JSON parsing (git submodule)
 - **libsensors-cpp**: C++ wrapper for lm-sensors (git submodule; built statically by the top-level CMakeLists.txt)
+- **qrcodegen**: Project Nayuki's QR code generator (vendored in `third_party/qrcodegen/`, two files,
+  unmodified; its README has the upstream commit). Built without the project's warning flags
+  and used only through `src/ui/qr.h`
 
 ## File Structure
 
@@ -547,6 +555,7 @@ src/
     ├── layout.*             - Resolves a container tree into gauge rects (pure, no drawing)
     ├── drawable.h           - Base interface for renderable objects
     ├── colors.*             - Raylib colour lookup by name, for colours set in config
+    ├── qr.*                 - QR codes: encoding (qrcodegen) and drawing
     └── gauges/
         ├── digital_gauge.*  - Numeric display
         ├── bargraph.*       - Bar graph display
@@ -557,6 +566,7 @@ src/
         └── formatter.h      - Number formatting (decimal vs time)
 assets/{configs,fonts,tracks}/ - Resources, installed to /usr/share/raydash
 web/                           - The web interface: app/ (React page), server/ (Node), shared/ (API types)
+third_party/qrcodegen/         - Vendored QR code generator
 packaging/                     - dash.service, raydash-web.service, /etc/default/raydash, tmpfiles, maintainer scripts
 cmake/                         - aarch64-rpi.cmake (cross toolchain), packaging.cmake (CPack)
 ```

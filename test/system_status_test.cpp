@@ -97,6 +97,28 @@ TEST(FormatDurationTest, LargestUnitAboveOne)
     EXPECT_EQ(sysinfo::formatDuration(-1), "0 s");
 }
 
+TEST(WifiQrPayloadTest, WpaNetwork)
+{
+    EXPECT_EQ(sysinfo::wifiQrPayload({"raydash-q4mb", "vjefixsn"}), "WIFI:T:WPA;S:raydash-q4mb;P:vjefixsn;;");
+}
+
+TEST(WifiQrPayloadTest, ReservedCharactersEscaped)
+{
+    EXPECT_EQ(sysinfo::wifiQrPayload({"pit;lane:1", R"(a\b,"c")"}), R"(WIFI:T:WPA;S:pit\;lane\:1;P:a\\b\,\"c\";;)");
+}
+
+TEST(WifiQrPayloadTest, NoPasswordIsOpen)
+{
+    EXPECT_EQ(sysinfo::wifiQrPayload({"raydash-q4mb", ""}), "WIFI:T:nopass;S:raydash-q4mb;;");
+}
+
+TEST(WebPageUrlTest, PrefersTheAccessPoint)
+{
+    EXPECT_EQ(sysinfo::webPageUrl({{"eth0", "192.168.1.20"}, {"wlan0", "10.42.0.1"}}), "http://10.42.0.1/");
+    EXPECT_EQ(sysinfo::webPageUrl({{"eth0", "192.168.1.20"}, {"usb0", "172.16.0.2"}}), "http://192.168.1.20/");
+    EXPECT_FALSE(sysinfo::webPageUrl({}).has_value());
+}
+
 TEST(CaptureTest, ReadsTheAccessPointFileItIsGiven)
 {
     const auto file = std::filesystem::temp_directory_path() / "raydash-status-test-wifi-ap.conf";

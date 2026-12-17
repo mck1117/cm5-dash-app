@@ -53,6 +53,15 @@ std::optional<AccessPoint> readAccessPoint(const std::filesystem::path& file);
 // nearest existing ancestor, which is where it will be created.
 std::optional<DiskUsage> diskUsage(const std::filesystem::path& path);
 
+// What a phone's camera reads to join a Wi-Fi network: WIFI:T:WPA;S:<ssid>;P:<psk>;; with the
+// characters that format reserves (\ ; , : ") escaped. No password is an open network (T:nopass).
+std::string wifiQrPayload(const AccessPoint& ap);
+
+// The address of the dash's web page for someone on its network: the access point's own address
+// (wlan0) when there is one, as that's the network the Wi-Fi QR code joins; else the first
+// address. nullopt with no address at all.
+std::optional<std::string> webPageUrl(const std::vector<net::InterfaceAddress>& addresses);
+
 // "512 B", "1.4 MB", "28.9 GB": decimal units, as disk sizes are sold.
 std::string formatBytes(std::uint64_t bytes);
 

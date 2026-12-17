@@ -3,6 +3,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <format>
 #include <fstream>
@@ -136,6 +137,41 @@ std::string formatBytes(std::uint64_t bytes)
     // 3 significant figures, near enough: "1.43 GB", "14.3 GB", "143 GB".
     const int digits = value < 10.0 ? 2 : value < 100.0 ? 1 : 0;
     return std::format("{:.{}f} {}", value, digits, units[unit]);
+}
+
+std::string wifiQrPayload(const AccessPoint& ap)
+{
+    const auto escape = [](const std::string& s)
+    {
+        std::string out;
+        for (char c : s)
+        {
+            if (c == '\\' || c == ';' || c == ',' || c == ':' || c == '"')
+            {
+                out += '\\';
+            }
+            out += c;
+        }
+        return out;
+    };
+
+    if (ap.psk.empty())
+    {
+        return std::format("WIFI:T:nopass;S:{};;", escape(ap.ssid));
+    }
+    return std::format("WIFI:T:WPA;S:{};P:{};;", escape(ap.ssid), escape(ap.psk));
+}
+
+std::optional<std::string> webPageUrl(const std::vector<net::InterfaceAddress>& addresses)
+{
+    if (addresses.empty())
+    {
+        return std::nullopt;
+    }
+
+    const auto ap = std::find_if(
+        addresses.begin(), addresses.end(), [](const net::InterfaceAddress& a) { return a.name == "wlan0"; });
+    return std::format("http://{}/", (ap != addresses.end() ? *ap : addresses.front()).address);
 }
 
 std::string formatDuration(double seconds)

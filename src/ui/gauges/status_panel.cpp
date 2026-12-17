@@ -20,12 +20,39 @@ constexpr float kDiskCriticalFraction = 0.95f;
 
 constexpr Color kBarBackground = {48, 48, 48, 255};
 
+constexpr float kQrPadding = 16.0f;
+constexpr float kQrCaptionSize = 26.0f;
+constexpr float kQrMaxWidthFraction = 0.3f; // of the panel: the text needs the rest
+
+// Built with the web interface (RAYDASH_WEB, src/CMakeLists.txt), so there's a page to point at
+#ifdef RAYDASH_WEB_INTERFACE
+constexpr bool kWebInterface = true;
+#else
+constexpr bool kWebInterface = false;
+#endif
+
 } // anonymous namespace
 
 namespace ui
 {
 
-std::vector<StatusLine> statusLines(const sysinfo::SystemStatus& status)
+std::vector<StatusQrCode> statusQrCodes(const sysinfo::SystemStatus& status, bool webPage)
+{
+    std::vector<StatusQrCode> codes;
+
+    if (status.accessPoint)
+    {
+        codes.push_back({"Join Wi-Fi", sysinfo::wifiQrPayload(*status.accessPoint)});
+    }
+    if (const auto url = sysinfo::webPageUrl(status.addresses); webPage && url)
+    {
+        codes.push_back({"Open dash page", *url});
+    }
+
+    return codes;
+}
+
+std::vector<StatusLine> statusLines(const sysinfo::SystemStatus& status, bool webPage)
 {
     std::vector<StatusLine> lines;
 
@@ -38,6 +65,11 @@ std::vector<StatusLine> statusLines(const sysinfo::SystemStatus& status)
     else
     {
         lines.push_back({"Wi-Fi", "no access point", GRAY, std::nullopt});
+    }
+
+    if (const auto url = sysinfo::webPageUrl(status.addresses); webPage && url)
+    {
+        lines.push_back({"Web page", *url, SKYBLUE, std::nullopt});
     }
 
     if (status.hostname.empty())
@@ -110,17 +142,76 @@ StatusPanel::StatusPanel(const logging::Logger* logger,
 {
 }
 
+void StatusPanel::refresh() const
+{
+    auto status = sysinfo::capture(logger_ ? logger_->logDir() : std::filesystem::path{}, accessPointFile_);
+    if (logger_)
+    {
+        status.logBytesPerSecond = logger_->estimatedBytesPerSecond();
+    }
+    lines_ = statusLines(status, kWebInterface);
+
+    std::vector<EncodedQr> codes;
+    for (auto& code : statusQrCodes(status, kWebInterface))
+    {
+        const auto cached = std::find_if(
+            qrCodes_.begin(), qrCodes_.end(), [&](const EncodedQr& q) { return q.code.text == code.text; });
+        auto matrix = cached != qrCodes_.end() ? cached->matrix : qr::encode(code.text);
+        codes.push_back({std::move(code), std::move(matrix)});
+    }
+    qrCodes_ = std::move(codes);
+}
+
+float StatusPanel::drawQrCodes() const
+{
+    if (qrCodes_.empty())
+    {
+        return 0.0f;
+    }
+
+    // Stacked down the right-hand side, as large as the height allows, captioned underneath
+    const float count = static_cast<float>(qrCodes_.size());
+    const float blockHeight = (size_.y - kQrPadding * (count + 1.0f)) / count;
+    const float side = std::min(blockHeight - kQrCaptionSize * 1.4f, size_.x * kQrMaxWidthFraction);
+    if (side <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    const float columnWidth = side + 2.0f * kQrPadding;
+    const float x = position_.x + size_.x - columnWidth + kQrPadding;
+
+    for (size_t i = 0; i < qrCodes_.size(); i++)
+    {
+        const float top = position_.y + kQrPadding + static_cast<float>(i) * (blockHeight + kQrPadding);
+        const auto& [code, matrix] = qrCodes_[i];
+
+        Rectangle drawn = {x, top, side, side};
+        if (matrix)
+        {
+            drawn = qr::draw(*matrix, {x, top, side, side});
+        }
+        else
+        {
+            DrawRectangleLinesEx(drawn, 2.0f, GRAY);
+        }
+
+        const float captionWidth = ui::text::measure(code.caption.c_str(), kQrCaptionSize);
+        ui::text::draw(code.caption.c_str(),
+                       {drawn.x + (drawn.width - captionWidth) / 2.0f, drawn.y + drawn.height + kQrCaptionSize * 0.3f},
+                       kQrCaptionSize,
+                       LIGHTGRAY);
+    }
+
+    return columnWidth;
+}
+
 void StatusPanel::draw() const
 {
     const auto now = std::chrono::steady_clock::now();
     if (!refreshedAt_ || now - *refreshedAt_ >= kRefreshInterval)
     {
-        auto status = sysinfo::capture(logger_ ? logger_->logDir() : std::filesystem::path{}, accessPointFile_);
-        if (logger_)
-        {
-            status.logBytesPerSecond = logger_->estimatedBytesPerSecond();
-        }
-        lines_ = statusLines(status);
+        refresh();
         refreshedAt_ = now;
     }
 
@@ -128,6 +219,8 @@ void StatusPanel::draw() const
     {
         return;
     }
+
+    const float textWidth = size_.x - drawQrCodes();
 
     const float rowHeight = std::min(size_.y / static_cast<float>(lines_.size()), kMaxFontSize * kLineSpacing);
     const float fontSize = rowHeight / kLineSpacing;
@@ -140,7 +233,7 @@ void StatusPanel::draw() const
 
     for (size_t i = 0; i < lines_.size(); i++)
     {
-        const Rectangle row = {position_.x, position_.y + static_cast<float>(i) * rowHeight, size_.x, rowHeight};
+        const Rectangle row = {position_.x, position_.y + static_cast<float>(i) * rowHeight, textWidth, rowHeight};
         drawLine(lines_[i], row, labelWidth, fontSize);
     }
 }

@@ -16,6 +16,7 @@ target_sources(raydash_test
         net_protocol_test.cpp
         page_test.cpp
         pager_test.cpp
+        qr_test.cpp
         resources_test.cpp
         rollover_accumulator_test.cpp
         shift_lights_test.cpp
