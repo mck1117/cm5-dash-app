@@ -87,7 +87,20 @@ Logger::~Logger()
 
 void Logger::openAndWriteHeader()
 {
+    // A fresh image has no log directory until something makes one: the config's log.dir is the
+    // only place that says where it is, so the logger creates it.
+    std::error_code ec;
+    std::filesystem::create_directories(logDir_, ec);
+    if (ec)
+    {
+        std::cerr << std::format("Couldn't create log directory {}: {}", logDir_.string(), ec.message()) << std::endl;
+    }
+
     logFile_.open(path_, std::ios::trunc | std::ios::out | std::ios::binary);
+    if (!logFile_.is_open())
+    {
+        std::cerr << std::format("Couldn't open log file {}: nothing will be logged", path_) << std::endl;
+    }
     writeHeader();
 }
 

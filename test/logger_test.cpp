@@ -675,3 +675,28 @@ TEST_F(LoggerTest, ThreadedRateEstimateIsRowSizeTimesRate)
     ASSERT_TRUE(logger.estimatedBytesPerSecond().has_value());
     EXPECT_DOUBLE_EQ(*logger.estimatedBytesPerSecond(), 4.0 * 50.0);
 }
+
+// =============================================================================
+// Log directory
+// =============================================================================
+
+TEST_F(LoggerTest, CreatesAMissingLogDirectory)
+{
+    ControllableChannelProvider provider;
+    provider.addChannel("speed", "km/h", 0)->set(100.0);
+
+    const auto nested = tempDir_ / "not" / "there" / "yet";
+    std::string path;
+    {
+        Logger logger(provider, nested.string());
+        logger.step();
+        path = logger.path();
+    }
+
+    ASSERT_TRUE(std::filesystem::is_directory(nested));
+    EXPECT_EQ(std::filesystem::path(path).parent_path(), nested);
+
+    const auto lines = getLines(readFile(path));
+    ASSERT_GE(lines.size(), 3u); // name and unit headers, then the row
+    EXPECT_EQ(lines[2], "100");
+}
