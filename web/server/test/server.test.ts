@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,6 +9,7 @@ import { findConfig, readDashConfig } from "../src/dashConfig.ts";
 import { parseJsonc } from "../src/jsonc.ts";
 import { deleteLog, isLogName, listLogs, parseRange, RECORDING_WINDOW_MS } from "../src/logs.ts";
 import { acceptsGzip } from "../src/staticFiles.ts";
+import { deleteTrack, isTrackName, listTracks, reloadIfUsed, saveTrack } from "../src/tracks.ts";
 import { diskUsage, ipv4Addresses, parseAccessPoint } from "../src/status.ts";
 
 test("jsonc: comments stripped, strings left alone", () => {
@@ -192,4 +193,43 @@ test("config reset: replaced with the packaged default, untouched without one", 
     writeFileSync(path.join(dir, "configs/default.json"), "// stub\n{}");
     assert.equal((await resetConfig(file, [dir])).status, 204);
     assert.equal(readFileSync(file, "utf8"), "// stub\n{}");
+});
+
+test("track names: .csv files below the track directory, nothing outside it", () => {
+    for (const good of ["ridge.csv", "ridge_new/ridge.csv", "Thunderhill West.csv"]) {
+        assert.ok(isTrackName(good), good);
+    }
+    for (const bad of ["../x.csv", "a/../x.csv", "/etc/x.csv", "a//x.csv", ".hidden.csv", "a\\x.csv", "x.json", "", 'a"b.csv']) {
+        assert.ok(!isTrackName(bad), bad);
+    }
+});
+
+test("tracks: upload, list, delete", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "raydash-web-tracks-"));
+    const track = Buffer.from("47.25,-123.19\n47.26,-123.18\n");
+
+    assert.equal((await saveTrack(dir, "b.csv", track)).status, 204);
+    assert.equal((await saveTrack(dir, "a/nested.csv", track)).status, 204);
+    assert.equal((await saveTrack(dir, "junk.csv", Buffer.from("hello"))).status, 400);
+    assert.equal((await saveTrack(dir, "../out.csv", track)).status, 400);
+    assert.equal((await saveTrack(dir, "big.csv", null)).status, 413);
+    assert.deepEqual(
+        (await listTracks(dir)).map((t) => t.name),
+        ["a/nested.csv", "b.csv"],
+    );
+
+    assert.equal((await deleteTrack(dir, "b.csv")).status, 204);
+    assert.equal((await deleteTrack(dir, "b.csv")).status, 404);
+    assert.deepEqual(await listTracks(path.join(dir, "missing")), []);
+});
+
+test("tracks: uploading one the config uses touches the config", async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "raydash-web-tracks-")), "config.json");
+    const when = new Date("2040-01-01T00:00:00Z");
+
+    writeFileSync(file, `{"lap_timer": [{"trackPath": "used.csv"}]} // comment`);
+    await reloadIfUsed(file, "other.csv", when);
+    assert.notEqual(statSync(file).mtimeMs, when.getTime());
+    await reloadIfUsed(file, "used.csv", when);
+    assert.equal(statSync(file).mtimeMs, when.getTime());
 });

@@ -111,14 +111,15 @@ Vite, and a Node server in TypeScript using only Node's built-ins, bundled by es
 `server.js`. Nothing is installed from npm on the Pi: the package installs `server.js`
 (`/usr/lib/raydash/web/`) and the built page (`/usr/share/raydash/web/`), and depends on Debian's
 `nodejs` (20, trixie's; `build.mjs` targets it). The MVP: status (the same as the dash's status
-page, plus `dash.service`'s state), config download, upload and reset to default (`/api/config`), and log downloads
-and deletes. A log downloads as a `.zip`
+page, plus `dash.service`'s state), config download, upload and reset to default (`/api/config`), the uploaded tracks in
+`/data/raydash/tracks` (`/api/tracks`: list, download, upload, delete; uploading one the config
+uses touches the config, since that's what makes raydash reload), and log downloads and deletes. A log downloads as a `.zip`
 (`?zip`), compressed as it's sent (`web/server/src/zip.ts`: one entry, a data descriptor since
 the sizes aren't known up front, Zip64 past 4 GB; deflate level 1, which the Pi does at ~70 MB/s,
 so the network rather than the CPU stays the limit), or raw, which resumes (Range) on flaky Wi-Fi.
 `build.mjs` leaves a `.gz` of each of the page's text files, sent when the browser takes gzip.
 The service runs at `Nice=10`, below the dash. The log being recorded (written to in the last 10 s, by the server's clock) can't be
-deleted: the logger would keep writing into the unlinked file. DELETE (a log, or the config to reset it) and PUT (the config)
+deleted: the logger would keep writing into the unlinked file. DELETE (a log, a track, or the config to reset it) and PUT (a track, or the config)
 are the only requests that change anything, and they're CSRF-safe because the server never answers CORS preflights.
 
 - `web/shared/api.ts` is the contract between page and server.

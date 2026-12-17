@@ -141,6 +141,10 @@ td.actions {
     gap: 0.5rem;
 }
 
+.buttons.below {
+    margin-top: 0.75rem;
+}
+
 button,
 a.button {
     text-decoration: none;

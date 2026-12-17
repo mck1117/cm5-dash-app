@@ -37,6 +37,17 @@ export interface LogFile {
     recording: boolean;
 }
 
+// A track in the override directory
+export interface TrackFile {
+    name: string; // what a config's trackPath says to use it
+    sizeBytes: number;
+    modified: string; // ISO 8601
+}
+
+export interface TrackList {
+    tracks: TrackFile[]; // by name
+}
+
 // What a failed request says, as JSON, for the page to show
 export interface ApiError {
     error: string;

@@ -9,6 +9,7 @@ export interface Settings {
     wwwDir: string; // the built page
     resourceRoots: string[]; // as raydash searches them
     configValue: string; // RAYDASH_CONFIG
+    trackDir: string | null; // where uploaded tracks go: the override directory's tracks/
     logDirOverride: string | null; // RAYDASH_WEB_LOG_DIR, for development
     accessPointFile: string;
     version: string;
@@ -48,6 +49,7 @@ export function settingsFromEnv(env: NodeJS.ProcessEnv, serverDir: string): Sett
         wwwDir: env.RAYDASH_WEB_ROOT ?? path.join(shareDir, "web"),
         resourceRoots: roots,
         configValue: env.RAYDASH_CONFIG ?? "",
+        trackDir: env.RAYDASH_OVERRIDE_DIR ? path.join(env.RAYDASH_OVERRIDE_DIR, "tracks") : null,
         logDirOverride: env.RAYDASH_WEB_LOG_DIR ?? null,
         accessPointFile: env.RAYDASH_WIFI_AP_FILE ?? "/data/wifi-ap.conf",
         version: version(serverDir),

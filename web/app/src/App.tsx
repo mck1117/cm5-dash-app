@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
 
-import type { ApiError, LogFile, LogList, Status } from "../../shared/api.ts";
+import type { ApiError, LogFile, LogList, Status, TrackFile, TrackList } from "../../shared/api.ts";
 import { formatBytes, formatDate } from "./format.ts";
 import { usePolling } from "./usePolling.ts";
 
 export function App() {
     const status = usePolling<Status>("/api/status", 2000);
     const logs = usePolling<LogList>("/api/logs", 5000);
+    const tracks = usePolling<TrackList>("/api/tracks", 5000);
 
     return (
         <main>
@@ -17,6 +18,7 @@ export function App() {
             </header>
             {status.data ? <StatusCard status={status.data} /> : <section className="card">Loading…</section>}
             <ConfigCard onChanged={status.refresh} />
+            <TracksCard tracks={tracks.data} onChanged={tracks.refresh} />
             <LogsCard logs={logs.data} onChanged={logs.refresh} />
         </main>
     );
@@ -141,6 +143,90 @@ function ConfigCard({ onChanged }: { onChanged: () => void }) {
                 />
             </div>
             {result && <p className={result.ok ? "muted" : "problem"}>{result.message}</p>}
+        </section>
+    );
+}
+
+const trackUrl = (name: string) => `/api/tracks/${encodeURIComponent(name)}`;
+
+function TracksCard({ tracks, onChanged }: { tracks: TrackList | null; onChanged: () => void }) {
+    const input = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const request = async (name: string, init: RequestInit) => {
+        setBusy(true);
+        setError(null);
+        try {
+            const res = await fetch(trackUrl(name), init);
+            if (!res.ok) {
+                const body = (await res.json().catch(() => null)) as ApiError | null;
+                setError(body?.error ?? `${res.status} ${res.statusText}`);
+            }
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+            onChanged();
+        }
+    };
+
+    const upload = (file: File) => {
+        const exists = tracks?.tracks.some((t) => t.name === file.name);
+        if (exists && !window.confirm(`Replace ${file.name}?`)) return;
+        void request(file.name, { method: "PUT", body: file });
+    };
+
+    const remove = (track: TrackFile) => {
+        if (!window.confirm(`Delete ${track.name}?\n\nThis can't be undone.`)) return;
+        void request(track.name, { method: "DELETE" });
+    };
+
+    return (
+        <section className="card">
+            <h2>Tracks</h2>
+            {error && <p className="problem">{error}</p>}
+            {!tracks ? (
+                <p>Loading…</p>
+            ) : tracks.tracks.length === 0 ? (
+                <p className="muted">No uploaded tracks.</p>
+            ) : (
+                <table>
+                    <tbody>
+                        {tracks.tracks.map((track) => (
+                            <tr key={track.name}>
+                                <td>
+                                    <a href={trackUrl(track.name)} download>
+                                        {track.name}
+                                    </a>
+                                </td>
+                                <td className="muted">{formatDate(track.modified)}</td>
+                                <td className="size">{formatBytes(track.sizeBytes)}</td>
+                                <td className="actions">
+                                    <button className="danger" disabled={busy} onClick={() => remove(track)}>
+                                        Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            <div className="buttons below">
+                <button disabled={busy} onClick={() => input.current?.click()}>
+                    Upload
+                </button>
+                <input
+                    ref={input}
+                    type="file"
+                    hidden
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) upload(file);
+                    }}
+                />
+            </div>
         </section>
     );
 }

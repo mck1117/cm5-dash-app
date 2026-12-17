@@ -74,19 +74,10 @@ export async function replaceConfig(file: string | null, body: Buffer | null): P
         return { status: 400, error: "not a config: the top level must be an object" };
     }
 
-    const tmp = path.join(path.dirname(file), `.${path.basename(file)}.upload`);
     try {
-        const handle = await open(tmp, "w", 0o644);
-        try {
-            await handle.writeFile(body);
-            await handle.sync();
-        } finally {
-            await handle.close();
-        }
-        await rename(tmp, file);
+        await writeAtomically(file, body);
         return { status: 204 };
     } catch (e) {
-        await unlink(tmp).catch(() => {});
         const code = (e as NodeJS.ErrnoException).code;
         return { status: 500, error: `couldn't write ${file}: ${code ?? (e as Error).message}` };
     }
@@ -103,4 +94,21 @@ export async function resetConfig(file: string | null, roots: string[]): Promise
         return { status: 500, error: `couldn't read ${source}: ${(e as Error).message}` };
     }
     return replaceConfig(file, body);
+}
+
+export async function writeAtomically(file: string, body: Buffer) {
+    const tmp = path.join(path.dirname(file), `.${path.basename(file)}.upload`);
+    try {
+        const handle = await open(tmp, "w", 0o644);
+        try {
+            await handle.writeFile(body);
+            await handle.sync();
+        } finally {
+            await handle.close();
+        }
+        await rename(tmp, file);
+    } catch (e) {
+        await unlink(tmp).catch(() => {});
+        throw e;
+    }
 }

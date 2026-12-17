@@ -2,13 +2,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ApiError, LogList } from "../../shared/api.ts";
+import type { ApiError, LogList, TrackList } from "../../shared/api.ts";
 import { readBody, replaceConfig, resetConfig, sendConfig } from "./config.ts";
 import { readDashConfig } from "./dashConfig.ts";
 import { deleteLog, listLogs, sendLog, sendLogZip } from "./logs.ts";
 import { settingsFromEnv } from "./settings.ts";
 import { sendStatic } from "./staticFiles.ts";
 import { readStatus } from "./status.ts";
+import { deleteTrack, listTracks, reloadIfUsed, saveTrack, sendTrack } from "./tracks.ts";
 
 const settings = settingsFromEnv(process.env, path.dirname(fileURLToPath(import.meta.url)));
 
@@ -32,18 +33,43 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = url.pathname;
 
-    // DELETE (a log, or the config: a reset) and PUT (the config) are the only changes anything can make. A page on another
+    // DELETE (a log, a track, or the config: a reset) and PUT (a track, or the config) are the only
+    // changes anything can make. A page on another
     // site can't send either here: they aren't "simple" requests, so the browser asks first (CORS preflight, an OPTIONS request),
     // and this server never says yes.
     const isLogFile = route.startsWith("/api/logs/");
     const isConfig = route === "/api/config";
-    const allowed = isLogFile ? ["GET", "HEAD", "DELETE"] : isConfig ? ["GET", "HEAD", "PUT", "DELETE"] : ["GET", "HEAD"];
+    const isTrackFile = route.startsWith("/api/tracks/");
+    const allowed = isLogFile
+        ? ["GET", "HEAD", "DELETE"]
+        : isConfig || isTrackFile
+          ? ["GET", "HEAD", "PUT", "DELETE"]
+          : ["GET", "HEAD"];
     if (!allowed.includes(req.method ?? "")) {
         res.writeHead(405, { Allow: allowed.join(", ") }).end();
         return;
     }
 
-    if (isConfig) {
+    if (isTrackFile) {
+        const name = decodeURIComponent(route.slice("/api/tracks/".length));
+        if (req.method === "GET" || req.method === "HEAD") {
+            await sendTrack(settings.trackDir, name, req, res);
+            return;
+        }
+        const remove = req.method === "DELETE";
+        const result = remove
+            ? await deleteTrack(settings.trackDir, name)
+            : await saveTrack(settings.trackDir, name, await readBody(req));
+        if (result.status === 204) {
+            console.log(`${remove ? "deleted" : "saved"} track ${name} (requested by ${req.socket.remoteAddress ?? "unknown"})`);
+            if (!remove) await reloadIfUsed(readDashConfig(settings.configValue, settings.resourceRoots).file, name);
+            res.writeHead(204).end();
+        } else {
+            sendJson(res, { error: result.error ?? "failed" } satisfies ApiError, result.status);
+        }
+    } else if (route === "/api/tracks") {
+        sendJson(res, { tracks: await listTracks(settings.trackDir) } satisfies TrackList);
+    } else if (isConfig) {
         const { file } = readDashConfig(settings.configValue, settings.resourceRoots);
         if (req.method === "GET" || req.method === "HEAD") {
             await sendConfig(file, req, res);
