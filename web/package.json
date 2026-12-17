@@ -1,0 +1,29 @@
+{
+  "name": "raydash-web",
+  "private": true,
+  "type": "module",
+  "description": "The dash's web interface: a React page and the Node server that hosts it",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p app && tsc -p server",
+    "test": "node build.mjs --tests-only && node --test dist-test/*.mjs",
+    "dev": "vite --config vite.config.ts",
+    "dev:server": "node build.mjs --server-only dist-dev && node dist-dev/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}

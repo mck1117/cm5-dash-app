@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Build the dash on this Pi and install it: the same .deb deploy.sh cross-compiles, built
-# natively instead. Needs the toolchain and -dev packages, so the -dash-dev image (cm5-dash-os);
+# natively instead. Needs the toolchain, -dev packages and npm, so the -dash-dev image (cm5-dash-os);
 # the car's image has neither, and gets the package from deploy.sh or the image build.
 #
 # Usage, as the user that owns this checkout (not root; it uses sudo where it needs to):
@@ -22,8 +22,8 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${APP_DIR}/build-release"
 
 echo "Building in ${BUILD_DIR} ..."
-cmake -S "${APP_DIR}" -B "${BUILD_DIR}" -DPLATFORM=DRM -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build "${BUILD_DIR}" -j"$(nproc)" --target raydash
+cmake -S "${APP_DIR}" -B "${BUILD_DIR}" -DPLATFORM=DRM -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRAYDASH_WEB=ON
+cmake --build "${BUILD_DIR}" -j"$(nproc)" --target raydash raydash-web
 
 echo ""
 echo "Packaging ..."

@@ -21,6 +21,33 @@ jobs:
         run: |
           find src/ test/ -name '*.cpp' -o -name '*.h' | xargs clang-format-19 --dry-run --Werror
 
+  # The web interface (web/): type-check, tests, and a full build
+  web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+        working-directory: ./web
+
+      - name: Test
+        run: npm test
+        working-directory: ./web
+
+      - name: Build
+        run: npm run build
+        working-directory: ./web
+
   build-and-test:
     runs-on: ubuntu-latest
 
@@ -88,7 +115,9 @@ jobs:
             libegl-dev \
             libgles-dev \
             libsensors-dev \
-            libgps-dev
+            libgps-dev \
+            nodejs \
+            npm
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -101,10 +130,10 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Configure CMake
-        run: cmake -B build -DPLATFORM=DRM -DCMAKE_BUILD_TYPE=RelWithDebInfo
+        run: cmake -B build -DPLATFORM=DRM -DCMAKE_BUILD_TYPE=RelWithDebInfo -DRAYDASH_WEB=ON
 
       - name: Build
-        run: cmake --build build -j$(nproc) --target raydash
+        run: cmake --build build -j$(nproc) --target raydash raydash-web
 
       - name: Package
         run: cpack --config CPackConfig.cmake

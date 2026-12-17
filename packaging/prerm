@@ -2,5 +2,5 @@
 set -e
 
 if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
-	deb-systemd-invoke stop dash.service >/dev/null || true
+	deb-systemd-invoke stop dash.service raydash-web.service >/dev/null || true
 fi

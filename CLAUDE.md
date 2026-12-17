@@ -66,7 +66,8 @@ packaged with the binary. A track that doesn't resolve is a `validate()` warning
 ### Installing on the Car: the raydash .deb
 
 The dash ships as a Debian package (`cmake/packaging.cmake`, CPack): `/usr/bin/raydash`, the
-resources under `/usr/share/raydash`, `dash.service` (enabled on install, restarted on upgrade),
+resources under `/usr/share/raydash`, the web interface (see Web Interface below) with
+`raydash-web.service`, `dash.service` (both enabled on install, restarted on upgrade),
 a tmpfiles entry creating `/data/raydash`, and the conffile `/etc/default/raydash`, which picks
 the config (`RAYDASH_CONFIG=volvo`) and the override directory. The same package goes into an
 image during its build (the maintainer scripts don't start anything in a chroot) or onto a
@@ -99,6 +100,36 @@ gpsd and the receiver configuration (`configure_gps.sh`, now there), chrony, the
 gpsd on `localhost:2947` with fixes including time, `can0`/`slcan0` up, the system clock synced,
 the DSI display via DRM, and the `pi` user. Platform changes are made there, and can be tried on
 a running Pi with `sudo ./apply-on-pi.sh <stage>/<step>` from a clone of that repo.
+
+### Web Interface
+
+`web/` is the dash's web page, served on port 80 by `raydash-web.service` (`http://10.42.0.1` on
+the dash's Wi-Fi access point, or `http://<hostname>.local`): a React + TypeScript page built by
+Vite, and a Node server in TypeScript using only Node's built-ins, bundled by esbuild into one
+`server.js`. Nothing is installed from npm on the Pi: the package installs `server.js`
+(`/usr/lib/raydash/web/`) and the built page (`/usr/share/raydash/web/`), and depends on Debian's
+`nodejs` (20, trixie's; `build.mjs` targets it). The MVP: status (the same as the dash's status
+page, plus `dash.service`'s state), and log downloads and deletes. A log downloads as a `.zip`
+(`?zip`), compressed as it's sent (`web/server/src/zip.ts`: one entry, a data descriptor since
+the sizes aren't known up front, Zip64 past 4 GB; deflate level 1, which the Pi does at ~70 MB/s,
+so the network rather than the CPU stays the limit), or raw, which resumes (Range) on flaky Wi-Fi.
+`build.mjs` leaves a `.gz` of each of the page's text files, sent when the browser takes gzip.
+The service runs at `Nice=10`, below the dash. The log being recorded (written to in the last 10 s, by the server's clock) can't be
+deleted: the logger would keep writing into the unlinked file. DELETE is the only request that
+changes anything, and it's CSRF-safe because the server never answers CORS preflights.
+
+- `web/shared/api.ts` is the contract between page and server.
+- The server finds the config and its `log.dir` the way raydash does (`web/server/src/dashConfig.ts`
+  mirrors `resources::findConfig()`), from the same `/etc/default/raydash`, which both services read.
+- CMake: `web/CMakeLists.txt` adds a `raydash-web` target running `npm ci` and `npm run build`
+  into the build directory. It isn't in ALL, so a C++ build never needs npm. `RAYDASH_WEB` is
+  `AUTO` (built when npm is found), `ON` (required: `deploy.sh`, `install.sh` and CI's package
+  job set it) or `OFF`. Like `raydash`, build it before packaging.
+- Development, in `web/`: `npm test` (the server's tests, `node:test`), `npm run typecheck`,
+  `npm run dev:server` (the server on this machine; set `RAYDASH_WEB_PORT=8080`,
+  `RAYDASH_SHARE_DIR`, `RAYDASH_CONFIG`, and `RAYDASH_WEB_LOG_DIR` to point it at real logs),
+  `npm run dev` (the page with hot reload, `/api` proxied to `localhost:8080`, or to a dash with
+  `RAYDASH_WEB_API=http://<dash>`).
 
 ### Headless Replay
 ```bash
@@ -525,7 +556,8 @@ src/
         ├── status_panel.*   - Status page: Wi-Fi AP, hostname, addresses, log disk space
         └── formatter.h      - Number formatting (decimal vs time)
 assets/{configs,fonts,tracks}/ - Resources, installed to /usr/share/raydash
-packaging/                     - dash.service, /etc/default/raydash, tmpfiles, maintainer scripts
+web/                           - The web interface: app/ (React page), server/ (Node), shared/ (API types)
+packaging/                     - dash.service, raydash-web.service, /etc/default/raydash, tmpfiles, maintainer scripts
 cmake/                         - aarch64-rpi.cmake (cross toolchain), packaging.cmake (CPack)
 ```
 

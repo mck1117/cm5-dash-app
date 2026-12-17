@@ -1,0 +1,163 @@
+:root {
+    font-family: system-ui, sans-serif;
+    background: #111;
+    color: #eee;
+    --muted: #888;
+    --card: #1c1c1c;
+    --accent: #66bfff;
+}
+
+body {
+    margin: 0;
+}
+
+main {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+h1 {
+    margin: 0.5rem 0;
+}
+
+h2 {
+    margin-top: 0;
+    font-size: 1.1rem;
+}
+
+.card {
+    background: var(--card);
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin: 1rem 0;
+}
+
+.muted {
+    color: var(--muted);
+}
+
+.offline,
+.problem {
+    color: #ff6b6b;
+}
+
+dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.4rem 1rem;
+    margin: 0;
+}
+
+dl .row {
+    display: contents;
+}
+
+dt {
+    color: var(--muted);
+}
+
+dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.pill {
+    display: inline-block;
+    padding: 0 0.5rem;
+    margin-left: 0.5rem;
+    border-radius: 1rem;
+    font-size: 0.85em;
+    background: #444;
+}
+
+dd > .pill:first-child {
+    margin-left: 0;
+}
+
+.pill.active {
+    background: #2e7d32;
+}
+
+.pill.failed {
+    background: #c62828;
+}
+
+.bar {
+    height: 0.5rem;
+    background: #333;
+    border-radius: 0.25rem;
+    margin-top: 0.3rem;
+    overflow: hidden;
+}
+
+.bar > div {
+    height: 100%;
+    background: var(--accent);
+}
+
+.bar > .warn {
+    background: #fbc02d;
+}
+
+.bar > .critical {
+    background: #e53935;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+td {
+    padding: 0.4rem 0.5rem 0.4rem 0;
+    border-top: 1px solid #2a2a2a;
+}
+
+td.size {
+    text-align: right;
+    white-space: nowrap;
+}
+
+a {
+    color: var(--accent);
+}
+
+td.actions {
+    text-align: right;
+    width: 1%;
+    padding-right: 0;
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    background: #333;
+    border: 1px solid #444;
+    border-radius: 0.3rem;
+    padding: 0.2rem 0.7rem;
+    cursor: pointer;
+}
+
+button.danger:hover:not(:disabled) {
+    background: #c62828;
+    border-color: #c62828;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+a.raw {
+    margin-left: 0.6rem;
+    font-size: 0.8em;
+    color: var(--muted);
+}

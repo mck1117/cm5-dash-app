@@ -5,6 +5,8 @@
 #   /usr/bin/raydash
 #   /usr/share/raydash/{configs,fonts,tracks}      assets/, see resources/resources.h
 #   /usr/lib/systemd/system/dash.service           enabled on install, (re)started where running
+#   /usr/lib/raydash/web, /usr/share/raydash/web,  the web interface (web/CMakeLists.txt), when
+#   /usr/lib/systemd/system/raydash-web.service    built: likewise enabled and (re)started
 #   /usr/lib/tmpfiles.d/raydash.conf               creates the override directory, /data/raydash
 #   /etc/default/raydash                           conffile: which config, and the override dir
 #
@@ -12,7 +14,8 @@
 # maintainer scripts enable the service without starting it) or onto a running Pi.
 
 # Installing (and so packaging) doesn't first build every target -- tests, googletest, rayreplay,
-# one job at a time -- only to package raydash. Build raydash before packaging; the scripts do.
+# one job at a time -- only to package raydash. Build raydash (and raydash-web) before packaging;
+# the scripts do.
 set(CMAKE_SKIP_INSTALL_ALL_DEPENDENCY ON)
 
 # Directories the install creates are otherwise made with the builder's umask, which can leave
@@ -58,6 +61,10 @@ endif()
 # maintainer scripts.
 set(CPACK_DEBIAN_PACKAGE_DEPENDS
     "libc6 (>= 2.38), libstdc++6 (>= 13), libgcc-s1, libatomic1, libdrm2, libgbm1, libegl1, libgles2, libsensors5, libgps30t64, init-system-helpers")
+# The web server's runtime: Node 20 is trixie's, which build.mjs targets
+if(RAYDASH_WEB_ENABLED)
+    string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", nodejs (>= 20)")
+endif()
 
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
     "${CMAKE_SOURCE_DIR}/packaging/postinst"

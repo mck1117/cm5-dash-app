@@ -8,12 +8,13 @@
 #   ./deploy.sh <host>              e.g. ./deploy.sh pi@10.0.50.32
 #   ./deploy.sh --package-only      build the .deb and stop (for an image build, say)
 #
-# Needs clang and lld here, plus an arm64 sysroot: the stage3-dash-dev rootfs of a cm5-dash-os
+# Needs clang, lld and npm (for the web interface, web/) here, plus an arm64 sysroot: the stage3-dash-dev rootfs of a cm5-dash-os
 # build, found next to this repo by default, or wherever RPI_SYSROOT points (see
 # cmake/aarch64-rpi.cmake).
 #
 # The package (cmake/packaging.cmake) installs /usr/bin/raydash, its resources under
-# /usr/share/raydash, and dash.service, which it enables and (re)starts. Which config the
+# /usr/share/raydash, the web interface, and dash.service and raydash-web.service, which it
+# enables and (re)starts. Which config the
 # service runs is set on the Pi in /etc/default/raydash (RAYDASH_CONFIG).
 #
 # With the dash's read-only root, what dpkg installs on a running Pi lasts until the next reboot
@@ -33,8 +34,9 @@ echo "Cross-compiling in ${BUILD_DIR} ..."
 cmake -S "${APP_DIR}" -B "${BUILD_DIR}" \
     -DCMAKE_TOOLCHAIN_FILE="${APP_DIR}/cmake/aarch64-rpi.cmake" \
     -DPLATFORM=DRM \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build "${BUILD_DIR}" -j"$(nproc)" --target raydash
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DRAYDASH_WEB=ON
+cmake --build "${BUILD_DIR}" -j"$(nproc)" --target raydash raydash-web
 
 echo ""
 echo "Packaging ..."

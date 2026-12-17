@@ -1,0 +1,40 @@
+# The dash's web interface (web/ in cm5-dash-app): status, and downloading and deleting logs, on port 80 so
+# http://10.42.0.1 (or http://<hostname>.local) works from a phone on the dash's Wi-Fi.
+[Unit]
+Description=raydash web interface
+After=network.target
+
+[Service]
+Type=simple
+# pi, like dash.service: reads the logs it writes and the configs in /data/raydash
+User=pi
+# The same settings as dash.service, so both find the same config (and so the same log.dir)
+EnvironmentFile=/etc/default/raydash
+ExecStart=/usr/bin/node /usr/lib/raydash/web/server.js
+Restart=always
+RestartSec=2
+# Below the dash: zipping a big log takes a core for a few seconds, and the dash comes first
+Nice=10
+
+# Port 80 without root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Everything read-only but where logs (and later configs and tracks) live: pi's home and /data,
+# where it still only writes what pi may. "-": fine if one doesn't exist. A log.dir anywhere else
+# can be listed and downloaded, but deleting from it fails (EROFS, shown on the page).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-/home/pi -/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# AF_UNIX for systemctl (D-Bus), AF_NETLINK for the interface list
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
