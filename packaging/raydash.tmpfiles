@@ -4,3 +4,6 @@ d /data/raydash         0755 pi pi -
 d /data/raydash/configs 0755 pi pi -
 d /data/raydash/tracks  0755 pi pi -
 d /data/raydash/fonts   0755 pi pi -
+
+# The default config (RAYDASH_CONFIG), if there isn't one yet. C never replaces an existing file.
+C /home/pi/dash_config.json 0644 pi pi - /usr/share/raydash/configs/default.json

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ApiError, LogList } from "../../shared/api.ts";
+import { readBody, replaceConfig, resetConfig, sendConfig } from "./config.ts";
 import { readDashConfig } from "./dashConfig.ts";
 import { deleteLog, listLogs, sendLog, sendLogZip } from "./logs.ts";
 import { settingsFromEnv } from "./settings.ts";
@@ -31,17 +32,34 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = url.pathname;
 
-    // DELETE is the only change anything can make. A page on another site can't send one here: it
-    // isn't a "simple" request, so the browser asks first (CORS preflight, an OPTIONS request),
+    // DELETE (a log, or the config: a reset) and PUT (the config) are the only changes anything can make. A page on another
+    // site can't send either here: they aren't "simple" requests, so the browser asks first (CORS preflight, an OPTIONS request),
     // and this server never says yes.
     const isLogFile = route.startsWith("/api/logs/");
-    const allowed = isLogFile ? ["GET", "HEAD", "DELETE"] : ["GET", "HEAD"];
+    const isConfig = route === "/api/config";
+    const allowed = isLogFile ? ["GET", "HEAD", "DELETE"] : isConfig ? ["GET", "HEAD", "PUT", "DELETE"] : ["GET", "HEAD"];
     if (!allowed.includes(req.method ?? "")) {
         res.writeHead(405, { Allow: allowed.join(", ") }).end();
         return;
     }
 
-    if (req.method === "DELETE") {
+    if (isConfig) {
+        const { file } = readDashConfig(settings.configValue, settings.resourceRoots);
+        if (req.method === "GET" || req.method === "HEAD") {
+            await sendConfig(file, req, res);
+            return;
+        }
+        const reset = req.method === "DELETE";
+        const result = reset
+            ? await resetConfig(file, settings.resourceRoots)
+            : await replaceConfig(file, await readBody(req));
+        if (result.status === 204) {
+            console.log(`${reset ? "reset" : "replaced"} config ${file} (requested by ${req.socket.remoteAddress ?? "unknown"})`);
+            res.writeHead(204).end();
+        } else {
+            sendJson(res, { error: result.error ?? "failed" } satisfies ApiError, result.status);
+        }
+    } else if (req.method === "DELETE") {
         const dir = logDir();
         if (!dir) {
             sendJson(res, { error: "not logging" } satisfies ApiError, 404);

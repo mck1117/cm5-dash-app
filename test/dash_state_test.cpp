@@ -5,6 +5,7 @@
 #include "app/config_validate.h"
 #include "app/dash_state.h"
 #include "laps/lap_timer.h"
+#include "resources/resources.h"
 
 #include <filesystem>
 #include <fstream>
@@ -642,4 +643,23 @@ TEST_F(DashStateTest, CallerCanRebuildFromPreviousConfigAfterABuildFailure)
     auto rebuilt = buildDashState(goodConfig);
     ASSERT_NE(rebuilt, nullptr);
     EXPECT_NE(rebuilt->channelManager->getChannel("A"), nullptr);
+}
+
+// The config a new dash starts with. No pages of its own, so the pager's first page is the
+// status page, followed by the channel table.
+TEST_F(DashStateTest, DefaultConfigShowsOnlyTheBuiltInPages)
+{
+    auto path = resources::findConfig("default");
+    ASSERT_TRUE(path);
+    std::ifstream file(*path);
+    auto config = json::parse(file, nullptr, true, true);
+
+    auto result = validate(config);
+    EXPECT_TRUE(result.ok());
+    EXPECT_TRUE(result.warnings.empty());
+
+    auto state = buildDashState(config);
+    ASSERT_TRUE(state->pager);
+    EXPECT_EQ(state->pager->pageCount(), 2u);
+    EXPECT_EQ(state->pager->currentPage(), 0u);
 }

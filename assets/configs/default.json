@@ -1,0 +1,7 @@
+// A blank dash: no data sources and no pages, so it shows the setup info page (Wi-Fi, address).
+// Copied to /home/pi/dash_config.json if that doesn't exist. Replace that from the web page, or
+// edit it in place; the dash reloads it on its own.
+{
+    "providers": {},
+    "pages": []
+}

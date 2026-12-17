@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { readBody, replaceConfig, resetConfig } from "../src/config.ts";
 import { findConfig, readDashConfig } from "../src/dashConfig.ts";
 import { parseJsonc } from "../src/jsonc.ts";
 import { deleteLog, isLogName, listLogs, parseRange, RECORDING_WINDOW_MS } from "../src/logs.ts";
@@ -148,4 +149,47 @@ test("gzip: taken unless refused", () => {
     assert.ok(!acceptsGzip("gzip;q=0"));
     assert.ok(!acceptsGzip("br"));
     assert.ok(!acceptsGzip(undefined));
+});
+
+test("config upload: replaced as is if it parses, untouched if not", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "raydash-web-config-"));
+    const file = path.join(dir, "dash_config.json");
+    writeFileSync(file, "{}");
+
+    for (const bad of ["", "{", "[]", "null"]) {
+        assert.equal((await replaceConfig(file, Buffer.from(bad))).status, 400, bad);
+    }
+    assert.equal((await replaceConfig(file, null)).status, 413);
+    assert.equal(readFileSync(file, "utf8"), "{}");
+
+    const good = '// kept\n{"providers": {}}\n';
+    assert.equal((await replaceConfig(file, Buffer.from(good))).status, 204);
+    assert.equal(readFileSync(file, "utf8"), good);
+    assert.deepEqual(readdirSync(dir), ["dash_config.json"]);
+
+    assert.equal((await replaceConfig(null, Buffer.from(good))).status, 404);
+    assert.equal((await replaceConfig(path.join(dir, "missing/x.json"), Buffer.from(good))).status, 500);
+});
+
+test("config upload: body size limit", async () => {
+    async function* body() {
+        yield Buffer.from("1234");
+        yield Buffer.from("5678");
+    }
+    assert.equal((await readBody(body(), 8))?.toString(), "12345678");
+    assert.equal(await readBody(body(), 7), null);
+});
+
+test("config reset: replaced with the packaged default, untouched without one", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "raydash-web-reset-"));
+    const file = path.join(dir, "dash_config.json");
+    writeFileSync(file, "mine");
+
+    assert.equal((await resetConfig(file, [dir])).status, 500);
+    assert.equal(readFileSync(file, "utf8"), "mine");
+
+    mkdirSync(path.join(dir, "configs"));
+    writeFileSync(path.join(dir, "configs/default.json"), "// stub\n{}");
+    assert.equal((await resetConfig(file, [dir])).status, 204);
+    assert.equal(readFileSync(file, "utf8"), "// stub\n{}");
 });

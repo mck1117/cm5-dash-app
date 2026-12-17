@@ -1,8 +1,9 @@
 # Settings for dash.service (raydash). A conffile: local edits survive package upgrades.
 
-# The config to run: a config name (configs/<name>.json, looked up in the override directory
-# below and then the packaged /usr/share/raydash/configs), or a path to a JSON file.
-RAYDASH_CONFIG=volvo
+# The config to run: a path to a JSON file, or a config name (configs/<name>.json, looked up in
+# the override directory below and then the packaged /usr/share/raydash/configs). The default is
+# created from configs/default.json if it doesn't exist, and is what the web page uploads to.
+RAYDASH_CONFIG=/home/pi/dash_config.json
 
 # Searched before the packaged resources (/usr/share/raydash): configs/, tracks/ and fonts/ here
 # add to or replace the packaged ones, e.g. an edited configs/volvo.json, or a new track.

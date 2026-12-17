@@ -19,7 +19,7 @@
         ]
     },
     "lap_timer": {
-        "trackPath": "/home/pi/source/cm5-dash-app/test_data/tracks/ridge_new/ridge.csv",
+        "trackPath": "ridge_new/ridge.csv",
         "latitudeChannel": "GPS Latitude",
         "longitudeChannel": "GPS Longitude",
         "distanceIntervalM": 5,

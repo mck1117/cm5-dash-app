@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { ApiError, LogFile, LogList, Status } from "../../shared/api.ts";
 import { formatBytes, formatDate } from "./format.ts";
@@ -16,6 +16,7 @@ export function App() {
                 {status.error && <span className="offline">can't reach the dash: {status.error}</span>}
             </header>
             {status.data ? <StatusCard status={status.data} /> : <section className="card">Loading…</section>}
+            <ConfigCard onChanged={status.refresh} />
             <LogsCard logs={logs.data} onChanged={logs.refresh} />
         </main>
     );
@@ -80,6 +81,66 @@ function StatusCard({ status }: { status: Status }) {
                     {p}
                 </p>
             ))}
+        </section>
+    );
+}
+
+// Uploads `file` as the config, or with null resets it to the default
+async function changeConfig(file: File | null): Promise<string | null> {
+    const res = await fetch("/api/config", file ? { method: "PUT", body: file } : { method: "DELETE" });
+    if (res.ok) return null;
+    const body = (await res.json().catch(() => null)) as ApiError | null;
+    return body?.error ?? `${res.status} ${res.statusText}`;
+}
+
+function ConfigCard({ onChanged }: { onChanged: () => void }) {
+    const input = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
+    const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+    const change = async (file: File | null) => {
+        const what = file ? `Replace the dash's config with ${file.name}?` : "Reset the dash's config to the default?";
+        if (!window.confirm(`${what}\n\nDownload the current one first if you want to keep it.`)) return;
+        setBusy(true);
+        setResult(null);
+        try {
+            const error = await changeConfig(file);
+            const done = file ? `Uploaded ${file.name}` : "Config reset to default";
+            setResult(error ? { ok: false, message: error } : { ok: true, message: done });
+        } catch (e) {
+            setResult({ ok: false, message: (e as Error).message });
+        } finally {
+            setBusy(false);
+            onChanged();
+        }
+    };
+
+    return (
+        <section className="card">
+            <h2>Config</h2>
+            <div className="buttons">
+                <a className="button" href="/api/config" download="dash_config.json">
+                    Download
+                </a>
+                <button disabled={busy} onClick={() => input.current?.click()}>
+                    Upload
+                </button>
+                <button className="danger" disabled={busy} onClick={() => void change(null)}>
+                    Reset to default
+                </button>
+                {/* No accept=: some phones grey out .json files with it */}
+                <input
+                    ref={input}
+                    type="file"
+                    hidden
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = ""; // so picking the same file again still fires
+                        if (file) void change(file);
+                    }}
+                />
+            </div>
+            {result && <p className={result.ok ? "muted" : "problem"}>{result.message}</p>}
         </section>
     );
 }
