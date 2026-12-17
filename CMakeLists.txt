@@ -41,6 +41,7 @@ add_subdirectory(raylib)
 # load. 4096 quads keeps a full dash in one pass, for roughly 200 KB more vertex buffer.
 target_compile_definitions(raylib PUBLIC RL_DEFAULT_BATCH_BUFFER_ELEMENTS=4096)
 
+add_subdirectory(third_party/qrcodegen)
 # Before src: it sets RAYDASH_WEB_ENABLED, which src and the packaging read
 add_subdirectory(web)
 add_subdirectory(src)
