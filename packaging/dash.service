@@ -2,12 +2,19 @@
 # resources override the packaged ones, are set in /etc/default/raydash.
 [Unit]
 Description=cm5dash
+StartLimitIntervalSec=0
 After=basic.target
 # Wants, not Requires: if slcan0 never comes up (bridge unplugged, etc.) we
 # still want the dash to start and show whatever it can, rather than none.
 # slcan.service comes from the OS image (cm5-dash-os).
 Wants=slcan.service
 After=slcan.service
+# The DSI panel is brought up after boot (dash-display.service: it works out which panel is fitted
+# and loads its overlay, so /dev/dri/by-path/platform-gpu-card doesn't exist until it's done).
+# Wait for it, but as with slcan, start without it rather than not at all. From the OS image
+# (cm5-dash-os); ordering after a unit that isn't installed does nothing.
+Wants=dash-display.service
+After=dash-display.service
 
 [Service]
 Type=simple
@@ -15,6 +22,9 @@ User=pi
 EnvironmentFile=/etc/default/raydash
 ExecStart=/usr/bin/raydash ${RAYDASH_CONFIG}
 Restart=on-failure
+# If the display (or anything else) isn't ready, keep trying rather than hitting the default
+# start limit (5 in 10 s) within half a second and staying down until someone notices.
+RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
